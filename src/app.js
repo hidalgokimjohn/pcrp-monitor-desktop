@@ -1358,17 +1358,17 @@ function go(page) {
 var STAGE_PAGES = ['profile', 'kpis'];
 function syncStageSwitch() {
   var wrap = $('stage-switch'); if (!wrap) return;
-  var applies = STAGE_PAGES.indexOf(STATE.page) !== -1, stage = STATE.stage === 2 ? 2 : 1;
+  var applies = STAGE_PAGES.indexOf(STATE.page) !== -1, stage = normStage(STATE.stage);
   Array.prototype.forEach.call(wrap.querySelectorAll('button'), function (b) {
     var on = Number(b.getAttribute('data-v')) === stage;
     b.setAttribute('aria-pressed', on); b.classList.toggle('on', on); b.disabled = !applies;
   });
   wrap.classList.toggle('is-idle', !applies);
   var dock = wrap.closest('.stage-dock'); if (dock) dock.classList.toggle('is-idle', !applies);   // the narrow-screen floating dock hides when idle
-  wrap.title = applies ? 'Activity stage shown on the Municipality Profile and KPI pages' : 'This page covers both stages. The stage applies to the Municipality Profile and KPI pages.';
+  wrap.title = applies ? 'Activity stage shown on the Municipality Profile and KPI pages' : 'This page covers every stage. The stage applies to the Municipality Profile and KPI pages.';
 }
 function setGlobalStage(stage) {
-  stage = Number(stage) === 2 ? 2 : 1;
+  stage = normStage(stage);
   if (typeof profileRestore === 'function') profileRestore();
   if (typeof kpiRestore === 'function') kpiRestore();
   STATE.stage = stage;
@@ -1383,7 +1383,7 @@ function setGlobalStage(stage) {
 }
 function restoreGlobalStage() {
   var p = prefs(), saved = p.stage || (p.municipalityProfile && p.municipalityProfile.stage) || (p.kpiDashboard && p.kpiDashboard.stage);
-  STATE.stage = saved === 2 ? 2 : 1;
+  STATE.stage = normStage(saved);
 }
 
 function renderPage() {
@@ -2161,7 +2161,7 @@ function exportExcel() {
     ['MOV file', LOADED.movs ? LOADED.movs.file : ''],
     ['Progress measures', 'Encoded, With attendees and MOVs ready are independent. Attendance backlog and MOV backlog are separate.'], []];
   STATE.prov = '';
-  [1, 2].forEach(function (s) { STATE.stage = s; summary.push(['Stage ' + s]); summary = summary.concat(pipelineTable()); summary.push([]); });
+  TRACKED_STAGES.forEach(function (s) { STATE.stage = s; summary.push(['Stage ' + s]); summary = summary.concat(pipelineTable()); summary.push([]); });
   STATE.stage = keepStage; STATE.prov = keepProv;
   var sheets = [
     { name: 'Summary', rows: summary }

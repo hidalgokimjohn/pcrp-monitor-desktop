@@ -457,8 +457,42 @@ var DEFAULT_ACTIVITIES = [
   { seq: '11',  code: 'FOMG',
     name: 'Formation of Operation and Maintenance Groups',
     label: 'Formation of O&M Groups', level: 'Barangay',
-    households: false, field: 'On-going', stage: 2, prioOnly: true }
+    households: false, field: 'On-going', stage: 2, prioOnly: true },
+
+  // --- STAGE 3: COMMUNITY-MANAGED SUB-PROJECT IMPLEMENTATION ---
+  // Mapped ahead of the field work from SM7 Annex K (Stage 3, items 14-18); the
+  // names are the manual's until a KCIS export carries the controlled values.
+  // Levels follow the forms Annex K requires (Municipal vs Barangay Activity
+  // Attendance Sheet); sub-projects exist only in prioritized barangays.
+  // Field conduct starts at Not started, so nothing is owed before it begins.
+  { seq: '12',  code: 'CBTW',
+    name: 'Community-Based Training Workshop for Community Volunteers',
+    label: 'Community-Based Training Workshop for CVs', level: 'Municipal',
+    households: false, field: 'Not started', stage: 3, prioOnly: false },
+  { seq: '13',  code: 'PROC',
+    name: 'Community Procurement',
+    label: 'Community Procurement', level: 'Barangay',
+    households: false, field: 'Not started', stage: 3, prioOnly: true },
+  { seq: '14',  code: 'SPI',
+    name: 'Sub-Project Implementation',
+    label: 'Sub-Project Implementation', level: 'Barangay',
+    households: false, field: 'Not started', stage: 3, prioOnly: true },
+  { seq: '15',  code: 'OMW',
+    name: 'Operation and Maintenance Workshop',
+    label: 'O&M Workshop', level: 'Municipal',
+    households: false, field: 'Not started', stage: 3, prioOnly: false },
+  { seq: '16',  code: 'BDC_TRANCHE',
+    name: 'BDC Meeting: Approval of the 2nd and Final Tranche Request',
+    label: 'BDC Meeting (2nd & Final Tranche)', level: 'Barangay',
+    households: false, field: 'Not started', stage: 3, prioOnly: true }
 ];
+
+/** The CRIP stages the monitor tracks (SM1 para. 5); anything else reads as Stage 1. */
+var TRACKED_STAGES = [1, 2, 3];
+function normStage(v) {
+  var s = Number(v);
+  return TRACKED_STAGES.indexOf(s) !== -1 ? s : 1;
+}
 
 // ===================================================================
 // NORMALISATION
@@ -695,6 +729,41 @@ var ACTIVITY_ALIASES = {
     'o&m groups',
     'operation and maintenance groups',
     'fomg'
+  ],
+  // --- Stage 3 (SM7 Annex K wording; confirm against the first KCIS export) ---
+  'CBTW': [
+    'community-based training workshop for community volunteer',
+    'community-based training workshop for community volunteers',
+    'community based training workshop for community volunteers',
+    'community-based training workshop',
+    'community based training workshop',
+    'training workshop for community volunteers',
+    'cbtw'
+  ],
+  'PROC': [
+    'community procurement',
+    'community-managed procurement',
+    'community managed procurement',
+    'procurement'
+  ],
+  'SPI': [
+    'sub-project implementation',
+    'sub project implementation',
+    'subproject implementation',
+    'sp implementation'
+  ],
+  'OMW': [
+    'operation and maintenance workshop',
+    'operations and maintenance workshop',
+    'o&m workshop',
+    'om workshop'
+  ],
+  'BDC_TRANCHE': [
+    'bdc meeting: approval of the 2nd and final tranche request',
+    'barangay development council meeting: approval of the 2nd and final tranche request',
+    'bdc meeting: approval of the 2nd and final tranche',
+    'approval of the 2nd and final tranche request',
+    '2nd and final tranche'
   ]
 };
 
@@ -768,6 +837,13 @@ function classify(index, seqVal, nameVal, titleVal) {
     var candidates = [n, t].filter(Boolean);
     for (var i = 0; i < candidates.length; i++) {
       var cand = candidates[i];
+      // Stage 3 first: its BDC meeting and O&M workshop would otherwise read as the
+      // Stage 1 BDC meeting ('bdc') and the Stage 2 O&M groups ('operation and maintenance').
+      if (cand.indexOf('tranche') !== -1) return 'BDC_TRANCHE';
+      if ((cand.indexOf('operation and maintenance') !== -1 || cand.indexOf('operations and maintenance') !== -1 || cand.indexOf('o&m') !== -1) && cand.indexOf('workshop') !== -1) return 'OMW';
+      if (cand.indexOf('procurement') !== -1) return 'PROC';
+      if (cand.indexOf('sub-project implementation') !== -1 || cand.indexOf('sub project implementation') !== -1 || cand.indexOf('subproject implementation') !== -1) return 'SPI';
+      if (cand.indexOf('cbtw') !== -1 || (cand.indexOf('training') !== -1 && cand.indexOf('community volunteer') !== -1)) return 'CBTW';
       // Seq 3.1: Community Profiling / Community Profile
       if (cand.indexOf('profil') !== -1 || cand.indexOf('community profile') !== -1) return 'PROFILE';
       // Seq 3.2: Community Walk-through
@@ -1883,9 +1959,11 @@ function computeSnapshot(participants, households, baselineRows, monitored,
     // Sequence gaps evaluated per stage
     var stage1BrgyActs = brgyActs.filter(function (a) { return (a.stage || 1) === 1 && (!a.prioOnly || r.stage2Prio); });
     var stage2BrgyActs = brgyActs.filter(function (a) { return (a.stage || 1) === 2 && (!a.prioOnly || r.stage2Prio); });
+    var stage3BrgyActs = brgyActs.filter(function (a) { return (a.stage || 1) === 3 && (!a.prioOnly || r.stage2Prio); });
     var gaps1 = sequenceGaps(stage1BrgyActs, row.activities);
     var gaps2 = sequenceGaps(stage2BrgyActs, row.activities);
-    var gaps = gaps1.concat(gaps2);
+    var gaps3 = sequenceGaps(stage3BrgyActs, row.activities);
+    var gaps = gaps1.concat(gaps2, gaps3);
     row.sequenceGaps = gaps;
     if (gaps.length) {
       row.outOfSequence = true;
@@ -2051,6 +2129,7 @@ function computeSnapshot(participants, households, baselineRows, monitored,
   var totals = blankTally();
   var totalsStage1 = blankTally();
   var totalsStage2 = blankTally();
+  var totalsStage3 = blankTally();
 
   pipeline.forEach(function (p) {
     totals.expected += p.expected;
@@ -2070,13 +2149,15 @@ function computeSnapshot(participants, households, baselineRows, monitored,
       totalsStage1.attendees += p.attendees;
       totalsStage1.backlog += p.backlog;
     } else {
-      totalsStage2.expected += p.expected;
-      totalsStage2.complete += p.complete;
-    totalsStage2.encoded += p.encoded || 0; totalsStage2.movsReady += p.movsReady || 0; totalsStage2.movBacklog += p.movBacklog || 0; totalsStage2.attendanceEncoded += p.attendanceEncoded || 0;
-      totalsStage2.noAttendees += p.noAttendees;
-      totalsStage2.notEncoded += p.notEncoded;
-      totalsStage2.attendees += p.attendees;
-      totalsStage2.backlog += p.backlog;
+      // Stage 3 has its own tally; before it existed, every later stage fell into Stage 2.
+      var ts = p.stage === 3 ? totalsStage3 : totalsStage2;
+      ts.expected += p.expected;
+      ts.complete += p.complete;
+      ts.encoded += p.encoded || 0; ts.movsReady += p.movsReady || 0; ts.movBacklog += p.movBacklog || 0; ts.attendanceEncoded += p.attendanceEncoded || 0;
+      ts.noAttendees += p.noAttendees;
+      ts.notEncoded += p.notEncoded;
+      ts.attendees += p.attendees;
+      ts.backlog += p.backlog;
     }
   });
 
@@ -2167,6 +2248,10 @@ function computeSnapshot(participants, households, baselineRows, monitored,
       stage2Complete: totalsStage2.complete,
       stage2Backlog: totalsStage2.backlog,
       stage2Pct: totalsStage2.expected ? totalsStage2.complete / totalsStage2.expected : 0,
+      stage3Expected: totalsStage3.expected,
+      stage3Complete: totalsStage3.complete,
+      stage3Backlog: totalsStage3.backlog,
+      stage3Pct: totalsStage3.expected ? totalsStage3.complete / totalsStage3.expected : 0,
       ba1Pct: (ba1 && ba1.expected) ? ba1.complete / ba1.expected : 0,
       ba1Attendees: ba1 ? ba1.attendees : 0,
       ba1Male: sexTally.male,

@@ -8,6 +8,7 @@ One offline file, `dist/PCRP Encoding and Data Quality Assessment Tool.html`, th
 
 ## What's New in v2.16.1
 
+- **Stage 3 mapped ahead of the field work:** The activity model now carries the five Stage 3 (Community-Managed Sub-Project Implementation) activities of SM7 Annex K: Community-Based Training Workshop for CVs (municipal), Community Procurement, Sub-Project Implementation, O&M Workshop (municipal) and the BDC Meeting approving the 2nd and Final Tranche (barangay activities count prioritized barangays only). They start at Field conduct "Not started", so nothing is owed until a municipality starts them. The header switch gains a Stage 3 button for the Municipality Profile and KPI pages; Stage 3 has no household quorum and forms no committees, and both pages say so. KCIS records are matched by the manual's names; a tranche BDC meeting or an O&M workshop no longer falls into the Stage 1 BDC meeting or the Stage 2 Formation of O&M Groups. Confirm the names against the first KCIS export that carries Stage 3.
 - **New KCIS committee names:** The Community Volunteer List export now names the barangay SFM body "Barangay SFM Sub-Committee" (formerly "Stakeholders Feedback Mechanism Sub Committee (SFMSC - Barangay)") and the municipal one "Municipal SFM Committee" (formerly "Stakeholders Feedback Mechanism Committee (SFMC - Municipal)"). The tool reads both the old and the new names. Before this fix, the new export showed every barangay's SFMSC as not encoded.
 
 ## What's New in v2.16.0

@@ -20,7 +20,7 @@ function kpiRestore() {
   KPI_RESTORED = true;
   var saved = prefs().kpiDashboard || {};
   ['scope', 'section'].forEach(function (k) { if (typeof saved[k] === 'string') KPI_UI[k] = saved[k]; });
-  KPI_UI.stage = saved.stage === 2 ? 2 : 1;
+  KPI_UI.stage = normStage(saved.stage);
   KPI_UI.section = kpiSection(KPI_UI.section);
 }
 function kpiPersist() { var p = prefs(); p.kpiDashboard = Object.assign({}, KPI_UI); savePrefs(p); }
@@ -29,7 +29,7 @@ function openKpiPage(section, municipality, scope) {
   KPI_UI.section = kpiSection(section);
   if (scope !== undefined) KPI_UI.scope = scope;
   else if (municipality !== undefined) KPI_UI.scope = municipality ? 'm:' + municipality : '';
-  KPI_UI.stage = typeof PROFILE_STATE !== 'undefined' && PROFILE_STATE.stage === 2 ? 2 : 1;
+  KPI_UI.stage = typeof PROFILE_STATE !== 'undefined' ? normStage(PROFILE_STATE.stage) : 1;
   KPI_UI.scope = kpiScope(); kpiPersist(); go('kpis');
 }
 function kpiPageLink(section, municipality) {
@@ -38,7 +38,7 @@ function kpiPageLink(section, municipality) {
 }
 function kpiCollect(scope, stage) {
   scope = isMunicipalUser() ? (homeKey() ? 'm:' + homeKey() : 'unassigned') : scope || '';
-  stage = stage === 2 ? 2 : 1;
+  stage = normStage(stage);
   var models = baselineMunis().filter(function (m) { return kpiInScope(m, scope); }).map(function (m) { return profileModel(m.province + '|' + m.municipality); }).filter(Boolean);
   var tracker = !!LOADED.activityTracker && STATE.computed;
   var cards = profileQuorumCodes(stage).map(function (code) {
@@ -56,7 +56,8 @@ function kpiCollect(scope, stage) {
       source: 'SM7 §2.4, p. 27; Results Matrix, p. 56; Indicator Documentation, p. 68' };
   });
   return { scope: scope, stage: stage, models: models, groups: [
-    { id: 'households', label: 'Household participation in barangay assemblies for community resilience planning', target: 'profile', cards: cards },
+    { id: 'households', label: 'Household participation in barangay assemblies for community resilience planning', target: 'profile', cards: cards,
+      empty: cards.length ? '' : 'Stage ' + stage + ' holds no barangay assembly, so it has no household participation rate. Switch to Stage 1 (1st BA) or Stage 2 (2nd and 3rd BA).' },
     { id: 'mrest', label: 'Institutional support for local resilience', target: 'mrest', cards: [
       { id: 'mrestInstitutionalized', label: 'Municipalities with institutionalized Municipal Resilience Teams', value: null,
         detail: 'Requires Municipal Council resolutions and LDC meeting records confirming MResTs as regular Local Development Council members. Current imports do not capture this evidence.',
@@ -70,6 +71,7 @@ function kpiVisibleGroups(data, section) {
 function kpiExportRows(data, section) {
   var rows = [['Area', 'Stage / form scope', 'Section', 'Indicator', 'Value', 'Details', 'Manual reference']];
   kpiVisibleGroups(data, section).forEach(function (g) {
+    if (g.empty) rows.push([data.scope || 'Whole region', data.stage, g.label, 'Household participation in barangay assemblies', 'Not applicable', g.empty, 'SM7 §2.4, p. 27']);
     g.cards.forEach(function (c) { rows.push([data.scope || 'Whole region', g.id === 'households' ? data.stage : 'All stages', g.label, c.label, c.value === null ? 'Not assessed' : c.value, (c.note ? c.note + ' ' : '') + c.detail, c.source]); });
   });
   return rows;
@@ -88,7 +90,7 @@ function kpiOpenTarget(target) {
 function renderKpis() {
   var body = $('kpi-body'); if (!body) return;
   kpiRestore(); KPI_UI.scope = kpiScope();
-  KPI_UI.stage = STATE.stage === 2 ? 2 : 1;   // the header's global stage switch
+  KPI_UI.stage = normStage(STATE.stage);   // the header's global stage switch
   KPI_UI.section = kpiSection(KPI_UI.section);
   if (KPI_UI.scope === 'unassigned') { body.innerHTML = '<div class="msg info">Choose your municipality in Settings &amp; Setup to view its KPIs.</div>'; return; }
   var scope = KPI_UI.scope, muniOptions = movOption('', 'Whole region', !scope), province = '';
@@ -104,7 +106,7 @@ function renderKpis() {
     '<span class="tiny muted">Pull date: ' + esc(prefs().evalDate || today()) + '</span><button class="btn ghost btn-sm kpi-export" data-act="kpi-export">Export this section</button></div><p class="tiny muted">The Stage switch in the header selects the household participation breakdown by assembly. MResT institutionalization applies across stages. These assembly rates are not a cumulative annual result.</p>' +
     '<nav class="kpi-section-tabs" aria-label="KPI sections">' + Object.keys(KPI_SECTIONS).map(function (k) { return '<button type="button" class="btn ghost" data-act="kpi-section" data-v="' + k + '" aria-pressed="' + (KPI_UI.section === k) + '">' + esc(KPI_SECTIONS[k]) + '</button>'; }).join('') + '</nav>' +
     kpiVisibleGroups(data, KPI_UI.section).map(function (g) {
-      var content = '<div class="kpi-group-heading"><h2>' + esc(g.label) + '</h2><button class="btn ghost btn-sm" data-act="kpi-target" data-v="' + g.target + '">' + (scope.indexOf('p:') === 0 ? 'Choose municipality →' : 'Open monitoring →') + '</button></div><div class="grid-kpi kpi-dashboard-grid">' + g.cards.map(function (c) {
+      var content = '<div class="kpi-group-heading"><h2>' + esc(g.label) + '</h2><button class="btn ghost btn-sm" data-act="kpi-target" data-v="' + g.target + '">' + (scope.indexOf('p:') === 0 ? 'Choose municipality →' : 'Open monitoring →') + '</button></div>' + (g.empty ? '<div class="msg info">' + esc(g.empty) + '</div>' : '') + '<div class="grid-kpi kpi-dashboard-grid">' + g.cards.map(function (c) {
         return '<article class="kpi kpi-dashboard-card' + (c.value === null ? ' is-unassessed' : '') + (c.note ? ' is-partial' : '') + '" data-metric="' + c.id + '"><h3 class="kpi-label">' + esc(c.label) + '</h3><div class="kpi-value">' + (c.value === null ? 'Not assessed' : esc(typeof c.value === 'number' ? n(c.value) : c.value)) + '</div>' + (c.note ? '<p class="kpi-note" role="note">⚠ ' + esc(c.note) + '</p>' : '') + '<p class="kpi-sub">' + esc(c.detail) + '</p><p class="tiny muted">' + esc(c.source) + '</p></article>';
       }).join('') + '</div>';
       return '<section class="kpi-group">' + content + '</section>';

@@ -133,7 +133,7 @@ function profileRestore() {
   if (saved && typeof saved === 'object') {
     PROFILE_STATE.home = saved.home === 'movmap' || saved.home === 'cvmap' ? saved.home : 'sequence';
     ['municipality', 'barangay', 'activity', 'view'].forEach(function (k) { if (typeof saved[k] === 'string') PROFILE_STATE[k] = saved[k]; });
-    PROFILE_STATE.stage = STATE.stage === 2 ? 2 : 1;   // the header's global stage switch wins
+    PROFILE_STATE.stage = normStage(STATE.stage);   // the header's global stage switch wins
     if (saved.filters && typeof saved.filters === 'object' && !Array.isArray(saved.filters)) Object.keys(saved.filters).forEach(function (code) {
       if (code === '__cv') {
         var cv = saved.filters[code] || {};
@@ -156,7 +156,7 @@ function profileRestore() {
 }
 function profilePersist() {
   var p = prefs();
-  p.stage = PROFILE_STATE.stage === 2 ? 2 : 1;   // the global stage follows a deep link into the other stage
+  p.stage = normStage(PROFILE_STATE.stage);   // the global stage follows a deep link into another stage
   p.municipalityProfile = { municipality: PROFILE_STATE.municipality, barangay: PROFILE_STATE.barangay, stage: PROFILE_STATE.stage, activity: PROFILE_STATE.activity, view: PROFILE_STATE.view, home: PROFILE_STATE.home, filters: PROFILE_STATE.filters, panel: PROFILE_STATE.panel };
   savePrefs(p);
 }
@@ -166,7 +166,7 @@ function profileValidate() {
   var model = profileModel(PROFILE_STATE.municipality);
   // RPMO without a valid selection sees the municipality directory.
   if (!model && !isMunicipalUser()) PROFILE_STATE.municipality = '';
-  PROFILE_STATE.stage = PROFILE_STATE.stage === 2 ? 2 : 1;
+  PROFILE_STATE.stage = normStage(PROFILE_STATE.stage);
   STATE.stage = PROFILE_STATE.stage;
   var act = model && model.byCode[PROFILE_STATE.activity];
   if (PROFILE_STATE.activity && (!act || act.stage !== PROFILE_STATE.stage)) { PROFILE_STATE.activity = ''; PROFILE_STATE.panel = null; }
@@ -187,7 +187,7 @@ function openMunicipalityProfile(key, activity, requirement, rowKey) {
   if (!profileModel(key)) { toast('That municipality is outside your workspace or the monitored baseline.'); return false; }
   if (PROFILE_STATE.municipality !== key) { PROFILE_STATE.activity = ''; PROFILE_STATE.barangay = ''; PROFILE_STATE.filters = {}; PROFILE_STATE.panel = null; }
   PROFILE_STATE.municipality = key;
-  PROFILE_STATE.stage = STATE.stage === 2 ? 2 : 1;
+  PROFILE_STATE.stage = normStage(STATE.stage);
   if (activity && profileModel(key).byCode[activity]) {
     PROFILE_STATE.activity = activity; PROFILE_STATE.barangay = ''; PROFILE_STATE.home = 'sequence'; PROFILE_STATE.stage = profileModel(key).byCode[activity].stage;
     if (rowKey) PROFILE_STATE.panel = { row: rowKey, requirement: requirement || '', kind: requirement ? 'movs' : 'attendance' };
@@ -509,6 +509,7 @@ var PROFILE_CV_ASSEMBLY = { 1: 'BA1', 2: 'BA2' };
 var PROFILE_CV_LABEL = { ok: 'Meets the rules', review: 'Needs fixing', due: 'Not encoded · assembly encoded', pending: 'Not encoded · assembly not yet encoded', none: 'Not assessed' };
 function profileCvFilters() { return PROFILE_STATE.filters.__cv || (PROFILE_STATE.filters.__cv = { search: '', show: '', sort: 'name' }); }
 function profileCvBodies(stage) {
+  if (stage === 3) return [];   // Stage 3 forms no committee: the Stage 2 CSPMC and sub-committees implement the sub-projects
   if (stage === 2) return (typeof STAGE2_BODIES !== 'undefined' ? STAGE2_BODIES : []).map(function (b) {
     return { id: b.id, short: b.short, label: b.name, chairRequired: !!b.chairRequired, minMembers: b.minMembers || 0, chairRule: b.chairRequired ? 'atLeast1' : 'none', memberMin: 0 };
   });
@@ -654,7 +655,7 @@ function profileCvMunicipalHtml(model, data) {
 }
 function profileCvMapHtml(model) {
   var data = profileCvData(model), f = profileCvFilters();
-  if (!data.bodies.length) return '<div class="msg info">No committees are configured for this stage.</div>';
+  if (!data.bodies.length) return '<div class="msg info">' + (data.stage === 3 ? 'Stage 3 forms no new committees. The CSPMC and sub-committees that carry out the sub-projects are checked on Stage 2.' : 'No committees are configured for this stage.') + '</div>';
   var lines = profileCvLines(data, f), stage1 = data.stage === 1;
   var shows = [['', 'All barangays'], ['attention', 'Needs follow-up'], ['due', 'Not encoded · assembly encoded'], ['missing', 'Any committee not encoded'], ['review', 'Needs fixing']]
     .concat(stage1 ? [['untagged', 'Has volunteers with no committee']] : []).concat([['complete', 'All committees meet the rules']]);
@@ -1320,7 +1321,9 @@ function profileQuorum(model, code) {
   q.rate = q.listed ? q.present / q.listed : null;
   return q;
 }
-function profileQuorumCodes(stage) { return (stage || PROFILE_STATE.stage) === 2 ? ['BA2', 'BA3'] : ['BA1']; }
+// Stage 3 holds no barangay assembly, so it has no household quorum (the 4th BA is Stage 4).
+var PROFILE_QUORUM_CODES = { 1: ['BA1'], 2: ['BA2', 'BA3'], 3: [] };
+function profileQuorumCodes(stage) { return PROFILE_QUORUM_CODES[normStage(stage || PROFILE_STATE.stage)]; }
 function profileKpis(model, stage) {
   var ix = profileIndex(), brgys = model.barangays.map(function (b) { return ix.barangays[profileKey(b)]; }).filter(Boolean);
   var acts = profileStageActivities(model, stage), t = activityProgressSum(acts.map(function (a) { return a.tally; }));
