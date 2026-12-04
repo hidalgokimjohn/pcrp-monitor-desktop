@@ -87,7 +87,7 @@ function kpiWomenCard(scope) {
   if (!t.inKcis) { card.detail = 'No MResT member in KCIS for this area. Target ' + Math.round(t.target * 100) + '% of municipalities.'; return card; }
   card.value = pctText(t.rate);
   card.note = 'Tracking: every MResT with members in KCIS is assessed, formed or not. Of the ' + n(t.formed) + ' formed, ' + n(t.formedMet) + (t.formedMet === 1 ? ' meets it.' : ' meet it.');
-  card.detail = mrestWomenKpiText(t) + ' · women ' + pctText(t.members ? t.women / t.members : 0) + ' of members (' + n(t.women) + ' of ' + n(t.members) + '), ' + n(t.leaders) + ' women leaders' + (t.noSex ? ' · ' + n(t.noSex) + ' members with no sex in KCIS' : '');
+  card.detail = mrestWomenKpiText(t) + ' · women ' + pctText(t.members ? t.women / t.members : 0) + ' of members (' + n(t.women) + ' of ' + n(t.members) + '), ' + n(t.leaders) + ' women leaders' + (t.altLeaders ? ' (' + n(t.altLeaders) + ' alternates)' : '') + (t.noSex ? ' · ' + n(t.noSex) + ' members with no sex in KCIS' : '') + ' · ' + mrestAltLeaderText(t.altRule);
   return card;
 }
 // Household participation by assembly: every barangay assembly in the activity model (all stages), per

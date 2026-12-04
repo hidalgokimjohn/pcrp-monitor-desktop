@@ -128,11 +128,23 @@ test('KPI 1.10 counts women and SM7 leaders, assessed whatever the composition',
   // 10 members, 4 women (40%), of whom 1 leads (25%): test 1 met, test 2 not.
   const team = [m('Municipal Mayor', 'male'), m('MPDC', 'male'), m('ME', 'male'), m('MBO', 'male'), m('MENRO', 'male'), m('Punong Barangay', 'male'),
     m('MSWDO', 'female'), m('MSWDO - Alternate', 'female'), m('Nurse', 'female'), m('', 'female')];
-  let w = c.mrestWomenKpi(team);
-  assert.deepEqual([w.members, w.women, w.leaders, w.shareMet, w.leadersMet, w.met], [10, 4, 1, true, false, false]);
-  team[9] = m('Punong Barangay', 'female');
+  // Alternates not counted: 1 of 4 women leads (25%), so test 2 is not met.
+  let w = c.mrestWomenKpi(team, false);
+  assert.deepEqual([w.members, w.women, w.leaders, w.altLeaders, w.shareMet, w.leadersMet, w.met], [10, 4, 1, 0, true, false, false]);
+  // NPMO advisory (the default): the MSWDO alternate leads because the MSWDO principal does.
   w = c.mrestWomenKpi(team);
+  assert.deepEqual([w.altRule, w.leaders, w.altLeaders, w.leadersMet, w.met], [true, 2, 1, true, true]);
+  c.prefs = () => ({ mrestAltLeader: false });
+  assert.equal(c.mrestWomenKpi(team).leaders, 1);
+  c.prefs = () => ({});
+  // An alternate whose principal is not a leader, or not encoded, is not a leader whatever its position.
+  const other = [m('Nurse', 'male'), m('Nurse - Alternate', 'female'), m('MHO - Alternate', 'female'), m('Member', 'female', 'Municipal Mayor - Alternate'), m('Municipal Mayor', 'male')];
+  w = c.mrestWomenKpi(other, true);
+  assert.deepEqual([w.women, w.leaders, w.altLeaders], [3, 1, 1]);
+  team[9] = m('Punong Barangay', 'female');
+  w = c.mrestWomenKpi(team, false);
   assert.equal(w.leaders, 2); assert.ok(w.met);
+  assert.equal(c.mrestWomenKpi(team, true).leaders, 3);
   team.push(m('MHO', ''));                                         // no sex in KCIS: a member, not a woman
   w = c.mrestWomenKpi(team);
   assert.deepEqual([w.members, w.women, w.noSex, w.shareMet], [11, 4, 1, false]);

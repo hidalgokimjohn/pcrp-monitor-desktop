@@ -4877,6 +4877,10 @@ th.num .sfm-sort { justify-content:flex-end; }
 .crip-notes li { margin:3px 0; }
 /* ---- MResT checklist per municipality ---- */
 .mrest-ck-card .card-head { align-items:flex-start; }
+.mrest-ck-rule { display:flex; flex-wrap:wrap; gap:6px 18px; margin:10px 0 0; padding:8px 12px; border:1px solid var(--border-subtle); border-left:3px solid var(--dswd-blue); background:var(--bg-card); }
+.mrest-ck-rule legend { padding:0 4px; font-size:11.5px; font-weight:600; color:var(--text-muted); }
+.mrest-ck-rule label { display:inline-flex; align-items:center; gap:6px; font-size:13px; cursor:pointer; }
+@media print { .mrest-ck-rule { display:none; } }
 .mrest-ck-kpis { display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:10px; margin:10px 0 12px; }
 .mrest-ck-kpis > div { display:flex; flex-direction:column; gap:2px; padding:8px 10px; border:1px solid var(--border-subtle); border-top:2px solid var(--dswd-blue); background:var(--bg-card); }
 .mrest-ck-kpis span { font-size:11.5px; color:var(--text-muted); }
