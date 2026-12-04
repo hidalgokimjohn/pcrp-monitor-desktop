@@ -231,7 +231,7 @@ test('MOV progress counts each submitted form, so partial uploads show before a 
  assert.match(c.profileDonuts(m,a),/MOV forms submitted: 2 of 12 \(17%\)/);
  const t=c.activityProgressSum(c.profileStageActivities(m,1).map(x=>x.tally));
  assert.match(c.profileMeasures(m,t,1),/MOVs submitted <b>2\/\d+ forms<\/b>/);assert.match(c.profileMeasures(m,t,1),/MOVs ready <b>0\//);
- assert.match(c.profileMeasures(m,t,2),/MOVs submitted <b>Not assessed<\/b>/);
+ assert.match(c.profileMeasures(m,t,2),/MOVs submitted <b>2\/\d+ forms<\/b>/);assert.match(c.profileMeasures(m,t,3),/MOVs submitted <b>Not assessed<\/b>/);
 });
 test('municipal Activity & MOV checklist: municipalities as rows, activity groups of encoded, attendees and MOVs, as x/y or %',()=>{
  const c=context(),m=load(c,[tracker(c)],[attachment(c,'29'),attachment(c,'30')]);c.esc=v=>String(v??'');c.attr=c.esc;
@@ -255,10 +255,11 @@ test('municipal Activity & MOV checklist: municipalities as rows, activity group
  assert.match(html,/data-code="BA1" title="Town · [^"]*Encoded: 1 of 2"[^>]*>1\/2</);assert.match(html,/MOVs: 2 of 12 required MOV forms"[^>]*>2\/12</);assert.match(html,/Region total/);
  c.PROFILE_DIR.format='pct';html=c.profileDirMatrixHtml(rows,rows);
  assert.match(html,/Encoded: 1 of 2"[^>]*>50%</);assert.match(html,/MOVs: 2 of 12 required MOV forms"[^>]*>17%</);
- // Stage 2 has no MOV requirements: its activity groups carry only the two attendance measures.
- c.PROFILE_STATE.stage=2;const s2=c.profileDirMatrixColumns([m]);
+ // Stage 2 has MOV requirements too; Stage 3 has none, so its activity groups carry only the two attendance measures.
+ c.PROFILE_STATE.stage=2;assert.ok(c.profileDirMatrixColumns([m]).slice(1).every(x=>x.measures.length===3));
+ c.PROFILE_STATE.stage=3;const s2=c.profileDirMatrixColumns([m]);
  assert.ok(s2.slice(1).every(x=>x.measures.length===2));assert.deepEqual(plain(s2[0].parts.map(x=>x[0])),['encoded','attendees']);
- assert.equal(c.profileDirMatrixValues(m,'__overall').overall.keys.length,2,'Stage 2 Overall averages only the two attendance measures');c.PROFILE_STATE.stage=1;
+ assert.equal(c.profileDirMatrixValues(m,'__overall').overall.keys.length,2,'Stage 3 Overall averages only the two attendance measures');c.PROFILE_STATE.stage=1;
  assert.equal(c.profileDirMatrixExportRows()[0][2],'Overall (Stage 1) %');
  // Without a MOV import the MOV figures read as not assessed, never as zero.
  const noMov=load(context(),[tracker(c)]);assert.equal(c.profileDirMatrixText(c.profileDirMatrixValues(noMov,'BA1').movs,'frac'),'—');
@@ -381,9 +382,10 @@ test('restored profile selections and panel identities are validated against sta
  c.STATE.stage=2;   // the header's global stage switch, restored at start-up from the saved stage
  const m=c.profileValidate();assert.equal(c.PROFILE_STATE.stage,2);assert.equal(m.key,'Province A|Town');assert.equal(c.PROFILE_STATE.activity,'');assert.equal(c.PROFILE_STATE.panel,null);assert.equal(c.PROFILE_STATE.view,'status');assert.equal(c.PROFILE_STATE.filters.BA1.search,'Village A');
 });
-test('later stages retain attendance monitoring without fabricated MOV requirements',()=>{
- const c=context(),name=c.DEFAULT_ACTIVITIES.find(a=>a.code==='BA2').name,m=load(c,[tracker(c,{'CRIP/MC09 Activity':name})],[]);
- const a=m.byCode.BA2;assert.equal(a.tally.complete,1);assert.equal(a.requirements.length,0);assert.equal(c.profileMovLabel(m,a.rows[0]),'Not configured for this stage');
+test('Stage 3 retains attendance monitoring without fabricated MOV requirements; Stage 2 has its own',()=>{
+ const c=context(),name=c.DEFAULT_ACTIVITIES.find(a=>a.code==='CBTW').name,m=load(c,[tracker(c,{'CRIP/MC09 Activity':name,Barangay:''})],[]);
+ const a=m.byCode.CBTW;assert.equal(a.tally.complete,1);assert.equal(a.requirements.length,0);assert.equal(c.profileMovLabel(m,a.rows[0]),'Not configured for this stage');
+ assert.equal(m.byCode.BA2.requirements.length,5);assert.equal(c.profileMovLabel(m,m.byCode.BA2.rows[0]),'0/5 submitted');
 });
 test('stacked activity mix partitions the target and reconciles with the independent tallies',()=>{
  const c=context(),m=load(c,[tracker(c),tracker(c,{Barangay:'Village B','Participants - Total':0})],['29','30','31','37','35','36'].map(t=>attachment(c,t)));
@@ -466,7 +468,7 @@ test('printable report covers the sequence, MOV checklist and follow-ups for the
  assert.deepEqual(att.match(/>[^<]+<\/td>/g),['>✓</td>','>○</td>','>1/2</td>']);
  assert.ok(ba1.indexOf('>With attendees<')<ba1.indexOf('Barangay Activity Minutes Form'));
  // Without MOVs (any stage) the checklist still prints its activity checks.
- c.PROFILE_STATE.stage=2;const s2=c.profileReportHtml(m);c.PROFILE_STATE.stage=1;
+ c.PROFILE_STATE.stage=3;const s2=c.profileReportHtml(m);c.PROFILE_STATE.stage=1;
  assert.match(s2,/Activity checklist · encoding and attendance by barangay/);assert.match(s2,/>Encoding<\/th>/);assert.doesNotMatch(s2,/MOV form<\/th>/);
  c.PROFILE_REPORT_COLUMNS=1;const split=c.profileReportHtml(m);assert.match(split,/Barangays 1–1 of 2/);assert.match(split,/Barangays 2–2 of 2/);
 });
@@ -537,11 +539,11 @@ test('combined checklist preserves missing-source, appraisal, and outside-target
  m.movImported=false;assert.equal(c.profileCheck(m,extra,'movs').value,'Not assessed');
  assert.equal(c.profileCheckTotal(m,bdc,'movs'),'Not assessed');
 });
-test('stage 2 checklist lists all activities and can open attendance without MOV definitions',()=>{
- const c=context(),m=load(c,[tracker(c,{'CRIP/MC09 Activity':'2nd BA'})]);
- c.PROFILE_STATE.stage=2;c.PROFILE_STATE.home='movmap';c.PROFILE_STATE.activity='';
+test('stage 3 checklist lists all activities and can open attendance without MOV definitions',()=>{
+ const c=context(),m=load(c,[tracker(c,{'CRIP/MC09 Activity':c.DEFAULT_ACTIVITIES.find(a=>a.code==='CBTW').name,Barangay:''})]);
+ c.PROFILE_STATE.stage=3;c.PROFILE_STATE.home='movmap';c.PROFILE_STATE.activity='';
  const d=c.profileMapData(m,true);assert.equal(d.acts.length,c.profileStageActivities(m).length);
- const row=m.byCode.BA2.rows[0];assert.equal(c.profilePanelAllowed(m,row.key),true);
+ const row=m.byCode.CBTW.rows[0];assert.equal(c.profilePanelAllowed(m,row.key),true);
  assert.equal(c.profileCheck(m,row,'movs').value,'Not configured');
  c.esc=v=>String(v??'');c.attr=c.esc;const html=c.profileMovMapHtml(m);
  assert.match(html,/Encoding/);assert.match(html,/With attendees/);assert.match(html,/MOV requirements are not configured/);

@@ -1,14 +1,32 @@
-// Stage 1 only. Reference: Field Guide, Stage 1!D4:I38. Presence is not content verification.
-var MOV_REFERENCE_VERSION = 'stage1-field-guide-2026-11-16';
+// Stages 1 and 2. Reference: Field Guide (Sub-manual 1-7 Field Guide Submission File), sheets Stage 1!D4:I38 and
+// Stage 2!D4:I59; KCIS IDs from the KCIS Libraries export of 4 Dec 2026. Presence is not content verification.
+var MOV_REFERENCE_VERSION = 'field-guide-stage1-2-2026-12-04';
+var MOV_STAGES = [1, 2];
+/** Whether MOVs are configured, and so assessed, for a CRIP stage. */
+function movStageAssessed(stage) { return MOV_STAGES.indexOf(Number(stage) || 1) !== -1; }
 var MOV_HEADERS = ['Region Name', 'Province Name', 'City Name', 'Barangay Name', 'Activity_ID', 'Activity_Category',
   'Date End', 'Date Start', 'Display On (Tab)', 'Attachment_Type_ID', 'File Type', 'File Name',
   'lib_region.code_correspondence', 'lib_province.code_correspondence', 'lib_city.code_correspondence',
   'lib_brgy.code_correspondence', 'File Path'];
-var MOV_ACTIVITY_IDS = { '1': 'MREST', '2': 'BA1', '16': 'PROFILE', '17': 'WALK', '18': 'MAP', '19': 'FGD', '3': 'BPRVA', '4': 'MRP', '5': 'BDC' };
+// KCIS activity IDs (PCRP activity class). 50 is KCIS's "MRP Appraisal".
+var MOV_ACTIVITY_IDS = { '1': 'MREST', '2': 'BA1', '16': 'PROFILE', '17': 'WALK', '18': 'MAP', '19': 'FGD', '3': 'BPRVA', '4': 'MRP', '5': 'BDC', '50': 'APPRAISAL',
+  '6': 'BA2', '7': 'TR_CSPMC', '8': 'SPDW', '9': 'BA3', '10': 'TDR', '11': 'FOMG' };
+// KCIS attachment types of the activity (capbuild) module, with their KCIS labels. Sub-project module types (RFR,
+// bond premium, notarized SPA, Program of Works...) are not in the activity MOV export and are not tracked here.
+// 31 was the household participation form until KCIS renumbered it 149 (between the 2 and 4 Dec 2026 exports).
 var MOV_TYPES = { '26': 'Municipal Activity Minutes Form', '27': 'Municipal Activity Attendance Sheet',
   '29': 'Barangay Activity Attendance Sheet', '30': 'Barangay Activity Minutes Form', '31': 'Barangay Household Participation Form',
-  '32': 'EO Forming the MResT', '35': 'BDC Resolution Forming BResT', '36': 'BDC Resolution Forming SFMSC', '37': 'Community Volunteer Profile Form', '38': 'Risk Mapping Content',
-  '39': 'Format for Summary of FGD and PRVA Results', '41': 'Municipal Profile', '42': 'MRP Template', '43': 'Sub-Project Concept Note' };
+  '32': 'EO Forming the MResT', '33': 'EO Forming the MCT', '34': 'EO Forming the SFMT', '35': 'BDC Resolution Forming BResT', '36': 'BDC Resolution Forming SFMSC',
+  '37': 'Community Volunteer Profile Form', '38': 'Risk Mapping Content', '39': 'Format for Summary of FGD and PRVA Results', '40': 'PRVA Template',
+  '41': 'Municipal Profile', '42': 'MRP Template', '43': 'Sub-Project Concept Note', '44': 'Community Action Plan cum Resource Accessing Plan',
+  '49': 'MResT Technical Review Checklist', '50': 'Operation and Maintenance Plan', '65': 'Barangay Resolution', '66': 'Municipal Resolution',
+  '132': 'Mrest Profile', '133': 'Municipal Work and Financial Plan', '134': 'Community Profile Form',
+  '136': 'Regional Inter-agency Committee Review and Observation Matrix', '137': 'ACT Knowledge Capture Sheet', '146': 'Sub-Project Agreement',
+  '149': 'Barangay Assembly Household Participation Form' };
+var MOV_HOUSEHOLD_TYPES = ['149', '31'];
+// Which activities get MOV groups, by level. APPRAISAL is the RPMO's, filed against the municipality.
+var MOV_MUNICIPAL_CODES = ['MREST', 'MRP', 'APPRAISAL', 'TR_CSPMC', 'SPDW', 'TDR'];
+var MOV_BARANGAY_CODES = ['BA1', 'PROFILE', 'WALK', 'MAP', 'FGD', 'BPRVA', 'BDC', 'BA2', 'BA3', 'FOMG'];
 var MOV_CATALOG = {};
 (function () {
   // hint: a filename pattern (regex source) for candidate attachments; note: guidance shown to the reviewer.
@@ -22,16 +40,16 @@ var MOV_CATALOG = {};
   }
   add('MREST', 'eo', 'Executive Order expanding the MResT members, including all PBs', 4, ['32']);
   add('MREST', 'sfm', 'Resolution creating the Municipal SFM committee', 5, [], ['34']);
-  add('MREST', 'profile', 'MResT Profile', 6, [], ['41'], false, 'mrest.*profile|mrest profile');
+  add('MREST', 'profile', 'MResT Profile', 6, ['132'], ['41'], false, 'mrest.*profile|mrest profile');
   records('MREST', true, 7, 8);
-  add('MREST', 'mwfp', 'Municipal Work and Financial Plan', 9, [], [], false, 'mwfp|work.*financial');
+  add('MREST', 'mwfp', 'Municipal Work and Financial Plan', 9, ['133'], [], false, 'mwfp|work.*financial');
   records('BA1', false, 10, 11);
-  add('BA1', 'households', 'Barangay Household participation form', 12, ['31']);
+  add('BA1', 'households', 'Barangay Household participation form', 12, MOV_HOUSEHOLD_TYPES.slice());
   add('BA1', 'profiles', 'Community Volunteers Profile (BResT, CSFMC)', 13, ['37']);
   // Added 16 Nov 2026 at the RPMO's request (not rows of the Field Guide): KCIS files them as their own types.
   add('BA1', 'brest_reso', 'BDC Resolution Forming BResT', '', ['35']);
   add('BA1', 'sfmsc_reso', 'BDC Resolution Forming SFMSC', '', ['36']);
-  add('PROFILE', 'profile', 'Validated Community Profile', 14, [], ['40', '67'], false, 'community.*profile');
+  add('PROFILE', 'profile', 'Validated Community Profile', 14, ['134'], ['40', '67'], false, 'community.*profile');
   add('WALK', 'notes_map', 'BResT Note and Accomplished baseline Map', 15, [], ['38', '40', '67']);
   add('MAP', 'risk_map', 'Risk Map', 16, ['38']);
   add('BPRVA', 'cause_effect', 'Accomplished Cause and Effect Matrix', 17, ['39'], ['40', '67']);
@@ -46,11 +64,41 @@ var MOV_CATALOG = {};
   add('MRP', 'endorsement', 'MResT resolution endorsing MRP and requesting next CRIP activities', 28, [], ['66']);
   records('MRP', true, 29, 30);
   add('BDC', 'committees', 'BDC Resolution creating CSPMC Chairperson, PPSC and OMSC for Year 2/3 prioritized barangays', 31, [], ['65', '69'], true);
-  add('BDC', 'action_plan', 'Community Action Plan cum Resource Accessing Plan (prioritized and non-prioritized)', 32, [], [], false, 'action.*plan|resource.*access');
+  add('BDC', 'action_plan', 'Community Action Plan cum Resource Accessing Plan (prioritized and non-prioritized)', 32, ['44'], [], false, 'action.*plan|resource.*access');
   records('BDC', false, 33, 34);
-  add('APPRAISAL', 'observations', 'Accomplished RTWG observation Matrix', 35, [], [], false, 'rtwg|observation');
+  add('APPRAISAL', 'observations', 'Accomplished RTWG observation Matrix', 35, ['136'], [], false, 'rtwg|observation');
   add('APPRAISAL', 'clearance', 'Approved RPMO Clearance approving MRP and next CRIP activities', 36, [], ['66'], false, 'clearance');
   records('APPRAISAL', true, 37, 38);
+
+  // ---- Stage 2 (Field Guide, Stage 2 sheet; rows are that sheet's) ----
+  // Left out: documents KCIS files in the sub-project module, which the activity MOV export does not carry
+  // (bond premium funds, signed RFR package, notarized SPA), and the Project Development Activities documents
+  // (site validation, inventories, ESMP, POW...), which belong to each sub-project rather than to one activity.
+  var PREPOST = 'pre.?(and|&)?.?post|pre.?test|post.?test|pre.?eval|post.?eval';
+  add('BA2', 'cspmc_reso', 'Resolution creating the CSPMC and authorizing the signatories for opening the bank account', 'Stage 2!F4', ['65']);
+  records('BA2', false, 'Stage 2!F5', 'Stage 2!F6');
+  add('BA2', 'households', 'Barangay Household participation form', 'Stage 2!F7', MOV_HOUSEHOLD_TYPES.slice());
+  add('BA2', 'profiles', 'Community Volunteers Profile (CSPMC)', 'Stage 2!F8', ['37']);
+  add('TR_CSPMC', 'prepost', 'Pre and Post Test', 'Stage 2!F10', [], [], false, PREPOST);
+  add('TR_CSPMC', 'minutes', 'Municipal Activity Minutes Form', 'Stage 2!F11', ['26']);
+  add('TR_CSPMC', 'knowledge', 'ACT Knowledge Capture Sheet', 'Stage 2!F12', ['137'], [], false, 'knowledge.*capture');
+  add('TR_CSPMC', 'attendance', 'Municipal Activity Attendance Sheets', 'Stage 2!F13', ['27']);
+  add('SPDW', 'spa', 'Draft Sub-Project Agreement (SPA)', 'Stage 2!F23', ['146']);
+  add('SPDW', 'evaluation', 'Pre and Post Evaluation', 'Stage 2!F24', [], [], false, PREPOST);
+  records('SPDW', true, 'Stage 2!F25', 'Stage 2!F26');
+  add('BA3', 'endorsement', 'Resolution approving and endorsing the proposal for the MResT Technical Desk Review', 'Stage 2!F37', ['65']);
+  records('BA3', false, 'Stage 2!F38', 'Stage 2!F39');
+  add('BA3', 'households', 'Barangay Household participation form', 'Stage 2!F40', MOV_HOUSEHOLD_TYPES.slice());
+  add('BA3', 'spa', 'Signed Sub-Project Agreement (CSPMC Chairperson and Punong Barangay)', 'Stage 2!F41', ['146']);
+  add('TDR', 'review', 'Accomplished Review Sheet (MResT Technical Review Checklist)', 'Stage 2!F43', ['49']);
+  add('TDR', 'certificate', 'MResT Certification of RFR full compliance to set standards', 'Stage 2!F44', [], [], false, 'full.?compliance|certif.*complian');
+  add('TDR', 'endorsement', 'Approved MResT Resolution endorsing the final and approved proposal', 'Stage 2!F45', ['66']);
+  records('TDR', true, 'Stage 2!F46', 'Stage 2!F47');
+  add('TDR', 'spa', 'Signed Sub-Project Agreement (Local Chief Executive)', 'Stage 2!F48', ['146']);
+  add('FOMG', 'om_plan', 'Approved O&M Plan (for the formation of the O&M Group)', 'Stage 2!F55', ['50']);
+  add('FOMG', 'recognition', 'Certificate of Recognition (new organization) or updated CBL (existing organization)', 'Stage 2!F56:F57', [], [], false, 'recogni|by.?laws|\\bcbl\\b');
+  records('FOMG', false, 'Stage 2!F58', 'Stage 2!F59');
+  add('FOMG', 'profiles', 'Community Volunteer Profile Form (O&M Group)', 'SM7 Annex K item 13', ['37']);
 })();
 
 /** A requirement's filename pattern, compiled once; an unusable pattern matches nothing. */
@@ -105,9 +153,9 @@ function movBuild(base, index, rec, table, evalDate, trackerImported) {
       status: 'Pending activity', submittedPaths: [], attachmentKeys: [], candidateKeys: [], due: due, assessed: imported }, def, place); });
     groups.push(group); byKey[key] = group;
   }
-  base.muniList.forEach(function (m) { ['MREST', 'MRP', 'APPRAISAL'].forEach(function (code) { if (code === 'APPRAISAL' || index.byCode[code]) makeGroup({ province: m.province, municipality: m.municipality, barangay: '' }, code, code !== 'APPRAISAL'); }); });
+  base.muniList.forEach(function (m) { MOV_MUNICIPAL_CODES.forEach(function (code) { if (code === 'APPRAISAL' || index.byCode[code]) makeGroup({ province: m.province, municipality: m.municipality, barangay: '' }, code, code !== 'APPRAISAL'); }); });
   base.rows.forEach(function (b) {
-    ['BA1', 'PROFILE', 'WALK', 'MAP', 'FGD', 'BPRVA', 'BDC'].forEach(function (code) {
+    MOV_BARANGAY_CODES.forEach(function (code) {
       if (index.byCode[code]) makeGroup({ province: b.province, municipality: b.municipality, barangay: b.barangay }, code, !index.byCode[code].prioOnly || b.stage2Prio, b.stage2Prio);
     });
   });
@@ -119,7 +167,7 @@ function movBuild(base, index, rec, table, evalDate, trackerImported) {
       function val(name) { return row[cols[normKey(name)]]; }
       var sourceRow = table.rowNumbers ? table.rowNumbers[i] : i + 2;
       var path = movPath(val('File Path')), category = normText(val('Activity_Category'));
-      var code = /rpmo.*appraisal|appraisal.*municipal.*resilience/i.test(category) ? 'APPRAISAL' : classify(index, null, category, null);
+      var code = /rpmo.*appraisal|appraisal.*municipal.*resilience|^mrp appraisal$/i.test(category) || String(val('Activity_ID')).trim() === '50' ? 'APPRAISAL' : classify(index, null, category, null);
       var municipal =code === 'APPRAISAL' || (index.byCode[code] && index.byCode[code].level === 'Municipal');
       var place = { province: normText(val('Province Name')), municipality: normText(val('City Name')), barangay: trackerBarangay(val('Barangay Name')) };
       var cityCode = normKey(val('lib_city.code_correspondence')), brgyCode = normKey(val('lib_brgy.code_correspondence'));

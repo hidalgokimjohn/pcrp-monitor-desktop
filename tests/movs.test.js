@@ -76,9 +76,12 @@ test('the 1st BA requires the BDC resolutions forming the BResT and the SFMSC, c
   assert.equal(group(s).requirements.find(r => r.id === 'brest_reso').attachmentKeys.length, 1);
   assert.equal(group(s).requirements.find(r => r.id === 'sfmsc_reso').attachmentKeys.length, 0);
 });
-test('catalog is limited to Stage 1 and expands agreed shared PRVA requirements', () => {
-  const c = context(); assert.equal(Object.values(c.MOV_CATALOG).flat().length, 42);
-  assert.equal(c.MOV_CATALOG.BA2, undefined);
+test('catalog covers Stages 1 and 2 and expands agreed shared PRVA requirements', () => {
+  const c = context(), count = codes => codes.reduce((n, code) => n + c.MOV_CATALOG[code].length, 0);
+  assert.equal(count(['MREST', 'BA1', 'PROFILE', 'WALK', 'MAP', 'FGD', 'BPRVA', 'MRP', 'BDC', 'APPRAISAL']), 42);
+  assert.equal(count(['BA2', 'TR_CSPMC', 'SPDW', 'BA3', 'TDR', 'FOMG']), 29);
+  assert.equal(Object.values(c.MOV_CATALOG).flat().length, 71);
+  assert.equal(c.MOV_CATALOG.CBTW, undefined); assert.equal(c.movStageAssessed(2), true); assert.equal(c.movStageAssessed(3), false);
   for (const code of ['WALK', 'MAP', 'FGD', 'BPRVA']) assert.equal(c.MOV_CATALOG[code].filter(r => ['attendance', 'minutes'].includes(r.id)).length, 2);
   assert.ok(c.MOV_CATALOG.BPRVA.some(r => r.id === 'cause_effect'));
   assert.ok(!c.MOV_CATALOG.FGD.some(r => r.id === 'cause_effect'));
@@ -137,7 +140,8 @@ test('activity bars display independent assessment states and zero targets', () 
   html=c.activityProgressBars({expected:2,encoded:0,complete:0,movsReady:1},1);
   assert.ok(html.includes('MOVs ready: 1/2 · 50%'));
   assert.ok(c.activityProgressBars({expected:0},1).includes('0/0 · N/A'));
-  assert.ok(c.activityProgressBars({expected:2},2).includes('Not assessed for this stage'));
+  assert.ok(c.activityProgressBars({expected:2,movsReady:1},2).includes('MOVs ready: 1/2 · 50%'));
+  assert.ok(c.activityProgressBars({expected:2},3).includes('Not assessed for this stage'));
   delete c.LOADED.activityTracker;
   assert.ok(c.activityProgressBars({expected:2,movsReady:1},1).includes('Encoded: Not assessed'));
 });
@@ -210,15 +214,17 @@ test('MOV-only inspection and scoped exports do not fabricate conduct dates or e
 test('uploaded evidence for every requirement makes the municipality MOV-ready, including the prioritized BDC resolution', () => {
   const c = context(); c.TABS.Baseline.rows = c.TABS.Baseline.rows.slice(0,1);
   const ids = Object.fromEntries(Object.entries(c.MOV_ACTIVITY_IDS).map(([id,code]) => [code,id]));
-  const acts = c.DEFAULT_ACTIVITIES.filter(a => a.stage === 1);
+  const acts = c.DEFAULT_ACTIVITIES.filter(a => c.movStageAssessed(a.stage));
   const trs = acts.map(a => tracker(c, { 'CRIP/MC09 Activity': a.name, Barangay: a.level === 'Municipal' ? '' : 'Village A' }));
   const movRows = [];
+  // Stage 2 forms with no KCIS type are recognized by their file names.
+  const NAMED = { prepost: '-pre-post-test', evaluation: '-pre-and-post-evaluation', certificate: '-certificate-of-full-compliance', recognition: '-certificate-of-recognition' };
   Object.entries(c.MOV_CATALOG).forEach(([code, requirements]) => requirements.forEach(r => {
     const appraisal = code === 'APPRAISAL', a = appraisal ? null : acts.find(a => a.code === code), municipal = appraisal || a.level === 'Municipal';
     // Typed requirements get their own type; untyped ones a related type or a filename matching their pattern.
     const type = r.types[0] || r.candidateTypes[0] || '40';
     movRows.push(attachment(c, type, { Activity_ID: appraisal ? '' : ids[code], Activity_Category: appraisal ? 'RPMO Appraisal of Municipal Resilience Plan' : a.name,
-      'Barangay Name': municipal ? '' : 'Village A', 'lib_brgy.code_correspondence': municipal ? '' : '1001', 'File Path': 'attachments/' + code + '-' + r.id + '.pdf' }));
+      'Barangay Name': municipal ? '' : 'Village A', 'lib_brgy.code_correspondence': municipal ? '' : '1001', 'File Path': 'attachments/' + code + '-' + r.id + (NAMED[r.id] || '') + '.pdf' }));
   }));
   let s = load(c,trs,movRows);
   assert.ok(s.pipeline.filter(p => p.stage === 1).every(p => p.complete === p.expected));
@@ -277,4 +283,36 @@ test('reviewer notes are not filename patterns; a bad pattern matches nothing in
   assert.equal(c.movHintMatches('mwfp|work.*financial', 'Town A MWFP 2026.pdf'), true);
   assert.equal(c.movHintMatches('(unclosed', 'anything.pdf'), false);
   assert.equal(c.movHintMatches('', 'anything.pdf'), false);
+});
+test('KCIS type 149 (the household form after the renumbering) and the old type 31 both credit the 1st BA household form', () => {
+  const c = context(), req = s => group(s).requirements.find(r => r.id === 'households');
+  for (const type of ['149', '31']) { const s = load(c, [tracker(c)], [attachment(c, type)]); assert.equal(req(s).status, 'Submitted', type); assert.equal(req(s).candidateKeys.length, 0, type + ' is an exact match'); }
+  // The newer KCIS types of Stage 1 forms are exact matches too.
+  for (const [code, id, type] of [['MREST', 'profile', '132'], ['MREST', 'mwfp', '133'], ['PROFILE', 'profile', '134'], ['BDC', 'action_plan', '44'], ['APPRAISAL', 'observations', '136']])
+    assert.ok(c.MOV_CATALOG[code].find(r => r.id === id).types.includes(type), code + ' ' + id);
+});
+test('Stage 2 MOVs follow the Field Guide and are read by their KCIS activity IDs', () => {
+  const c = context(), act = code => c.DEFAULT_ACTIVITIES.find(a => a.code === code);
+  assert.deepEqual(Object.fromEntries(['BA2', 'TR_CSPMC', 'SPDW', 'BA3', 'TDR', 'FOMG'].map(code => [code, Object.keys(c.MOV_ACTIVITY_IDS).find(id => c.MOV_ACTIVITY_IDS[id] === code)])),
+    { BA2: '6', TR_CSPMC: '7', SPDW: '8', BA3: '9', TDR: '10', FOMG: '11' });
+  assert.deepEqual(Array.from(c.MOV_CATALOG.BA2, r => r.id), ['cspmc_reso', 'minutes', 'attendance', 'households', 'profiles']);
+  const ba2 = act('BA2').name, trs = [tracker(c, { 'CRIP/MC09 Activity': ba2, 'Activity Title': ba2 })];
+  const rows = ['65', '30', '29', '149', '37'].map(t => attachment(c, t, { Activity_ID: 6, Activity_Category: ba2 }));
+  let s = load(c, trs, rows.slice(0, 4)), g = group(s, 'BA2');
+  assert.equal(g.submitted, 4); assert.equal(g.required, 5); assert.equal(g.lacking, true);
+  assert.equal(g.requirements.find(r => r.id === 'profiles').status, 'Lacking');
+  s = load(c, trs, rows); assert.equal(group(s, 'BA2').ready, true);
+  assert.equal(s.pipeline.find(p => p.code === 'BA2').movsReady, 1); assert.equal(s.pipeline.find(p => p.code === 'BA2').movsAssessed, true);
+  // Prioritized-only: the non-prioritized barangay owes no 2nd BA, so it adds no MOV backlog.
+  assert.equal(group(s, 'BA2', 'Village B').pipelineApplicable, false); assert.equal(s.pipeline.find(p => p.code === 'BA2').movBacklog, 0);
+  // A municipal Stage 2 activity, with a form that has no KCIS type matched by its file name.
+  const tdr = act('TDR').name, muni = { Activity_ID: 10, Activity_Category: tdr, 'Barangay Name': '', 'lib_brgy.code_correspondence': '' };
+  s = load(c, [tracker(c, { 'CRIP/MC09 Activity': tdr, Barangay: '' })], [attachment(c, '49', muni), attachment(c, '40', { ...muni, 'File Path': 'attachments/certificate-of-full-compliance.pdf' })]);
+  const t = group(s, 'TDR', ''); assert.equal(t.requirements.find(r => r.id === 'review').status, 'Submitted'); assert.equal(t.requirements.find(r => r.id === 'certificate').status, 'Submitted');
+  assert.equal(t.requirements.find(r => r.id === 'endorsement').status, 'Lacking');
+});
+test('KCIS "MRP Appraisal" (activity 50) files are credited to the RPMO appraisal', () => {
+  const c = context(), mrp = c.DEFAULT_ACTIVITIES.find(a => a.code === 'MRP').name;
+  const s = load(c, [tracker(c, { 'CRIP/MC09 Activity': mrp, Barangay: '' })], [attachment(c, '136', { Activity_ID: 50, Activity_Category: 'MRP Appraisal', 'Barangay Name': '', 'lib_brgy.code_correspondence': '' })]);
+  assert.equal(group(s, 'APPRAISAL', '').requirements.find(r => r.id === 'observations').status, 'Submitted');
 });

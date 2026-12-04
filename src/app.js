@@ -1776,7 +1776,7 @@ function activityProgressBars(t, stage) {
   var target = t.expected || 0, tracker = !!LOADED.activityTracker, mov = !!(SNAP && SNAP.movs && SNAP.movs.imported);
   var rows = [{ label: 'Encoded', count: t.encoded || 0, assessed: tracker, css: 'encoding' },
     { label: 'With attendees', count: t.complete || 0, assessed: tracker, css: 'attendance' },
-    { label: 'MOVs ready', count: t.movsReady || 0, assessed: stage === 1 && mov, css: 'movs', reason: stage !== 1 ? 'Not assessed for this stage' : 'Not assessed' }];
+    { label: 'MOVs ready', count: t.movsReady || 0, assessed: movStageAssessed(stage) && mov, css: 'movs', reason: !movStageAssessed(stage) ? 'Not assessed for this stage' : 'Not assessed' }];
   return '<div class="activity-progress-stack">' + rows.map(function (r) {
     var rate = target ? Math.max(0, Math.min(100, r.count / target * 100)) : 0;
     var value = r.assessed ? n(r.count) + '/' + n(target) + ' · ' + (target ? rate.toFixed(1).replace(/\.0$/, '') + '%' : 'N/A') : r.reason || 'Not assessed';
@@ -2064,7 +2064,7 @@ function afterSettingsChange() {
 
 function pipelineTable() {
   return [['Seq', 'Activity', 'Level', 'Field conduct', 'Target', 'With attendees', 'Zero participants', 'Not encoded', 'Encoded', 'MOVs ready', 'MOV backlog', 'Attendance backlog', '% complete']]
-    .concat(scopedPipeline().map(function (p) { return [p.a.seq, p.a.label, p.a.level, p.a.field, p.expected, p.complete, p.noAttendees, p.notEncoded, p.encoded, STATE.stage === 1 && SNAP.movs && SNAP.movs.imported ? p.movsReady : 'Not assessed', STATE.stage === 1 && SNAP.movs && SNAP.movs.imported ? p.movBacklog : 'Not assessed', p.backlog, p.expected ? Math.round(p.complete / p.expected * 1000) / 10 : '']; }));
+    .concat(scopedPipeline().map(function (p) { return [p.a.seq, p.a.label, p.a.level, p.a.field, p.expected, p.complete, p.noAttendees, p.notEncoded, p.encoded, movStageAssessed(STATE.stage) && SNAP.movs && SNAP.movs.imported ? p.movsReady : 'Not assessed', movStageAssessed(STATE.stage) && SNAP.movs && SNAP.movs.imported ? p.movBacklog : 'Not assessed', p.backlog, p.expected ? Math.round(p.complete / p.expected * 1000) / 10 : '']; }));
 }
 function muniTable(allStages) {
   var acts = allStages ? S.overview.activities : stageActs();
@@ -2077,7 +2077,7 @@ function muniTable(allStages) {
   var h = home(), exportRows = S.matrix.rows.filter(function (r) { return !h || h.region || r.province === h.province; });
   var rows = exportRows.map(function (r) {
     var line = [r.province, r.municipality];
-    acts.forEach(function (a) { var c = r.cells[a.code] || {}; line.push(c.complete || 0, c.expected || 0, c.noAttendees || 0, c.backlog || 0, c.encoded || 0, a.stage === 1 && SNAP.movs && SNAP.movs.imported ? c.movsReady || 0 : 'Not assessed', a.stage === 1 && SNAP.movs && SNAP.movs.imported ? c.movBacklog || 0 : 'Not assessed'); });
+    acts.forEach(function (a) { var c = r.cells[a.code] || {}; line.push(c.complete || 0, c.expected || 0, c.noAttendees || 0, c.backlog || 0, c.encoded || 0, movStageAssessed(a.stage) && SNAP.movs && SNAP.movs.imported ? c.movsReady || 0 : 'Not assessed', movStageAssessed(a.stage) && SNAP.movs && SNAP.movs.imported ? c.movBacklog || 0 : 'Not assessed'); });
     var h = r.households || {};
     line.push(h.listed || 0, h.present || 0, h.listed ? Math.round(h.present / h.listed * 1000) / 10 : '');
     if (cvOn) { var v = r.volunteers || {}, B = v.BREST || {}, F = v.SFMSC || {}; line.push(B.encoded || 0, B.expected || 0, F.encoded || 0, F.needsFix || 0, F.expected || 0); }
@@ -2095,7 +2095,7 @@ function brgyTable(rows, allStages) {
   var st = function (x) { return !x || x.notApplicable || x.status === 'N/A' ? 'N/A' : x.status === 'Complete' ? 'Complete (' + x.attendees + ')' : x.status === 'No Attendees' ? 'Attendance not encoded' : 'Not encoded'; };
   return [head].concat(rows.map(function (b) {
     var line = [b.province, b.municipality, b.barangay, b.psgcBrgy || ''].concat(acts.map(function (a) { return st(b.activities[a.code]); }))
-      .concat(acts.reduce(function (out, a) { var x = b.activities[a.code], applies = x && !x.notApplicable && x.status !== 'N/A'; var assessed = a.stage === 1 && SNAP.movs && SNAP.movs.imported; return out.concat([applies ? (x.status !== 'Not Encoded' ? 1 : 0) : 'N/A', applies ? (x.attendees > 0 ? 1 : 0) : 'N/A', applies && assessed ? (x.mov && x.mov.ready ? 1 : 0) : 'Not assessed', applies && assessed ? (x.mov && x.mov.lacking ? 1 : 0) : 'Not assessed']); }, []))
+      .concat(acts.reduce(function (out, a) { var x = b.activities[a.code], applies = x && !x.notApplicable && x.status !== 'N/A'; var assessed = movStageAssessed(a.stage) && SNAP.movs && SNAP.movs.imported; return out.concat([applies ? (x.status !== 'Not Encoded' ? 1 : 0) : 'N/A', applies ? (x.attendees > 0 ? 1 : 0) : 'N/A', applies && assessed ? (x.mov && x.mov.ready ? 1 : 0) : 'Not assessed', applies && assessed ? (x.mov && x.mov.lacking ? 1 : 0) : 'Not assessed']); }, []))
       .concat([b.hhListed || 0, b.hhPresent || 0, b.hhListed ? Math.round(b.hhRate * 1000) / 10 : ''])
       .concat(['hh4Ps', 'hhIp', 'hhSlp', 'indivFemale', 'indivMale', 'indivTotal'].map(function (k) {
         var d = b.hhDetail;   // the 1st BA breakdown, when KCIS has it
@@ -2157,7 +2157,7 @@ function exportExcel() {
   }
   sheets.push({ name: 'Barangays', rows: brgyTable((SNAP.barangayRows || []).filter(function (b) { return !homeKey() || inOverviewScope(b); }), true) });
   sheets.push({ name: 'DQA Audit', rows: healthTable() });
-  sheets.push({ name: 'Stage 1 MOVs', rows: movExportRows(movGetData(), inOverviewScope) });
+  sheets.push({ name: 'MOV requirements', rows: movExportRows(movGetData(), inOverviewScope) });
   sheets.push({ name: 'MOV Attachments', rows: movAttachmentExportRows(movGetData(), inOverviewScope) });
   var attendance = (SNAP.attendanceRows || []).filter(inOverviewScope);
   sheets.push({ name: 'Attendance Summary', rows: [['Province', 'Municipality', 'Barangay', 'Activity', 'Target Start', 'Target End', 'Actual Start', 'Actual End',

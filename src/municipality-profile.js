@@ -287,7 +287,7 @@ function profileMeasures(model, t, stage) {
   var target = t.expected || 0;
   function part(label, v) { return '<span>' + label + ' <b>' + v + '</b></span>'; }
   function frac(v) { return n(v || 0) + '/' + n(target); }
-  var movs = model.movImported && stage === 1;
+  var movs = model.movImported && movStageAssessed(stage);
   return '<div class="pmeasures">' + part('Encoded', model.trackerImported ? frac(t.encoded) : 'Not assessed') + part('With attendees', model.trackerImported ? frac(t.complete) : 'Not assessed') +
     part('MOVs submitted', movs ? n(t.movSubmitted || 0) + '/' + n(t.movRequired || 0) + ' forms' : 'Not assessed') +
     part('MOVs ready', movs ? frac(t.movsReady) : 'Not assessed') + '</div>';
@@ -342,7 +342,7 @@ function profileStepperHtml(model) {
       '<span class="pstep-level">' + (a.appraisal ? 'Follow-up' : esc(a.level)) + '</span><span class="pstep-label">' + esc(a.label) + '</span>' + body +
       (due ? '<span class="pstep-due">! ' + n(due) + ' due</span>' : '') + '</button></li>';
   }).join('');
-  return '<section class="pstepper-card" aria-label="Stage ' + PROFILE_STATE.stage + ' activity sequence"><div class="pstepper-head"><h3>Stage ' + PROFILE_STATE.stage + ' activity sequence</h3>' + profileDonutLegend(model.movImported && PROFILE_STATE.stage === 1) + '</div><div class="pstepper-scroll"><ol class="pstepper">' + steps + '</ol></div></section>';
+  return '<section class="pstepper-card" aria-label="Stage ' + PROFILE_STATE.stage + ' activity sequence"><div class="pstepper-head"><h3>Stage ' + PROFILE_STATE.stage + ' activity sequence</h3>' + profileDonutLegend(model.movImported && movStageAssessed(PROFILE_STATE.stage)) + '</div><div class="pstepper-scroll"><ol class="pstepper">' + steps + '</ol></div></section>';
 }
 function profileDefaultActivity(model) {
   var acts = profileStageActivities(model);
@@ -732,7 +732,7 @@ function profileDirectorySort(rows, sort, dir) {
 }
 function profileDirectoryHtml() {
   var stage = PROFILE_STATE.stage, q = normSearch(PROFILE_DIR.search), tracker = !!LOADED.activityTracker;
-  var all = profileDirectoryRows(), movs = all.length && all[0].model.movImported && stage === 1;
+  var all = profileDirectoryRows(), movs = all.length && all[0].model.movImported && movStageAssessed(stage);
   var rows = profileDirectorySort(all.filter(function (c) { return !q || normSearch(c.model.municipality + ' ' + c.model.province).indexOf(q) !== -1; }), PROFILE_DIR.sort, PROFILE_DIR.dir);
   function frac(v, t, assessed) { return assessed ? '<b>' + n(v) + '</b><span class="muted">/' + n(t) + '</span>' : '<span class="muted">—</span>'; }
   var head = '<tr>' + PROFILE_DIR_COLUMNS.map(function (c) {
@@ -980,7 +980,7 @@ function profileDirMatrixColumns(models) {
 }
 /** One activity's figures, or all of the stage's activities added up: { encoded, attendees, movs } as { v, t, assessed }. */
 function profileDirMatrixParts(model, code) {
-  var tracker = !!model.trackerImported, movs = !!model.movImported && PROFILE_STATE.stage === 1, t, hasMovs;
+  var tracker = !!model.trackerImported, movs = !!model.movImported && movStageAssessed(PROFILE_STATE.stage), t, hasMovs;
   if (code === PROFILE_DIR_OVERALL) {
     var acts = profileStageActivities(model, PROFILE_STATE.stage);
     t = activityProgressSum(acts.map(function (a) { return a.tally; }));
@@ -1044,7 +1044,7 @@ function profileDirTile(label, x, note, main) {
 function profileDirMatrixModel(rows, all) {
   var cols = profileDirMatrixColumns(all.map(function (c) { return c.model; }));
   if (!cols.length || !rows.length) return { cols: cols, empty: true };
-  var tracker = !!LOADED.activityTracker, movs = all[0].model.movImported && PROFILE_STATE.stage === 1;
+  var tracker = !!LOADED.activityTracker, movs = all[0].model.movImported && movStageAssessed(PROFILE_STATE.stage);
   // Without a MOV import the MOV columns would be a third of the table saying nothing, so they are left out.
   if (!movs) cols = cols.map(function (c) { return c.act.overall ? c : { act: c.act, measures: c.measures.filter(function (m) { return m[0] !== 'movs'; }) }; });
   var hasMovCols = cols.some(function (c) { return !c.act.overall && c.measures.length > 2; });
@@ -1140,7 +1140,7 @@ function profileDirMatrixHtml(rows, all) {
     return col.measures.map(function (ms, i) { var x = totals[col.act.code + '|' + ms[0]]; return '<td class="pdm-cell ' + profileDirMatrixCss(x) + (i === 0 ? ' pdm-first' : '') + '">' + profileDirMatrixText(x, format) + '</td>'; }).join('');
   }).join('') + '</tr>';
   var notes = (!tracker ? '<div class="msg info">Import Activity Tracker to assess encoding and attendance.</div>' : '') +
-    (PROFILE_STATE.stage === 1 && !movs ? '<div class="msg warn">Import KCIS MOV attachments to assess MOV submission. The MOV columns appear once they are imported.</div>' : '');
+    (movStageAssessed(PROFILE_STATE.stage) && !movs ? '<div class="msg warn">Import KCIS MOV attachments to assess MOV submission. The MOV columns appear once they are imported.</div>' : '');
   var help = '<details class="pdm-help"><summary>How these figures are counted</summary><p class="tiny muted"><b>Enc</b> Encoded and <b>Att</b> With attendees count against each activity\'s target (barangays, or the municipality for municipal activities).' + (hasMovCols ? ' <b>MOV</b> counts the required MOV forms submitted.' : '') +
     ' Overall is one percentage per municipality: the average of its Encoded, With attendees and MOVs rates across all of the stage\'s activities (hover it for the parts). Totals add counts and targets, so a total is the region\'s own rate. Click a figure to open that activity in the municipality profile.</p></details>';
   var title = '<h2 class="pdm-title">Activity &amp; MOV checklist <small>Conduct and outputs (MOVs) · Stage ' + PROFILE_STATE.stage + '</small></h2>';
@@ -1196,7 +1196,7 @@ function profileDirMatrixReportHtml(settings) {
       return profileReportCell(names[p[0]], pct(x), x ? n(x.v) + ' of ' + n(x.t) + ' ' + noun[p[0]] : 'Not assessed', tone(x));
     }).join('') + '</section>';
   var legend = '<p class="prep-legend"><b>Key</b> <span class="prep-pdm-key pdm-ok">100%</span> <span class="prep-pdm-key pdm-mid">50–99%</span> <span class="prep-pdm-key pdm-low">below 50%</span> <span class="prep-pdm-key pdm-na">—</span> not assessed or no target.' +
-    (mx.movs ? '' : stage === 1 ? ' MOV columns are left out: MOV attachments are not imported.' : '') + '</p>';
+    (mx.movs ? '' : movStageAssessed(stage) ? ' MOV columns are left out: MOV attachments are not imported.' : '') + '</p>';
   var blocks = profileDirMatrixBlocks(mx.cols, settings, format);
   function cell(x, extra) { return '<td class="' + profileDirMatrixCss(x) + (extra || '') + '">' + profileDirMatrixText(x, format) + '</td>'; }
   var sections = blocks.map(function (block, b) {
@@ -1474,9 +1474,9 @@ function profileQuorumCell(model, r) {
 }
 // ---- Compact header: identity, overall progress and the backlog shortcuts in one band.
 function profileBacklogs(model) {
-  var acts = profileStageActivities(model), all = profileSequenceActivities(model), stage1 = PROFILE_STATE.stage === 1;
+  var acts = profileStageActivities(model), all = profileSequenceActivities(model), movStage = movStageAssessed(PROFILE_STATE.stage);
   return { attendance: model.trackerImported ? acts.reduce(function (s, a) { return s + a.tally.backlog; }, 0) : null,
-    movDue: model.trackerImported && model.movImported && stage1 ? all.reduce(function (s, a) { return s + profileMovDue(a); }, 0) : null };
+    movDue: model.trackerImported && model.movImported && movStage ? all.reduce(function (s, a) { return s + profileMovDue(a); }, 0) : null };
 }
 function profileBacklogChips(model) {
   var b = profileBacklogs(model), out = '';
@@ -1526,7 +1526,7 @@ function profileItemState(model, item) {
 }
 function profileBarangayHtml(model, b) {
   var list = model.barangays.slice().sort(function (x, y) { return x.barangay.localeCompare(y.barangay); }), at = list.indexOf(b.place);
-  var prev = list[at - 1], next = list[at + 1], movs = model.movImported && PROFILE_STATE.stage === 1, flags = '';
+  var prev = list[at - 1], next = list[at + 1], movs = model.movImported && movStageAssessed(PROFILE_STATE.stage), flags = '';
   if (model.trackerImported && b.attendanceDue.length) flags += profileFlag('bad', b.attendanceDue.length + ' attendance due');
   if (model.trackerImported && model.movImported && b.movDue.length) flags += profileFlag('bad', b.movDue.length + ' MOV due');
   if (!flags && model.trackerImported) flags = profileFlag('ok', 'No backlog');
@@ -1636,7 +1636,7 @@ function profileReportChecklist(model, perBlock) {
     (hasMovs ? ' MOV forms: <i class="prep-key prep-ok">✓</i> submitted · <i class="prep-key prep-due">✗</i> lacking and due · <i class="prep-key prep-pending">○</i> not yet due · <i class="prep-key prep-na">–</i> not applicable.' : '') + '</p></section>';
 }
 function profileReportHtml(model, settings) {
-  var stage = PROFILE_STATE.stage, acts = profileStageActivities(model), seq = profileSequenceActivities(model), movs = model.movImported && stage === 1, tracker = model.trackerImported;
+  var stage = PROFILE_STATE.stage, acts = profileStageActivities(model), seq = profileSequenceActivities(model), movs = model.movImported && movStageAssessed(stage), tracker = model.trackerImported;
   var totals = activityProgressSum(acts.map(function (a) { return a.tally; })), mix = profileMixSum(acts.map(function (a) { return profileMix(model, a); })), b = profileBacklogs(model);
   function frac(v, t, ok) { return ok ? n(v || 0) + '/' + n(t || 0) : '—'; }
   function dueCell(v, ok) {

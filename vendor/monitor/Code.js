@@ -2099,7 +2099,7 @@ function computeSnapshot(participants, households, baselineRows, monitored,
       households: !!a.households,
       expected: t.expected, complete: t.complete, noAttendees: t.noAttendees,
       notEncoded: t.notEncoded, attendees: t.attendees, backlog: t.backlog,
-      encoded: t.encoded, movsReady: t.movsReady, movBacklog: t.movBacklog, movsAssessed: !!(a.stage === 1 && movs && movs.imported), attendanceEncoded: t.attendanceEncoded,
+      encoded: t.encoded, movsReady: t.movsReady, movBacklog: t.movBacklog, movsAssessed: !!((typeof movStageAssessed === 'function' ? movStageAssessed(a.stage) : a.stage === 1) && movs && movs.imported), attendanceEncoded: t.attendanceEncoded,
       pct: t.expected ? t.complete / t.expected : null
     });
   });

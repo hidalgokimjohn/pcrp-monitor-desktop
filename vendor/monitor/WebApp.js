@@ -333,7 +333,7 @@ function apiMunicipality(name, province) {
           seq: p.seq, code: p.code, label: p.label, level: p.level, field: p.field,
           stage: p.stage || 1, prioOnly: !!p.prioOnly, households: !!p.households,
           expected: exp, conducted: mCond, complete: comp, noAttendees: noAtt,
-          notEncoded: notEnc, attendees: att, backlog: bl, movsAssessed: !!(p.stage === 1 && snap.movs && snap.movs.imported), encoded: encoded, movsReady: movsReady, movBacklog: movBacklog, attendanceEncoded: attendanceEncoded,
+          notEncoded: notEnc, attendees: att, backlog: bl, movsAssessed: !!((typeof movStageAssessed === 'function' ? movStageAssessed(p.stage) : p.stage === 1) && snap.movs && snap.movs.imported), encoded: encoded, movsReady: movsReady, movBacklog: movBacklog, attendanceEncoded: attendanceEncoded,
           pct: exp ? comp / exp : null,
           conductPct: exp ? mCond / exp : null
         };
