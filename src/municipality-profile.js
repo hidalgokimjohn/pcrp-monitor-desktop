@@ -1450,18 +1450,24 @@ function profileBarangayHtml(model, b) {
 }
 
 // ---- Printable municipality report (A4 landscape): summary, activity table, MOV checklist and follow-ups.
+// One cell of a printed metric strip. Only values that need attention get a colour (prep-warn / prep-neg).
+function profileReportCell(label, value, sub, tone) {
+  return '<div class="prep-cell"><span>' + label + '</span><strong' + (tone ? ' class="' + tone + '"' : '') + '>' + value + '</strong>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>';
+}
 function profileReportKpis(model) {
   var k = profileKpis(model), cells = k.quorums.map(function (q) {
-    var tone = !k.assessed || q.rate === null ? '' : q.rate >= 0.7 ? ' prep-card-good' : ' prep-card-warn';
-    return '<div class="prep-card' + tone + '"><span>' + esc(q.label.replace('Barangay Assembly', 'BA')) + ' household quorum</span><strong>' + (!k.assessed || q.rate === null ? '—' : pctText(q.rate)) + '</strong><small>' + (q.listed ? n(q.present) + ' of ' + n(q.listed) + ' households · ' + n(q.met) + '/' + n(q.barangays) + ' barangays ≥70%' : 'No household counts') + '</small></div>';
+    var off = !k.assessed || q.rate === null;
+    return profileReportCell(esc(q.label.replace('Barangay Assembly', 'BA')) + ' household quorum', off ? '—' : pctText(q.rate),
+      q.listed ? n(q.present) + ' of ' + n(q.listed) + ' households · ' + n(q.met) + '/' + n(q.barangays) + ' barangays ≥70%' : 'No household counts', !off && q.rate < 0.7 ? 'prep-warn' : '');
   });
-  var incTone = !k.volunteersLoaded || !k.inclusion.total ? '' : k.inclusion.rate >= 0.5 ? ' prep-card-good' : ' prep-card-warn';
-  cells.push('<div class="prep-card' + incTone + '"><span>Volunteer inclusion</span><strong>' + (k.volunteersLoaded && k.inclusion.total ? pctText(k.inclusion.rate) : '—') + '</strong><small>' + (k.volunteersLoaded ? n(k.inclusion.total) + ' volunteers · ' + n(k.inclusion.women) + ' women' : 'Volunteer List not imported') + '</small></div>');
-  var brestTone = !k.volunteersLoaded || !k.brest.total ? '' : k.brest.rate >= 1 ? ' prep-card-good' : ' prep-card-warn';
-  cells.push('<div class="prep-card' + brestTone + '"><span>BResT formation</span><strong>' + (k.volunteersLoaded ? pctText(k.brest.rate) : '—') + '</strong><small>' + (k.volunteersLoaded ? n(k.brest.encoded) + ' of ' + n(k.brest.total) + ' compliant' : 'Volunteer List not imported') + '</small></div>');
-  var mrestTone = !k.volunteersLoaded || !k.mrest ? '' : k.mrest.status === 'complete' ? ' prep-card-good' : k.mrest.status === 'incomplete' ? ' prep-card-warn' : ' prep-card-bad';
-  cells.push('<div class="prep-card' + mrestTone + '"><span>MResT</span><strong class="prep-small">' + esc(profileMrestLabel(k)) + '</strong>' + (k.mrest && k.mrest.status === 'incomplete' ? '<small>Missing: ' + esc(k.mrest.gaps.join('; ')) + '</small>' : '') + '</div>');
-  return '<section class="prep-summary prep-kpis">' + cells.join('') + '</section>';
+  var vols = k.volunteersLoaded;
+  cells.push(profileReportCell('Volunteer inclusion', vols && k.inclusion.total ? pctText(k.inclusion.rate) : '—',
+    vols ? n(k.inclusion.total) + ' volunteers · ' + n(k.inclusion.women) + ' women' : 'Volunteer List not imported', vols && k.inclusion.total && k.inclusion.rate < 0.5 ? 'prep-warn' : ''));
+  cells.push(profileReportCell('BResT formation', vols ? pctText(k.brest.rate) : '—',
+    vols ? n(k.brest.encoded) + ' of ' + n(k.brest.total) + ' compliant' : 'Volunteer List not imported', vols && k.brest.total && k.brest.rate < 1 ? 'prep-warn' : ''));
+  var mrestTone = !vols || !k.mrest || k.mrest.status === 'complete' ? '' : k.mrest.status === 'incomplete' ? 'prep-warn' : 'prep-neg';
+  cells.push(profileReportCell('MResT', esc(profileMrestLabel(k)), k.mrest && k.mrest.status === 'incomplete' ? 'Missing: ' + esc(k.mrest.gaps.join('; ')) : '', 'prep-text ' + mrestTone));
+  return '<section class="prep-strip">' + cells.join('') + '</section>';
 }
 // Report Activity & MOV checklist in the on-screen orientation: each activity's Encoding and With attendees
 // checks, then its MOV forms, as rows; barangays as columns. Barangays are split into blocks so a large
@@ -1524,40 +1530,31 @@ function profileReportHtml(model) {
   function frac(v, t, ok) { return ok ? n(v || 0) + '/' + n(t || 0) : '—'; }
   function dueCell(v, ok) {
     if (!ok) return '<td class="prep-num prep-muted">—</td>';
-    return v > 0 ? '<td class="prep-num"><span class="prep-badge-due">' + n(v) + '</span></td>' : '<td class="prep-num prep-zero">0</td>';
+    return v > 0 ? '<td class="prep-num prep-neg">' + n(v) + '</td>' : '<td class="prep-num prep-muted">0</td>';
   }
-  function lvlBadge(level) {
-    var css = level === 'Municipal' ? 'prep-lvl prep-lvl-muni' : 'prep-lvl';
-    return '<span class="' + css + '">' + esc(level) + '</span>';
+  function dueStat(label, v, unit) {
+    return profileReportCell(label, v === null ? '—' : n(v), v === null ? 'Not assessed' : v ? unit : 'no backlog', v > 0 ? 'prep-neg' : '');
   }
-  function ratioTone(v, t, ok) {
-    if (!ok || !t) return '';
-    return v >= t ? ' prep-card-good' : ' prep-card-accent';
-  }
-  function backlogTone(v) {
-    if (v === null) return '';
-    return v > 0 ? ' prep-card-bad' : ' prep-card-good';
-  }
-  function srcBadge(label, loaded) {
-    return '<span class="prep-src ' + (loaded ? 'on' : 'off') + '"><i></i>' + label + ': ' + (loaded ? 'imported' : 'not imported') + '</span>';
+  function src(label, loaded) {
+    return '<p' + (loaded ? '' : ' class="prep-muted"') + '>' + label + ' · ' + (loaded ? 'imported' : 'not imported') + '</p>';
   }
   var activityRows = seq.map(function (a) {
     var m = profileMix(model, a), t = a.tally;
     if (a.appraisal) {
       var gs = profileGroupState(model, a.rows[0]);
-      return '<tr class="prep-appraisal-row"><td class="prep-seq">Follow-up</td><td class="prep-act-name">' + esc(a.label) + '</td><td>' + lvlBadge('Municipal') + '</td><td class="prep-num prep-muted">—</td><td class="prep-num prep-muted">—</td><td class="prep-num prep-muted">—</td><td class="prep-num">' + esc(gs ? gs.text || gs.label : '—') + '</td><td class="prep-bar"><span class="prep-muted">' + esc(gs ? gs.label : '—') + '</span></td><td class="prep-num prep-muted">—</td>' + dueCell(profileMovDue(a), movs && tracker) + '</tr>';
+      return '<tr class="prep-appraisal-row"><td class="prep-seq">Follow-up</td><td class="prep-act-name">' + esc(a.label) + '</td><td>Municipal</td><td class="prep-num prep-muted">—</td><td class="prep-num prep-muted">—</td><td class="prep-num prep-muted">—</td><td class="prep-num">' + esc(gs ? gs.text || gs.label : '—') + '</td><td class="prep-bar prep-muted">' + esc(gs ? gs.label : '—') + '</td><td class="prep-num prep-muted">—</td>' + dueCell(profileMovDue(a), movs && tracker) + '</tr>';
     }
-    return '<tr><td class="prep-seq">' + esc(a.seq) + '</td><td class="prep-act-name">' + esc(a.label) + '</td><td>' + lvlBadge(a.level) + '</td><td class="prep-num">' + n(t.expected) + '</td><td class="prep-num">' + frac(t.encoded, t.expected, tracker) + '</td><td class="prep-num">' + frac(t.complete, t.expected, tracker) + '</td><td class="prep-num">' + frac(t.movsReady, t.expected, movs) + '</td>' +
+    return '<tr><td class="prep-seq">' + esc(a.seq) + '</td><td class="prep-act-name">' + esc(a.label) + '</td><td>' + esc(a.level) + '</td><td class="prep-num">' + n(t.expected) + '</td><td class="prep-num">' + frac(t.encoded, t.expected, tracker) + '</td><td class="prep-num">' + frac(t.complete, t.expected, tracker) + '</td><td class="prep-num">' + frac(t.movsReady, t.expected, movs) + '</td>' +
       '<td class="prep-bar"><div class="prep-bar-wrap">' + profileStack(m, { tracker: tracker, size: 'sm' }) + '<span class="prep-bar-pct">' + (tracker ? profilePct(m.complete, m.total) : '—') + '</span></div></td>' + dueCell(t.backlog, tracker) + dueCell(profileMovDue(a), movs && tracker) + '</tr>';
   }).join('');
   var checklist = tracker || movs ? profileReportChecklist(model) : '';
   var follow = model.barangays.slice().sort(function (x, y) { return x.barangay.localeCompare(y.barangay); }).map(function (p) {
-    var bm = profileBarangayModel(model, profileKey(p)), parts = [], urgent = false;
-    if (tracker && bm.attendanceDue.length) { urgent = true; parts.push('<span class="prep-ftag bad">Attendance due</span> ' + bm.attendanceDue.map(function (r) { return esc(model.byCode[r.code].label); }).join(', ')); }
-    if (tracker && movs && bm.movDue.length) { urgent = true; parts.push('<span class="prep-ftag bad">MOV due</span> ' + bm.movDue.map(function (r) { return esc(model.byCode[r.code].label); }).join(', ')); }
+    var bm = profileBarangayModel(model, profileKey(p)), parts = [];
+    if (tracker && bm.attendanceDue.length) parts.push('<b class="prep-neg">Attendance due:</b> ' + bm.attendanceDue.map(function (r) { return esc(model.byCode[r.code].label); }).join(', '));
+    if (tracker && movs && bm.movDue.length) parts.push('<b class="prep-neg">MOV due:</b> ' + bm.movDue.map(function (r) { return esc(model.byCode[r.code].label); }).join(', '));
     var low = bm.items.filter(function (i) { return tracker && i.row && i.row.hh && i.row.hh.status === 'below'; });
-    if (low.length) parts.push('<span class="prep-ftag warn">Quorum &lt;70%</span> ' + low.map(function (i) { return esc(i.act.label) + ' (' + pctText(i.row.hh.rate) + ')'; }).join(', '));
-    return parts.length ? '<li class="prep-follow-card' + (urgent ? '' : ' prep-follow-warn') + '"><strong>' + esc(p.barangay) + '</strong> — ' + parts.join('<span class="prep-fsep"> · </span>') + '</li>' : '';
+    if (low.length) parts.push('<b class="prep-warn">Quorum &lt;70%:</b> ' + low.map(function (i) { return esc(i.act.label) + ' (' + pctText(i.row.hh.rate) + ')'; }).join(', '));
+    return parts.length ? '<li><strong>' + esc(p.barangay) + '</strong> — ' + parts.join('; ') + '</li>' : '';
   }).join('');
   var metaBits = [
     model.barangays.length + ' monitored barangays',
@@ -1568,38 +1565,29 @@ function profileReportHtml(model) {
   ].filter(Boolean).join(' · ');
   return '<article class="prep">' +
     '<header class="prep-head">' +
-      '<div class="prep-head-id">' +
-        '<div class="prep-monogram" aria-hidden="true">' + esc(model.municipality.slice(0, 2).toUpperCase()) + '</div>' +
-        '<div>' +
-          '<p class="prep-eyebrow">PCRP · KALAHI-CIDSS <span class="prep-stage-pill">Stage ' + stage + ' monitoring report</span></p>' +
-          '<h1>' + esc(model.municipality) + ', ' + esc(model.province) + '</h1>' +
-          '<p class="prep-meta">' + metaBits + '</p>' +
-        '</div>' +
+      '<div>' +
+        '<p class="prep-eyebrow">PCRP · KALAHI-CIDSS · Stage ' + stage + ' monitoring report</p>' +
+        '<h1>' + esc(model.municipality) + ', ' + esc(model.province) + '</h1>' +
+        '<p class="prep-meta">' + metaBits + '</p>' +
       '</div>' +
-      '<div class="prep-sources">' + srcBadge('Activity Tracker', tracker) + srcBadge('MOV attachments', model.movImported) + srcBadge('Volunteer List', !!LOADED.volunteers) + '</div>' +
+      '<div class="prep-sources">' + src('Activity Tracker', tracker) + src('MOV attachments', model.movImported) + src('Volunteer List', !!LOADED.volunteers) + '</div>' +
     '</header>' +
-    '<section class="prep-progress-band">' +
-      '<div class="prep-progress-stat">' +
-        '<span>Overall completion</span>' +
-        '<strong>' + (tracker ? profilePct(mix.complete, mix.total) : '—') + '</strong>' +
-        '<small>' + (tracker ? n(mix.complete) + ' of ' + n(mix.total) + ' complete' : 'Not assessed') + '</small>' +
-      '</div>' +
-      '<div class="prep-progress-bar">' + profileStack(mix, { tracker: tracker, legend: true }) + '</div>' +
+    '<section class="prep-strip">' +
+      profileReportCell('Complete', tracker ? profilePct(mix.complete, mix.total) : '—', tracker ? n(mix.complete) + ' of ' + n(mix.total) : 'Not assessed') +
+      profileReportCell('Encoded', frac(totals.encoded, totals.expected, tracker), 'activities') +
+      profileReportCell('With attendees', frac(totals.complete, totals.expected, tracker), 'activities') +
+      profileReportCell('MOVs submitted', frac(totals.movSubmitted, totals.movRequired, movs), 'forms') +
+      profileReportCell('MOVs ready', frac(totals.movsReady, totals.expected, movs), 'activities') +
+      dueStat('Attendance due', b.attendance, 'backlog items') +
+      dueStat('MOV due', b.movDue, 'lacking forms') +
     '</section>' +
-    '<section class="prep-summary">' +
-      '<div class="prep-card' + ratioTone(totals.encoded, totals.expected, tracker) + '"><span>Encoded</span><strong>' + frac(totals.encoded, totals.expected, tracker) + '</strong><small>activities</small></div>' +
-      '<div class="prep-card' + ratioTone(totals.complete, totals.expected, tracker) + '"><span>With attendees</span><strong>' + frac(totals.complete, totals.expected, tracker) + '</strong><small>activities</small></div>' +
-      '<div class="prep-card' + ratioTone(totals.movSubmitted, totals.movRequired, movs) + '"><span>MOVs submitted</span><strong>' + frac(totals.movSubmitted, totals.movRequired, movs) + '</strong><small>forms</small></div>' +
-      '<div class="prep-card' + ratioTone(totals.movsReady, totals.expected, movs) + '"><span>MOVs ready</span><strong>' + frac(totals.movsReady, totals.expected, movs) + '</strong><small>activities</small></div>' +
-      '<div class="prep-card' + backlogTone(b.attendance) + '"><span>Attendance due</span><strong>' + (b.attendance === null ? '—' : n(b.attendance)) + '</strong><small>' + (b.attendance === null ? 'Not assessed' : b.attendance ? 'backlog items' : 'no backlog') + '</small></div>' +
-      '<div class="prep-card' + backlogTone(b.movDue) + '"><span>MOV due</span><strong>' + (b.movDue === null ? '—' : n(b.movDue)) + '</strong><small>' + (b.movDue === null ? 'Not assessed' : b.movDue ? 'lacking forms' : 'no backlog') + '</small></div>' +
-    '</section>' +
+    '<div class="prep-progress">' + profileStack(mix, { tracker: tracker, legend: true }) + '</div>' +
     profileReportKpis(model) +
     '<section class="prep-section"><h2>Activities in sequence</h2>' +
       '<table class="prep-table prep-seq-table"><thead><tr><th class="prep-seq">Seq</th><th>Activity</th><th>Level</th><th class="prep-num">Target</th><th class="prep-num">Encoded</th><th class="prep-num">With attendees</th><th class="prep-num">MOVs ready</th><th>Complete</th><th class="prep-num">Attendance due</th><th class="prep-num">MOV due</th></tr></thead><tbody>' + activityRows + '</tbody></table>' +
     '</section>' +
     checklist +
-    '<section class="prep-section prep-follow-sec"><h2>Barangays needing follow-up</h2>' + (follow ? '<ul class="prep-follow">' + follow + '</ul>' : '<p class="prep-clear">✓ No attendance, MOV, or quorum follow-up is due.</p>') + '</section>' +
+    '<section class="prep-section prep-follow-sec"><h2>Barangays needing follow-up</h2>' + (follow ? '<ul class="prep-follow">' + follow + '</ul>' : '<p>No attendance, MOV, or quorum follow-up is due.</p>') + '</section>' +
     '<footer class="prep-foot"><span>Reported attendance totals include repeated source records and are not unique-person totals. MOV submission records establish attachment presence; document contents and signatures remain unverified.</span><span class="prep-foot-id">PCRP Monitoring Report · ' + esc(model.municipality) + ' · Stage ' + stage + '</span></footer>' +
   '</article>';
 }
