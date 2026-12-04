@@ -74,19 +74,19 @@ test('MResT roles read the KCIS position codes, alternates and missing offices',
   assert.ok(!c.mrestIsAlternate('MENRO'));
 });
 
-test('the community share counts principals with an office; no office is a note, not a gap', () => {
+test('the community share counts members with an office, alternates included; no office is a note, not a gap', () => {
   const c = context();
   const m = (position) => ({ position, committee: 'MResT' });
   const team = [m('Municipal Mayor'), m('MPDC'), m('ME'), m('MSWDO'), m('MENRO'), m('MBO'),
     m('Punong Barangay'), m('Punong Barangay'), m('NGO/CSO Representative'), m('IPMR'), m('IPMR - Alternate'), m('MPDC - Alternate'), m('')];
   const s = c.getMrestTriageSummary(team, 2);
-  assert.equal(s.internalTotal, 10);       // 13 less two alternates and one with no office
-  assert.equal(s.communityCount, 4);
+  assert.equal(s.internalTotal, 12);       // 13 less the one with no office; alternates count
+  assert.equal(s.communityCount, 5);       // two PBs, the CSO, the IPMR and the IPMR alternate
   assert.equal(s.unsetCount, 1);
   assert.equal(s.alternateCount, 2);
   let comp = c.mrestComposition(s);
   assert.equal(comp.status, 'incomplete');
-  assert.match(comp.gaps.join(';'), /community wing at 40%/);
+  assert.match(comp.gaps.join(';'), /community wing at 42%/);
   assert.equal(comp.note, '1 member has no MResT position in KCIS');
   team.push(m('Punong Barangay'), m('NGO/CSO Representative'));
   comp = c.mrestComposition(c.getMrestTriageSummary(team, 2));
@@ -95,4 +95,56 @@ test('the community share counts principals with an office; no office is a note,
   comp = c.mrestComposition(c.getMrestTriageSummary([m(''), m('Member')], 2));
   assert.equal(comp.status, 'incomplete');
   assert.deepEqual(Array.from(comp.gaps), ['no MResT position encoded in KCIS for any of the 2 members']);
+});
+
+test('alternates are matched to a principal of the same office', () => {
+  const c = context(), m = (position, designation) => ({ key: position + designation, position, designation: designation || '', committee: 'MResT' });
+  assert.equal(c.mrestOfficeKey('ME - Alternate'), 'me');
+  assert.equal(c.mrestOfficeKey('MUNIICPAL ENGINEER'), 'me');
+  assert.equal(c.mrestOfficeKey('ALTERNATE-LDRRMO'), 'mdrrmo');
+  assert.equal(c.mrestOfficeKey('MNAO- ALTERNATE'), 'mnao');
+  assert.equal(c.mrestOfficeKey('Municipal Accountant'), 'ma');
+  assert.equal(c.mrestOfficeKey('MResT Member'), '');
+  const team = [m('ME'), m('ME - Alternate'), m('MHO - Alternate'), m('IPMR', 'IPMR - Alternate'), m('MSWDO', 'Member'), m('Member', 'MSWDO - Alternate')];
+  const alts = Array.from(c.mrestAlternates(team), a => a.label + ':' + a.hasPrincipal);
+  assert.deepEqual(alts, ['ME:true', 'MHO:false', 'IPMR:false', 'MSWDO:true']);
+  const s = c.getMrestTriageSummary(team, 0), comp = c.mrestComposition(s);
+  assert.equal(comp.altNote, '2 alternates have no principal encoded (MHO, IPMR)');
+  assert.ok(c.mrestStatusPill(comp).includes('no principal encoded'));
+});
+
+test('KPI 1.10 counts women and SM7 leaders, assessed whatever the composition', () => {
+  const c = context();
+  c.pctText = v => v === null || v === undefined ? '—' : (Math.round(v * 1000) / 10).toFixed(1) + '%';
+  const m = (position, sex, designation) => ({ key: position + sex + (designation || ''), position, sex, designation: designation || '', committee: 'MResT' });
+  assert.ok(c.mrestIsLeader(m('Municipal Mayor', 'female')));
+  assert.ok(c.mrestIsLeader(m('Punong Barangay', 'female')));
+  assert.ok(c.mrestIsLeader(m('MSWDO', 'female')));
+  assert.ok(c.mrestIsLeader(m('NGO/CSO Representative', 'female')));
+  assert.ok(!c.mrestIsLeader(m('MSWDO - Alternate', 'female')));
+  assert.ok(!c.mrestIsLeader(m('MLGOO', 'female')));
+  assert.ok(!c.mrestIsLeader(m('Nurse', 'female')));
+  assert.ok(!c.mrestIsLeader(m('', 'female')));
+  // 10 members, 4 women (40%), of whom 1 leads (25%): test 1 met, test 2 not.
+  const team = [m('Municipal Mayor', 'male'), m('MPDC', 'male'), m('ME', 'male'), m('MBO', 'male'), m('MENRO', 'male'), m('Punong Barangay', 'male'),
+    m('MSWDO', 'female'), m('MSWDO - Alternate', 'female'), m('Nurse', 'female'), m('', 'female')];
+  let w = c.mrestWomenKpi(team);
+  assert.deepEqual([w.members, w.women, w.leaders, w.shareMet, w.leadersMet, w.met], [10, 4, 1, true, false, false]);
+  team[9] = m('Punong Barangay', 'female');
+  w = c.mrestWomenKpi(team);
+  assert.equal(w.leaders, 2); assert.ok(w.met);
+  team.push(m('MHO', ''));                                         // no sex in KCIS: a member, not a woman
+  w = c.mrestWomenKpi(team);
+  assert.deepEqual([w.members, w.women, w.noSex, w.shareMet], [11, 4, 1, false]);
+  assert.equal(c.mrestWomenTarget('2026-12-04'), 0.3);
+  assert.equal(c.mrestWomenTarget('2027-01-10'), 0.6);
+  assert.equal(c.mrestWomenTarget('2034-01-01'), 0.9);
+  // The checklist assesses KPI 1.10 even though this MResT is incomplete.
+  const ck = c.mrestChecklist({ province: 'P', municipality: 'T', barangays: 3 }, team.map(v => Object.assign({ province: 'P', municipality: 'T' }, v)));
+  assert.equal(ck.comp.status, 'incomplete');
+  assert.equal(ck.items.women.s, 'gap'); assert.equal(ck.items.leaders.s, 'ok');
+  assert.equal(ck.items.pbs.v, '2/3'); assert.equal(ck.items.sex.v, '1 missing'); assert.equal(ck.items.eo.s, 'pending');
+  assert.ok(ck.gaps.some(g => /women are at least 40%/.test(g)));
+  const t = c.mrestChecklistTotals([ck, c.mrestChecklist({ province: 'P', municipality: 'U', barangays: 2 }, [])]);
+  assert.deepEqual([t.munis, t.inKcis, t.met, t.rate], [2, 1, 0, 0]);
 });

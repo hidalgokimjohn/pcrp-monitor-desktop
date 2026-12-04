@@ -30,10 +30,10 @@ test('KPI groups and exports retain only SM7 indicators, with manual references'
  const c=context();load(c,[households(c),households(c,'Province B',200,100)]);
  const d=c.kpiCollect('',1);
  assert.deepEqual(Array.from(d.groups,g=>g.id),['households','mrest']);
- assert.deepEqual(Array.from(d.groups.flatMap(g=>g.cards),m=>m.id),['quorum-BA1','mrestInstitutionalized']);
+ assert.deepEqual(Array.from(d.groups.flatMap(g=>g.cards),m=>m.id),['quorum-BA1','mrestWomen','mrestInstitutionalized']);
  assert.equal(metric(d,'quorum-BA1').value,'60.0%');
  for(const section of ['households','mrest']) {
-  const rows=c.kpiExportRows(d,section);assert.equal(rows.length,2);
+  const rows=c.kpiExportRows(d,section);assert.equal(rows.length,section==='mrest'?3:2);
   assert.equal(rows[0][6],'Manual reference');assert.match(rows[1][6],/SM7/);
   assert.doesNotMatch(JSON.stringify(rows),/Composite readiness|MOV backlog|Rows matching|Encoded activities/);
  }

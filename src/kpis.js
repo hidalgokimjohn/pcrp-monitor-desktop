@@ -2,7 +2,7 @@
 var KPI_UI = { scope: '', stage: 1, section: 'households', hhView: '', hhSort: '', hhDir: 1, hhSearch: '' };
 var KPI_HH_VIEWS = { municipal: 'Municipal level', barangay: 'Barangay level' };
 var KPI_RESTORED = false;
-var KPI_SECTIONS = { households: 'Household participation', mrest: 'MResT institutionalization' };
+var KPI_SECTIONS = { households: 'Household participation', mrest: 'MResTs (KPI 1.10, institutionalization)' };
 function kpiSection(section) { return section === 'mrest' || section === 'volunteers' ? 'mrest' : 'households'; }
 function kpiScope() {
   if (isMunicipalUser()) return homeKey() ? 'm:' + homeKey() : 'unassigned';
@@ -64,11 +64,31 @@ function kpiCollect(scope, stage) {
     { id: 'households', label: 'Household participation in barangay assemblies for community resilience planning', target: 'profile', cards: cards,
       empty: cards.length ? '' : 'Stage ' + stage + ' holds no barangay assembly, so it has no household participation rate. Switch to Stage 1 (1st BA) or Stage 2 (2nd and 3rd BA).' },
     { id: 'mrest', label: 'Institutional support for local resilience', target: 'mrest', cards: [
+      kpiWomenCard(scope),
       { id: 'mrestInstitutionalized', label: 'Municipalities with institutionalized Municipal Resilience Teams', value: null,
         detail: 'Requires Municipal Council resolutions and LDC meeting records confirming MResTs as regular Local Development Council members. Current imports do not capture this evidence.',
         source: 'SM7 §2.4, p. 27; Results Matrix, p. 59; Indicator Documentation, p. 79' }
     ] }
   ] };
+}
+/**
+ * KPI 1.10 Women's representation and leadership in MResTs, for the area: municipalities with at least 40% women
+ * members of whom at least 30% are leaders. Assessed for every MResT with members in KCIS, formed or not (tracking).
+ */
+function kpiWomenCard(scope) {
+  var card = { id: 'mrestWomen', label: 'KPI 1.10 · Women’s representation and leadership in MResTs', value: null, note: '',
+    source: 'SM7 §2.4, p. 27 (Component 1, indicator 9); Results Matrix, p. 57; Indicator Documentation, p. 75–76' };
+  if (!(LOADED.mrest || LOADED.volunteers) || typeof mrestChecklist !== 'function') {
+    card.detail = 'Import the KCIS MResT Profile to assess it.'; return card;
+  }
+  var all = people().mrest || [];
+  var rows = baselineMunis().filter(function (m) { return kpiInScope(m, scope); }).map(function (m) { return mrestChecklist(m, all); });
+  var t = mrestChecklistTotals(rows);
+  if (!t.inKcis) { card.detail = 'No MResT member in KCIS for this area. Target ' + Math.round(t.target * 100) + '% of municipalities.'; return card; }
+  card.value = pctText(t.rate);
+  card.note = 'Tracking: every MResT with members in KCIS is assessed, formed or not. Of the ' + n(t.formed) + ' formed, ' + n(t.formedMet) + (t.formedMet === 1 ? ' meets it.' : ' meet it.');
+  card.detail = mrestWomenKpiText(t) + ' · women ' + pctText(t.members ? t.women / t.members : 0) + ' of members (' + n(t.women) + ' of ' + n(t.members) + '), ' + n(t.leaders) + ' women leaders' + (t.noSex ? ' · ' + n(t.noSex) + ' members with no sex in KCIS' : '');
+  return card;
 }
 // Household participation by assembly: every barangay assembly in the activity model (all stages), per
 // municipality and per barangay. Each value is households represented ÷ households listed; the target is 70%.
@@ -332,7 +352,7 @@ function renderKpis() {
   var data = kpiCollect(scope, KPI_UI.stage);
   body.innerHTML = '<h1 class="sr-only">KPI: PCRP indicators from the SM7 Monitoring and Evaluation manual</h1>' +
     '<div class="kpi-controls">' + area +
-    '<span class="tiny muted">Pull date: ' + esc(prefs().evalDate || today()) + '</span><button class="btn ghost btn-sm kpi-export" data-act="kpi-export">Export this section</button></div><p class="tiny muted">The Stage switch in the header selects the household participation breakdown by assembly. MResT institutionalization applies across stages. These assembly rates are not a cumulative annual result.</p>' +
+    '<span class="tiny muted">Pull date: ' + esc(prefs().evalDate || today()) + '</span><button class="btn ghost btn-sm kpi-export" data-act="kpi-export">Export this section</button></div><p class="tiny muted">The Stage switch in the header selects the household participation breakdown by assembly. The MResT KPIs apply across stages. These assembly rates are not a cumulative annual result.</p>' +
     '<nav class="kpi-section-tabs" aria-label="KPI sections">' + Object.keys(KPI_SECTIONS).map(function (k) { return '<button type="button" class="btn ghost" data-act="kpi-section" data-v="' + k + '" aria-pressed="' + (KPI_UI.section === k) + '">' + esc(KPI_SECTIONS[k]) + '</button>'; }).join('') + '</nav>' +
     kpiVisibleGroups(data, KPI_UI.section).map(function (g) {
       var households = g.id === 'households';
