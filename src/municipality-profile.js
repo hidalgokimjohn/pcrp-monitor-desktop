@@ -1572,6 +1572,7 @@ function profileReportHtml(model) {
       '</div>' +
       '<div class="prep-sources">' + src('Activity Tracker', tracker) + src('MOV attachments', model.movImported) + src('Volunteer List', !!LOADED.volunteers) + '</div>' +
     '</header>' +
+    '<div class="prep-progress">' + profileStack(mix, { tracker: tracker, legend: true }) + '</div>' +
     '<section class="prep-strip">' +
       profileReportCell('Complete', tracker ? profilePct(mix.complete, mix.total) : '—', tracker ? n(mix.complete) + ' of ' + n(mix.total) : 'Not assessed') +
       profileReportCell('Encoded', frac(totals.encoded, totals.expected, tracker), 'activities') +
@@ -1581,7 +1582,6 @@ function profileReportHtml(model) {
       dueStat('Attendance due', b.attendance, 'backlog items') +
       dueStat('MOV due', b.movDue, 'lacking forms') +
     '</section>' +
-    '<div class="prep-progress">' + profileStack(mix, { tracker: tracker, legend: true }) + '</div>' +
     profileReportKpis(model) +
     '<section class="prep-section"><h2>Activities in sequence</h2>' +
       '<table class="prep-table prep-seq-table"><thead><tr><th class="prep-seq">Seq</th><th>Activity</th><th>Level</th><th class="prep-num">Target</th><th class="prep-num">Encoded</th><th class="prep-num">With attendees</th><th class="prep-num">MOVs ready</th><th>Complete</th><th class="prep-num">Attendance due</th><th class="prep-num">MOV due</th></tr></thead><tbody>' + activityRows + '</tbody></table>' +
