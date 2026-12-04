@@ -4495,33 +4495,29 @@ button.pcheck-cell:focus-visible { outline:2px solid var(--accent,#164bca); outl
 .kpi-hh-head { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; margin-bottom:6px; }
 .kpi-hh-head h3 { font:700 15px/1.3 var(--font-head); margin:0 auto 0 0; }
 .kpi-hh-view > p { margin:0 0 10px; }
-/* Compact checklist, as in the printed report: assemblies down the side, places across with vertical names. */
-.kpi-hh-wrap { margin-bottom:12px; }
-.kpi-hh-table { width:auto; border-collapse:collapse; font-size:11px; font-variant-numeric:tabular-nums; }
-.kpi-hh-table th, .kpi-hh-table td { border:1px solid var(--border-subtle); padding:3px 4px; }
-.kpi-hh-table thead th { vertical-align:bottom; background:var(--bg-subtle); border-bottom:1.5px solid var(--text-main); font:600 9.5px var(--font-mono); letter-spacing:.08em; text-transform:uppercase; color:var(--text-muted); }
-.kpi-hh-table .kpi-hh-form { min-width:210px; max-width:240px; text-align:left; white-space:normal; border-left:0; }
-/* With many columns the table scrolls sideways: the assembly names and the total stay in view. */
-.kpi-hh-table .kpi-hh-form, .kpi-hh-table .kpi-hh-sumcol, .kpi-hh-table .kpi-hh-total { position:sticky; z-index:1; }
-.kpi-hh-table .kpi-hh-form { left:0; box-shadow:inset -1px 0 0 var(--border-strong); }
-.kpi-hh-table .kpi-hh-sumcol, .kpi-hh-table .kpi-hh-total { right:0; box-shadow:inset 2px 0 0 var(--text-main); }
-.kpi-hh-table tbody .kpi-hh-form, .kpi-hh-table .kpi-hh-total.is-none { background:var(--bg-card); }
-.kpi-hh-table tbody .kpi-hh-form { font:600 12px/1.3 var(--font-sans); color:var(--text-main); }
-.kpi-hh-form span { display:block; font:500 9.5px var(--font-mono); letter-spacing:.06em; text-transform:uppercase; color:var(--text-muted); }
-.kpi-hh-table th.kpi-hh-place { min-width:38px; padding:4px 0; text-align:center; }
-.kpi-hh-vert { display:inline-block; writing-mode:vertical-rl; transform:rotate(180deg); white-space:nowrap; max-height:130px; overflow:hidden; text-overflow:ellipsis; font:600 11px var(--font-sans); letter-spacing:0; text-transform:none; color:var(--text-main); }
-.kpi-hh-vert .link { font:inherit; }
-.kpi-hh-table thead th.kpi-hh-place:nth-child(5n+6), .kpi-hh-table tbody td:nth-child(5n+6):not(.kpi-hh-total) { border-right:1px solid var(--border-strong); }
-.kpi-hh-table .kpi-hh-sumcol { min-width:52px; text-align:center; }
-.kpi-hh { text-align:center; white-space:nowrap; line-height:1.2; }
+/* Compact checklist, as in the printed report: places down the side, one column per assembly. */
+.kpi-hh-wrap { width:fit-content; max-width:100%; }
+.kpi-hh-table { border-collapse:separate; border-spacing:0; font-size:11.5px; font-variant-numeric:tabular-nums; }
+.kpi-hh-table th, .kpi-hh-table td { padding:3px 8px; border-bottom:1px solid var(--border-subtle); border-right:1px solid var(--border-subtle); text-align:left; }
+.kpi-hh-table tr > :last-child { border-right:0; }
+.kpi-hh-table thead th { position:sticky; top:0; z-index:1; vertical-align:bottom; background:var(--bg-subtle); border-bottom:1.5px solid var(--text-main); font:600 9.5px/1.3 var(--font-mono); letter-spacing:.08em; text-transform:uppercase; color:var(--text-muted); }
+.kpi-hh-table thead th.kpi-hh-col { width:112px; text-align:center; white-space:normal; }
+.kpi-hh-col span { display:block; font-weight:500; letter-spacing:.06em; }
+.kpi-hh-table tbody th { min-width:180px; font:500 12px/1.3 var(--font-sans); color:var(--text-main); }
+.kpi-hh-table tbody th .link { font:inherit; font-weight:600; }
+.kpi-hh-sub { font-size:10.5px; color:var(--text-muted); }
+.kpi-hh-table tr.kpi-hh-5 > * { border-bottom-color:var(--border-strong); }
+.kpi-hh-table tr.kpi-hh-group th { padding:4px 8px 3px; background:var(--bg-subtle); border-top:1px solid var(--text-main); font:700 12px var(--font-head); }
+.kpi-hh-table tbody + tbody tr.kpi-hh-group th { border-top-width:0; }
+.kpi-hh-table tr.kpi-hh-total > * { border-top:1.5px solid var(--text-main); font-weight:700; }
+.kpi-hh-table tr.kpi-hh-total b { font-weight:700; }
+.kpi-hh { text-align:center !important; white-space:nowrap; }
 .kpi-hh b { font-weight:600; }
-.kpi-hh span { display:block; font:500 9px var(--font-mono); color:var(--text-muted); }
+.kpi-hh span { font:500 9.5px var(--font-mono); color:var(--text-muted); }
 .kpi-hh.is-met { background:var(--good-bg); color:var(--good-text); }
 .kpi-hh.is-below { background:var(--warn-bg); color:var(--warn-text); }
 .kpi-hh.is-outside { outline:1px dashed var(--border-strong); outline-offset:-2px; }
 .kpi-hh.is-none, .kpi-hh.is-na { color:var(--text-muted); }
-.kpi-hh.kpi-hh-total b { font-weight:700; }
-h4.kpi-hh-group { margin:14px 0 4px; padding:4px 8px; font:700 12px var(--font-head); color:var(--text-main); background:var(--bg-subtle); border-top:1px solid var(--text-main); }
 details.kpi-group { border:1px solid var(--border-subtle); padding:14px 18px; }
 details.kpi-group>summary { cursor:pointer; font-weight:700; }
 .kpi-form { max-width:350px; margin:18px 0; }
