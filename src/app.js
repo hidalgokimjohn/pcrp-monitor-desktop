@@ -1081,10 +1081,6 @@ function renderHome() {
         (h ? '<button class="btn ghost" data-act="home-cancel">Cancel</button>' : '') +
       '</div>';
   }
-  var locked = !h || STATE.editHome;
-  $('import-card').classList.toggle('locked', locked);
-  $('import-card').setAttribute('aria-disabled', locked);
-  $('file-input').disabled = locked;
   var chip = $('home-chip');
   if (chip) {
     chip.hidden = !h;
@@ -1589,7 +1585,6 @@ function acceptTable(item) {
 function handleFiles(fileList) {
   var files = Array.prototype.slice.call(fileList || []);
   if (!files.length) return;
-  if (!home() || STATE.editHome) { toast('Choose your municipality first (step 1).'); return; }
   IMPORT_ERRORS = IMPORT_ERRORS.filter(function (e) { return !files.some(function (f) { return f.name === e.file; }); });
   // A saved .pcrp file is the whole session: open it on its own.
   var save = files.filter(function (f) { return /.pcrp$/i.test(f.name); })[0];
@@ -1645,7 +1640,7 @@ function computeAndShow(thenPage) {
       var cov = homeCoverage();
       toast(cov && !cov.encoded
         ? 'Findings ready, but the export has no records for ' + homeLabel() + '. Check the file.'
-        : 'Findings ready for ' + homeLabel() + ' (' + (STATE.ms / 1000).toFixed(1) + ' s).');
+        : 'Findings ready' + (homeLabel() ? ' for ' + homeLabel() : '. Choose your role and municipality in step 1 to see them') + ' (' + (STATE.ms / 1000).toFixed(1) + ' s).');
     } catch (e) {
       setProgress('');
       IMPORT_ERRORS.push({ file: 'Computation', error: e.message });
@@ -1693,16 +1688,7 @@ function renderImport() {
   var pullLine = LOADED.activityTracker ? '<div class="toolbar-row" style="margin-top:12px;margin-bottom:0">' +
     '<label class="field"><span>KCIS pull date of these exports</span><input type="date" data-act="im-evaldate" value="' + attr(p.evalDate || today()) + '"></label>' +
     '<span class="tiny" style="flex:1 1 240px">The day the exports were pulled from KCIS. Set it whenever you drop a newer pull: the 3-day attendance window and the Fix list (new, still open, resolved) go by this date.</span></div>' : '';
-  var lockNotice = (!home() || STATE.editHome) ? (
-    '<div class="msg warn" style="margin-bottom:14px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px">' +
-      '<div style="display:flex;align-items:center;gap:8px">' +
-        icon('alert-triangle') +
-        '<div><strong>Workspace scope required:</strong> Select your Role &amp; Municipality in Section 1 above to unlock data import.</div>' +
-      '</div>' +
-      '<a class="btn primary btn-sm" href="#sec-scope" data-target="sec-scope">Set Scope in Section 1 ↑</a>' +
-    '</div>'
-  ) : '';
-  $('import-list').innerHTML = lockNotice + '<div class="import-grid">' + cards.join('') + '</div>' + refs + errs.join('') + covLine + pullLine;
+  $('import-list').innerHTML = '<div class="import-grid">' + cards.join('') + '</div>' + refs + errs.join('') + covLine + pullLine;
   var btnCompute = $('btn-compute');
   if (btnCompute) {
     btnCompute.disabled = !LOADED.activityTracker;

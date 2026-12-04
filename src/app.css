@@ -1266,8 +1266,6 @@ html.dark .home-chip,
 }
 .home-set { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .home-name { font-size: 17px; font-weight: 700; margin-top: 2px; }
-#import-card.locked { opacity: 0.48; pointer-events: none; filter: grayscale(0.2); }
-#import-card.locked .drop { cursor: not-allowed; }
 
 .msg {
   display: flex;
