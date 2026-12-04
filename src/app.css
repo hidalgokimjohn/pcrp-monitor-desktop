@@ -4845,3 +4845,33 @@ th.num .sfm-sort { justify-content:flex-end; }
   #sfm-print table.sfm-doc-table tr { break-inside:avoid; }
   #sfm-print h2 { break-after:avoid; }
 }
+
+/* ---- CRIP activity map (Settings) ---- */
+.crip-legend { display:flex; flex-wrap:wrap; gap:6px 16px; font-size:12px; color:var(--text-muted); margin:4px 0 14px; }
+.crip-legend span { display:inline-flex; align-items:center; gap:6px; }
+.crip-key { display:inline-block; width:14px; height:10px; border:1px solid var(--border-subtle); border-top-width:3px; background:var(--bg-card); }
+.crip-key.crip-m { border-top-color:var(--dswd-blue); }
+.crip-key.crip-b { border-top-color:var(--good); }
+.crip-key.crip-nopre { border-style:dashed; border-top-width:1px; }
+.crip-stage { border-top:1px solid var(--border-subtle); padding:12px 0 6px; }
+.crip-stage h3 { font-family:var(--font-head); font-size:14px; margin:0 0 10px; }
+.crip-chain, .crip-fork, .crip-side { list-style:none; margin:0; padding:0; display:flex; flex-wrap:wrap; align-items:stretch; gap:8px 6px; }
+.crip-fork { margin:6px 0 4px 24px; padding-left:12px; border-left:2px solid var(--border-subtle); }
+.crip-side { margin-top:8px; }
+.crip-arrow { align-self:center; color:var(--text-dim); font-size:14px; }
+.crip-from { align-self:center; font-size:12px; color:var(--text-muted); font-style:italic; }
+.crip-step { display:flex; flex-direction:column; gap:3px; min-width:120px; max-width:180px; padding:6px 8px; background:var(--bg-card); border:1px solid var(--border-subtle); border-top:3px solid var(--text-dim); border-radius:var(--radius-sm); cursor:help; }
+.crip-step.crip-m { border-top-color:var(--dswd-blue); }
+.crip-step.crip-b { border-top-color:var(--good); }
+.crip-step.crip-r { border-top-color:var(--dswd-gold); }
+.crip-step.crip-nopre { border-style:dashed; border-top-style:solid; }
+.crip-id { font-family:var(--font-mono); font-size:11px; color:var(--text-muted); }
+.crip-name { font-size:12.5px; font-weight:600; line-height:1.25; }
+.crip-field { align-self:flex-start; font-size:10.5px; padding:1px 6px; border-radius:var(--radius-sm); border:1px solid transparent; }
+.crip-f-done { background:var(--good-bg); color:var(--good-text); border-color:var(--good-border); }
+.crip-f-now { background:var(--warn-bg); color:var(--warn-text); border-color:var(--warn-border); }
+.crip-f-later { background:var(--idle-bg); color:var(--idle-text); }
+.crip-f-none { color:var(--text-dim); border-color:var(--border-subtle); border-style:dashed; }
+.crip-note { font-size:12px; color:var(--text-muted); margin:10px 0 0; }
+.crip-notes { font-size:12px; color:var(--text-muted); margin:12px 0 0; padding-left:18px; border-top:1px solid var(--border-subtle); padding-top:10px; }
+.crip-notes li { margin:3px 0; }

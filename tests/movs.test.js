@@ -316,3 +316,22 @@ test('KCIS "MRP Appraisal" (activity 50) files are credited to the RPMO appraisa
   const s = load(c, [tracker(c, { 'CRIP/MC09 Activity': mrp, Barangay: '' })], [attachment(c, '136', { Activity_ID: 50, Activity_Category: 'MRP Appraisal', 'Barangay Name': '', 'lib_brgy.code_correspondence': '' })]);
   assert.equal(group(s, 'APPRAISAL', '').requirements.find(r => r.id === 'observations').status, 'Submitted');
 });
+test('CRIP activity map follows the KCIS prerequisites and shows field conduct', () => {
+  const c = context(), app = fs.readFileSync(path.join(ROOT,'src/app.js'),'utf8');
+  c.esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+  c.attr = c.esc;
+  vm.runInContext(app.slice(app.indexOf('// ---- CRIP activity map'), app.indexOf('// ---- settings ----')), c);
+  const K = c.CRIP_KCIS, order = [];
+  c.CRIP_STAGES.forEach(s => order.push(...s.chain, ...(s.fork || []), ...(s.side || [])));
+  assert.deepEqual([...order].sort((a,b)=>a-b), Object.keys(K).map(Number).sort((a,b)=>a-b), 'every KCIS activity appears once');
+  const pos = Object.fromEntries(order.map((id,i) => [id,i]));
+  for (const id of order) for (const p of K[id].pre) { assert.ok(K[p], id + ' needs unknown ' + p); assert.ok(pos[p] < pos[id], p + ' must come before ' + id); }
+  c.CRIP_STAGES.forEach(s => s.chain.forEach((id,i) => { if (i) assert.ok(K[id].pre.includes(s.chain[i-1]), s.chain[i-1] + ' → ' + id); }));
+  [11,12,13,14].forEach(id => assert.ok(K[20].pre.includes(id)));
+  const acts = [{ code:'TDR', field:'On-going' }, { code:'BA1', field:'Completed' }];
+  const html = c.cripMapHtml(acts);
+  assert.match(html, /<span class="crip-id">10<\/span><span class="crip-name">MResT Technical Desk Review<\/span><span class="crip-field crip-f-now">On-going</);
+  assert.match(html, /<span class="crip-id">2<\/span><span class="crip-name">1st BA<\/span><span class="crip-field crip-f-done">Completed</);
+  assert.match(html, /<span class="crip-id">20<\/span>[^]*?crip-f-none">No field conduct</);
+  assert.ok(html.includes('crip-nopre') && html.includes('No prerequisite set in KCIS'));
+});

@@ -1809,6 +1809,79 @@ function quotaMiniProgressBar(count, total, targetRate, targetLabel) {
   );
 }
 
+// ---- CRIP activity map (KCIS prerequisites) ----------------------------------
+// From the KCIS activity library export of 4 Dec 2026 (PCRP activity class): each activity's
+// KCIS ID, level and Prerequisite Ids. KCIS lists the prerequisites but does not enforce them.
+var CRIP_KCIS = {
+  1: { name: 'MResT organizational meeting', level: 'M', pre: [] },
+  2: { name: '1st BA', level: 'B', pre: [1] },
+  16: { name: 'PRVA – Community profiling', level: 'B', pre: [2, 1] },
+  17: { name: 'PRVA – Community walk-through', level: 'B', pre: [16, 2, 1] },
+  18: { name: 'PRVA – Community mapping', level: 'B', pre: [17, 16, 2, 1] },
+  19: { name: 'PRVA – FGD', level: 'B', pre: [18, 17, 16, 2, 1] },
+  3: { name: 'BRVA workshop', level: 'B', pre: [19, 18, 17, 16, 2, 1] },
+  4: { name: 'Municipal resilience planning', level: 'M', pre: [3, 19, 18, 17, 16, 2, 1] },
+  5: { name: 'BDC meeting: MRP feedback', level: 'B', pre: [4, 3, 19, 18, 17, 16, 2, 1] },
+  50: { name: 'MRP appraisal (RPMO)', level: 'R', pre: [] },
+  6: { name: '2nd BA', level: 'B', pre: [5, 4, 3, 19, 18, 17, 16, 2, 1] },
+  7: { name: 'CSPMC training', level: 'M', pre: [6, 5, 4, 3, 19, 18, 17, 16, 2, 1] },
+  8: { name: 'SP development workshop', level: 'M', pre: [7, 6, 5, 4, 3, 19, 18, 17, 16, 2, 1] },
+  9: { name: '3rd BA', level: 'B', pre: [8, 7, 6, 5, 4, 3, 19, 18, 17, 16, 2, 1] },
+  10: { name: 'MResT Technical Desk Review', level: 'M', pre: [9, 8, 7, 6, 5, 4, 3, 19, 18, 17, 16, 2, 1] },
+  11: { name: 'Formation of O&M groups', level: 'B', pre: [10, 9, 8, 7, 6, 5, 4, 3, 19, 18, 17, 16, 2, 1] },
+  12: { name: 'Community finance training', level: 'M', pre: [10, 9, 8, 7, 6, 5, 4, 3, 19, 18, 17, 16, 2, 1] },
+  13: { name: 'Community infrastructure training', level: 'M', pre: [10, 9, 8, 7, 6, 5, 4, 3, 19, 18, 17, 16, 2, 1] },
+  14: { name: 'Community procurement training', level: 'M', pre: [10, 9, 8, 7, 6, 5, 4, 3, 19, 18, 17, 16, 2, 1] },
+  20: { name: 'O&M workshop (barangay)', level: 'B', pre: [1, 2, 16, 17, 18, 19, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14] },
+  48: { name: 'O&M workshop (municipal)', level: 'M', pre: [] },
+  21: { name: 'BDC meeting: 2nd and final tranche', level: 'B', pre: [1, 2, 16, 17, 18, 19, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 20] },
+  15: { name: 'Barangay accountability reporting', level: 'B', pre: [1, 2, 16, 17, 18, 19, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 20, 21] },
+  22: { name: 'Functionality audit', level: 'B', pre: [1, 2, 16, 17, 18, 19, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 20, 21, 15] },
+  23: { name: 'Project turnover', level: 'B', pre: [1, 2, 16, 17, 18, 19, 3, 4, 5, 6, 8, 7, 9, 10, 11, 12, 13, 14, 20, 21, 15, 22] },
+  24: { name: '4th BA: final feedbacking and reporting', level: 'B', pre: [1, 2, 16, 17, 18, 19, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 20, 21, 15, 22, 23] },
+  25: { name: 'Municipal sustainability and accountability reporting (year 3)', level: 'M', pre: [1, 2, 16, 17, 18, 19, 3, 5, 4, 6, 7, 8, 9, 10, 11, 12, 13, 14, 20, 21, 15, 22, 23, 24] }
+};
+// The CRIP stages as chains of direct prerequisites; `fork` steps run side by side, and `side` ones have none set in KCIS.
+var CRIP_STAGES = [
+  { stage: 1, title: 'PRVA and resilience planning', chain: [1, 2, 16, 17, 18, 19, 3, 4, 5], side: [50] },
+  { stage: 2, title: 'Sub-project development', chain: [6, 7, 8, 9, 10], fork: [11, 12, 13, 14],
+    forkNote: 'After the Technical Desk Review these four can run side by side; each needs only steps 1–10. The three community trainings are Stage 3 (SM7 Annex K item 14).' },
+  { stage: 3, title: 'Sub-project implementation', from: 'All of 11–14', chain: [20, 21], side: [48] },
+  { stage: 4, title: 'Accountability and closing', chain: [15, 22, 23, 24, 25] }
+];
+var CRIP_LEVELS = { M: 'Municipal', B: 'Barangay', R: 'Regional (RPMO)' };
+/** One step of the map: its KCIS ID, name, level, its KCIS prerequisites, and the field conduct this tool has for it. */
+function cripStep(id, byCode) {
+  var k = CRIP_KCIS[id], code = typeof MOV_ACTIVITY_IDS !== 'undefined' ? MOV_ACTIVITY_IDS[String(id)] : '', a = code && byCode[code];
+  var field = a ? a.field : '', fieldCss = field === 'Completed' ? 'done' : field === 'On-going' ? 'now' : field ? 'later' : 'none';
+  var needs = k.pre.length ? 'Needs, per KCIS: ' + k.pre.map(function (p) { return p + ' ' + CRIP_KCIS[p].name; }).join('; ') : 'No prerequisite set in KCIS';
+  var title = 'KCIS activity ' + id + ' · ' + CRIP_LEVELS[k.level] + ' · ' + (field ? 'Field conduct: ' + field : 'No field conduct set in this tool') + '\n' + needs;
+  return '<li class="crip-step crip-' + k.level.toLowerCase() + (k.pre.length ? '' : ' crip-nopre') + '" title="' + attr(title) + '">' +
+    '<span class="crip-id">' + id + '</span><span class="crip-name">' + esc(k.name) + '</span>' +
+    '<span class="crip-field crip-f-' + fieldCss + '">' + esc(field || 'No field conduct') + '</span></li>';
+}
+function cripMapHtml(acts) {
+  var byCode = {}; (acts || []).forEach(function (a) { byCode[a.code] = a; });
+  var arrow = '<li class="crip-arrow" aria-hidden="true">→</li>';
+  var stages = CRIP_STAGES.map(function (s) {
+    var chain = s.chain.map(function (id) { return cripStep(id, byCode); }).join(arrow);
+    return '<section class="crip-stage" aria-label="Stage ' + s.stage + '"><h3>Stage ' + s.stage + ' · ' + esc(s.title) + '</h3>' +
+      '<ol class="crip-chain">' + (s.stage > 1 ? '<li class="crip-from">' + esc(s.from || 'After Stage ' + (s.stage - 1)) + '</li>' + arrow : '') + chain + '</ol>' +
+      (s.fork ? '<p class="crip-note">' + esc(s.forkNote) + '</p><ul class="crip-fork">' + s.fork.map(function (id) { return cripStep(id, byCode); }).join('') + '</ul>' : '') +
+      (s.side ? '<ul class="crip-side">' + s.side.map(function (id) { return cripStep(id, byCode); }).join('') + '</ul>' : '') + '</section>';
+  }).join('');
+  return '<div class="card crip-card">' +
+    '<div class="card-head" style="margin-bottom:8px"><div><h2>CRIP Activity Map</h2>' +
+      '<div class="muted">Every PCRP activity in KCIS in prerequisite order, from the KCIS activity library (4 Dec 2026), with the field conduct set above. Hover a step for its KCIS prerequisites.</div></div></div>' +
+    '<div class="crip-legend"><span><i class="crip-key crip-m"></i>Municipal</span><span><i class="crip-key crip-b"></i>Barangay</span><span><i class="crip-key crip-nopre"></i>No prerequisite set in KCIS</span><span>Number = KCIS activity ID</span></div>' +
+    stages +
+    '<ul class="crip-notes">' +
+      '<li>KCIS lists these prerequisites but does not enforce them, so an activity can be encoded out of order; the tool’s sequence check flags it.</li>' +
+      '<li>The MRP appraisal (50) and the municipal O&amp;M workshop (48) have no prerequisite set in KCIS. SM1 para. 38 places the appraisal before the 2nd BA.</li>' +
+      '<li>Stage 3 in this tool still follows SM7 Annex K: one training workshop for CVs, Community Procurement and Sub-Project Implementation. KCIS has three community trainings (12–14), and procurement and SP implementation are not KCIS activities.</li>' +
+    '</ul></div>';
+}
+
 // ---- settings ----------------------------------------------------------------
 
 function renderSettings() {
@@ -1900,6 +1973,10 @@ function renderSettings() {
 
     bindSearch('st-act-search', function (v) { STATE.settingsSearch = v; renderSettings(); });
   }
+
+  // 2b. CRIP activity map
+  var cripEl = $('st-crip-container');
+  if (cripEl) cripEl.innerHTML = cripMapHtml(acts);
 
   // 3. KCIS Pull Date
   var pullEl = $('st-pulldate-container');
