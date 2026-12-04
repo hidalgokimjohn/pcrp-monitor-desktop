@@ -1634,7 +1634,43 @@ function profilePageCss(s) {
 function profilePrintReport() {
   var model = profileValidate(); if (!model) return;
   profileClosePanel(true);
-  profileOpenPreview({ label: model.municipality + ', ' + model.province + ' · Stage ' + PROFILE_STATE.stage, render: function (s) { return profileReportHtml(model, s); } });
+  var stage = PROFILE_STATE.stage;
+  profileOpenPreview({ label: model.municipality + ', ' + model.province + ' · Stage ' + stage, render: function (s) { return profileReportHtml(model, s); },
+    title: 'PCRP Monitoring Report - ' + model.municipality + ', ' + model.province + ' - Stage ' + stage + ' - ' + (prefs().evalDate || today()),
+    summary: function () { return profileEmailSummary(model, stage); } });
+}
+/** The headline figures for the email message: progress, backlogs and household participation. */
+function profileEmailSummary(model, stage) {
+  if (!model.trackerImported) return ['Activity Tracker not imported: progress is not assessed.'];
+  var acts = profileStageActivities(model, stage), mix = profileMixSum(acts.map(function (a) { return profileMix(model, a); })), b = profileBacklogs(model);
+  var lines = ['- Stage ' + stage + ' activities complete: ' + profilePct(mix.complete, mix.total) + ' (' + n(mix.complete) + ' of ' + n(mix.total) + ')'];
+  if (b.attendance !== null) lines.push('- Attendance due: ' + n(b.attendance));
+  if (b.movDue !== null) lines.push('- MOV due: ' + n(b.movDue));
+  profileKpis(model, stage).quorums.forEach(function (q) {
+    lines.push('- ' + q.label + ' household participation: ' + (q.rate === null ? 'no household counts' : pctText(q.rate) + ' (' + n(q.present) + ' of ' + n(q.listed) + ' households)'));
+  });
+  return lines;
+}
+// Email: browsers cannot attach a file to an email, so the report is saved as a PDF first (the print dialog,
+// with the file already named), then the email opens with the subject and message filled in.
+function profileFileName(title) { return String(title || 'PCRP report').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 150); }
+function profileEmailParts(doc) {
+  var title = profileFileName(doc.title || doc.label), lines = doc.summary ? doc.summary() : [];
+  var body = 'Good day,\n\nPlease find attached the ' + title + '.' + (lines.length ? '\n\n' + lines.join('\n') : '') +
+    '\n\nPull date: ' + (prefs().evalDate || today()) + '. Prepared with the PCRP Monitor.\n\nThank you.';
+  return { subject: title, body: body, file: title + '.pdf',
+    mailto: 'mailto:?subject=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(body),
+    gmail: 'https://mail.google.com/mail/?view=cm&fs=1&su=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(body) };
+}
+function profileShowEmail(doc) {
+  var host = $('profile-preview'), box = host && host.querySelector('.ppv-mail'); if (!box) return;
+  var e = profileEmailParts(doc);
+  box.hidden = false;
+  box.innerHTML = '<p><b>1.</b> In the print dialog, set the destination to <b>Save as PDF</b> and save “' + esc(e.file) + '”. <b>2.</b> Open your email and attach that file; the subject and message are filled in.</p>' +
+    '<div class="ppv-mail-actions"><a class="btn primary btn-sm" href="' + attr(e.mailto) + '">Open email app</a>' +
+    '<a class="btn ghost btn-sm" href="' + attr(e.gmail) + '" target="_blank" rel="noopener">Open Gmail</a>' +
+    '<button type="button" class="btn ghost btn-sm" data-ppv-act="copy">Copy message</button>' +
+    '<button type="button" class="btn ghost btn-sm" data-ppv-act="save">Save PDF again</button></div>';
 }
 function profileOpenPreview(doc) {
   profileClosePreview();
@@ -1655,9 +1691,10 @@ function profileOpenPreview(doc) {
         select('margin', 'Margins', choices(PROFILE_MARGINS)) +
         select('scale', 'Scale', PROFILE_SCALES.map(function (v) { return [v, v + '%']; })) +
       '</div>' +
-      '<div class="ppv-actions"><button type="button" class="btn ghost" data-ppv-act="close">Close</button><button type="button" class="btn primary" data-ppv-act="print">Print</button></div>' +
+      '<div class="ppv-actions"><button type="button" class="btn ghost" data-ppv-act="close">Close</button><button type="button" class="btn ghost" data-ppv-act="email" title="Save as PDF, then email it">Email</button><button type="button" class="btn primary" data-ppv-act="print">Print</button></div>' +
     '</div>' +
     '<p class="ppv-note" aria-live="polite"></p>' +
+    '<div class="ppv-mail" role="region" aria-label="Email this report" aria-live="polite" hidden></div>' +
     '<div class="ppv-stage"><div class="ppv-sheets"></div></div>';
   document.body.appendChild(host);
   PROFILE_PREVIEW = { doc: doc, settings: s, opener: document.activeElement };
@@ -1668,13 +1705,21 @@ function profileOpenPreview(doc) {
   });
   host.addEventListener('click', function (e) {
     var b = e.target.closest('[data-ppv-act]'); if (!b) return;
-    if (b.getAttribute('data-ppv-act') === 'print') profilePrintNow(doc, s); else profileClosePreview();
+    var act = b.getAttribute('data-ppv-act');
+    if (act === 'print' || act === 'save') profilePrintNow(doc, s);
+    // The steps show first, then the print dialog opens over them; they stay for after the PDF is saved.
+    else if (act === 'email') { profileShowEmail(doc); setTimeout(function () { profilePrintNow(doc, s); }, 120); }
+    else if (act === 'copy') {
+      var m = profileEmailParts(doc), text = 'Subject: ' + m.subject + '\n\n' + m.body;
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { toast('Email subject and message copied.'); }, function () { toast('Could not copy; select the text in your email instead.'); });
+    }
+    else profileClosePreview();
   });
   // Esc closes; Tab stays inside the preview.
   PROFILE_PREVIEW.onKey = function (e) {
     if (e.key === 'Escape') { e.preventDefault(); profileClosePreview(); return; }
     if (e.key !== 'Tab') return;
-    var items = host.querySelectorAll('select, button'), first = items[0], last = items[items.length - 1];
+    var items = host.querySelectorAll('select, button, a[href]'), first = items[0], last = items[items.length - 1];
     if (!host.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
     else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
@@ -1737,8 +1782,11 @@ function profilePrintNow(doc, settings) {
   if (!page) { page = document.createElement('style'); page.id = 'profile-print-page'; document.head.appendChild(page); }
   host.innerHTML = doc.render(settings);
   page.textContent = profilePageCss(settings);
-  var root = document.documentElement, done = function () { root.classList.remove('profile-printing'); window.removeEventListener('afterprint', done); };
+  // The page title becomes the suggested PDF file name.
+  var root = document.documentElement, title = document.title;
+  var done = function () { root.classList.remove('profile-printing'); document.title = title; window.removeEventListener('afterprint', done); };
   root.classList.add('profile-printing'); window.addEventListener('afterprint', done);
+  if (doc.title) document.title = profileFileName(doc.title);
   window.print();
 }
 function profileRestoreScroll(body, position) {

@@ -4425,6 +4425,11 @@ td.prep-neg { font-weight:700; }
 .ppv-controls { display:flex; flex-wrap:wrap; gap:10px 14px; }
 .ppv-actions { display:flex; gap:8px; }
 .ppv-note { margin:0; padding:6px 20px; font-size:12px; color:var(--text-muted); border-bottom:1px solid var(--border-subtle); }
+/* Email steps: save the PDF, then open the email with the subject and message filled in. */
+.ppv-mail { display:flex; flex-wrap:wrap; align-items:center; gap:8px 16px; padding:8px 20px; font-size:12.5px; background:var(--accent-soft, #e8efff); border-bottom:1px solid var(--border-subtle); }
+.ppv-mail[hidden] { display:none; }
+.ppv-mail p { margin:0; flex:1 1 420px; color:var(--text-main); }
+.ppv-mail-actions { display:flex; flex-wrap:wrap; gap:6px; }
 .ppv-stage { flex:1; min-height:0; overflow:auto; background:#525a66; padding:24px; }
 .ppv-sheets { display:flex; flex-direction:column; align-items:center; gap:24px; }
 .ppv-sheet { box-sizing:border-box; flex:none; color:#11151c; font:8.5pt/1.4 var(--font-sans); box-shadow:0 2px 12px rgba(0,0,0,.35);

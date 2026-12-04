@@ -139,6 +139,18 @@ test('household participation breakdown covers every assembly at municipal and b
  c.KPI_UI.hhSearch='town';assert.match(c.kpiHouseholdView(c.kpiCollect('m:Province A|Town',1),'barangay'),/<th scope="row">Village A<\/th>/,'a municipality match shows all its barangays');
  c.KPI_UI.hhSearch='zzz';assert.match(c.kpiHouseholdView(d,'municipal'),/No municipality or province matches “zzz”/);
  c.KPI_UI.hhSearch='';
+ // Email: the summary lines, a safe file name, and the message in mailto and Gmail links.
+ const lines=Array.from(c.kpiHouseholdEmailSummary(d,'municipal',c.kpiHhOptions()));
+ assert.equal(lines[0],'- 1st Barangay Assembly (Stage 1): 55.9% (190 of 340 households; 3 barangays reporting, 1 at 70% or more)');
+ assert.equal(lines[1],'- 2nd Barangay Assembly (Stage 2): 40.0% (20 of 50 households; 1 barangay reporting, 0 at 70% or more)');
+ assert.equal(lines[2],'- 3rd Barangay Assembly (Stage 2): no household counts');
+ assert.equal(c.profileFileName('PCRP: Town/Province A* "x" - 2026-12-04'),'PCRP- Town-Province A- -x- - 2026-12-04','characters Windows refuses in file names are replaced');
+ const mail=c.profileEmailParts({label:'x',title:'PCRP Household Participation - Whole region - Municipal level - 2026-12-04',summary:()=>lines});
+ assert.equal(mail.file,'PCRP Household Participation - Whole region - Municipal level - 2026-12-04.pdf');
+ assert.match(mail.body,/^Good day,\n\nPlease find attached the PCRP Household Participation - Whole region - Municipal level - 2026-12-04\.\n\n- 1st Barangay Assembly \(Stage 1\): 55\.9%/);
+ assert.ok(mail.mailto.startsWith('mailto:?subject=PCRP%20Household%20Participation%20-%20Whole%20region'),'no recipient: the user picks one');
+ assert.equal(decodeURIComponent(mail.mailto.split('&body=')[1]),mail.body);
+ assert.ok(mail.gmail.startsWith('https://mail.google.com/mail/?view=cm&fs=1&su='));
 });
 test('the card opens the breakdown and the choice is remembered',()=>{
  const c=context();load(c,[households(c)]);const body={innerHTML:''};c.$=id=>id==='kpi-body'?body:null;c.refreshIcons=()=>{};c.esc=v=>String(v??'');c.attr=c.esc;

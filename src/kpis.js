@@ -248,7 +248,22 @@ function kpiHouseholdReportHtml(data, view, opts) {
 function kpiPrintHouseholds() {
   var view = KPI_UI.hhView || 'municipal', data = kpiCollect(kpiScope(), KPI_UI.stage), opts = kpiHhOptions();
   profileOpenPreview({ label: 'Household participation · ' + kpiScopeLabel(data.scope) + ' · ' + KPI_HH_VIEWS[view], prefKey: 'kpiHouseholdPrint', orient: 'portrait',
-    render: function () { return kpiHouseholdReportHtml(data, view, opts); } });
+    render: function () { return kpiHouseholdReportHtml(data, view, opts); },
+    title: 'PCRP Household Participation - ' + kpiScopeLabel(data.scope) + ' - ' + KPI_HH_VIEWS[view] + ' - ' + (prefs().evalDate || today()),
+    summary: function () { return kpiHouseholdEmailSummary(data, view, opts); } });
+}
+/** The email message's figures: each assembly's pooled rate for the area, and any filter on the table. */
+function kpiHouseholdEmailSummary(data, view, opts) {
+  if (!(LOADED.activityTracker && STATE.computed)) return ['Activity Tracker not imported: household participation is not assessed.'];
+  var hh = kpiHouseholdData(data.models), layout = kpiHouseholdLayout(hh, view, opts || kpiHhOptions());
+  var lines = hh.assemblies.map(function (a, i) {
+    var q = hh.total[i];
+    return '- ' + a.label.replace(/\s*\(.*\)$/, '') + ' (Stage ' + a.stage + '): ' + (q.rate === null ? 'no household counts' :
+      pctText(q.rate) + ' (' + n(q.present) + ' of ' + n(q.listed) + ' households; ' + n(q.reporting) + (q.reporting === 1 ? ' barangay' : ' barangays') + ' reporting, ' + n(q.met) + ' at 70% or more)');
+  });
+  lines.push('Target: 70% of households represented.');
+  if (opts && opts.search) lines.push('The table lists ' + n(layout.shown) + ' of ' + n(layout.total) + (view === 'municipal' ? ' municipalities' : ' barangays') + ' matching “' + opts.search + '”.');
+  return lines;
 }
 /** CSV of the table as shown: the same search and order, with the household counts behind each rate. */
 function kpiHouseholdRows(data, view, opts) {
