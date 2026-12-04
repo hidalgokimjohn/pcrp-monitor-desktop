@@ -268,6 +268,33 @@ test('municipal Activity & MOV checklist: municipalities as rows, activity group
  assert.deepEqual([head.indexOf(label+' · Encoded'),head.indexOf(label+' · MOV forms required')].map(i=>i>1),[true,true]);
  assert.deepEqual([town[head.indexOf(label+' · Encoded')],town[head.indexOf(label+' · Target')],town[head.indexOf(label+' · MOV forms submitted')],town[head.indexOf(label+' · MOV forms required')]],[1,2,2,12]);
 });
+test('printed Activity & MOV checklist: the table as shown, split into blocks that fit the paper, with an email summary',()=>{
+ const c=context(),m=load(c,[tracker(c)],[attachment(c,'29'),attachment(c,'30')]);c.esc=v=>String(v??'');c.attr=c.esc;
+ c.PROFILE_DIR.format='frac';c.PROFILE_DIR.search='';c.PROFILE_DIR.mshow='all';c.PROFILE_DIR.msort='high';
+ const a4={paper:'a4',orient:'landscape',margin:'normal',scale:100};
+ const html=c.profileDirMatrixReportHtml(a4);
+ assert.match(html,/<h1>Activity &amp; MOV checklist<\/h1>/);assert.match(html,/Stage 1 · \d+ municipalities · Highest Overall first · Values as done\/target/);
+ assert.match(html,/<span>Region overall<\/span><strong[^>]*>\d+%<\/strong><small>\d+ of \d+ municipalities at 100%<\/small>/,'the strip carries the region figures');
+ assert.match(html,/<table class="prep-table prep-pdm">/);assert.match(html,/<th rowspan="2" class="prep-pdm-overall">Overall<\/th>/);
+ assert.match(html,/<tr><th scope="row">Town<small>Province A<\/small><\/th>/,'ranked rows name the province');
+ assert.match(html,/<td class="pdm-[a-z]+ prep-pdm-first">1\/2<\/td>/);assert.match(html,/>2\/12<\/td>/);assert.match(html,/<tr class="prep-pdm-total"><th scope="row">Region total<\/th>/);
+ assert.doesNotMatch(html,/data-act=/,'no buttons on paper');
+ // Blocks: every activity column appears once across the blocks; narrower paper means more blocks.
+ const cols=c.profileDirMatrixColumns([m]),acts=cols.length-1;
+ const wide=c.profileDirMatrixBlocks(cols,a4,'frac'),narrow=c.profileDirMatrixBlocks(cols,{paper:'a4',orient:'portrait',margin:'normal',scale:100},'frac');
+ assert.equal(wide.flat().length,acts);assert.equal(narrow.flat().length,acts);assert.ok(narrow.length>wide.length,'portrait needs more blocks');
+ const parts=(html.match(/class="prep-section prep-pdm-sec/g)||[]).length;assert.equal(parts,wide.length);
+ if(wide.length>1)assert.match(html,/· part 2 of \d+<\/h2>/);
+ // Filters and order show in the header; % format prints percentages.
+ c.PROFILE_DIR.search='province a';c.PROFILE_DIR.msort='province';c.PROFILE_DIR.format='pct';
+ const f=c.profileDirMatrixReportHtml(a4);
+ assert.match(f,/1 of 2 municipalities matching “province a” · By province · Values as percentages/);assert.match(f,/<tr class="prep-group"><th colspan="\d+">Province A<\/th><\/tr>/);
+ assert.match(f,/>50%<\/td>/);assert.match(f,/Total shown/);
+ const lines=Array.from(c.profileDirMatrixEmailSummary());
+ assert.match(lines[0],/^- Shown overall: \d+% \(\d+ of 1 municipalities at 100%\)$/);assert.match(lines.join('\n'),/- Encoded: \d+% \(\d+ of \d+\)/);assert.match(lines.join('\n'),/matching “province a”: 1 of 2/);
+ c.PROFILE_DIR.search='nowhere';assert.match(c.profileDirMatrixReportHtml(a4),/No municipalities match “nowhere”/);
+ c.PROFILE_DIR.search='';c.PROFILE_DIR.msort='high';c.PROFILE_DIR.format='frac';
+});
 test('checklist summary, below-100% filter and the row orders work on the same figures as the cells',()=>{
  const c=context();c.esc=v=>String(v??'');c.attr=c.esc;
  // Province A's Town has one of two 1st BAs encoded; Province B's Town has nothing.

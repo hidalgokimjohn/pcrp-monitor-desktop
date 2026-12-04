@@ -4396,6 +4396,26 @@ td.prep-neg { font-weight:700; }
 .prep-follow { margin:0; padding:0; list-style:none; font-size:8pt; columns:2; column-gap:20px; }
 .prep-follow li { break-inside:avoid; padding:3px 0; border-bottom:1px solid #e7eaef; line-height:1.45; }
 .prep-follow b { font-weight:600; }
+/* Activity & MOV checklist report (region): municipalities down the side, Enc / Att / MOV under each activity. */
+.prep-pdm { table-layout:auto; width:auto; max-width:100%; }
+.prep-pdm th, .prep-pdm td { padding:2.5px 4px; border:1px solid #e7eaef; }
+.prep-pdm thead th { border:0; border-bottom:1.5px solid #11151c; text-align:center; vertical-align:bottom; }
+.prep-pdm thead th.prep-pdm-act { font:600 6.4pt/1.25 var(--font-sans); letter-spacing:0; text-transform:none; color:#11151c; vertical-align:top; border-bottom:1px solid #c9ced8; }
+.prep-pdm .prep-pdm-act span { display:block; font:600 5.6pt var(--font-mono); letter-spacing:.08em; text-transform:uppercase; color:#5b6373; }
+.prep-pdm thead th.prep-pdm-name { text-align:left; }
+.prep-pdm tbody th { text-align:left; white-space:nowrap; font-weight:600; min-width:28mm; }
+.prep-pdm tbody th small { margin-left:5px; font-weight:400; font-size:6.4pt; color:#5b6373; }
+.prep-pdm td { text-align:center; white-space:nowrap; font:500 6.8pt var(--font-mono); }
+.prep-pdm .prep-pdm-first { border-left:1px solid #8a92a1; }
+.prep-pdm .prep-pdm-overall { border-right:1.5px solid #11151c; font-weight:700; }
+.prep-pdm td.pdm-ok, .prep-pdm-key.pdm-ok { background:#eef6f0; color:#257a3e; }
+.prep-pdm td.pdm-mid, .prep-pdm-key.pdm-mid { background:#fbf4e6; color:#8a5e22; }
+.prep-pdm td.pdm-low, .prep-pdm-key.pdm-low { background:#fbeceb; color:#b8341f; }
+.prep-pdm td.pdm-na, .prep-pdm-key.pdm-na { color:#8a92a1; }
+.prep-pdm-key { display:inline-block; padding:0 4px; font:600 6.6pt var(--font-mono); border:1px solid #e7eaef; }
+.prep-pdm tr.prep-group th { padding:4px 6px 3px; background:#f4f7fc; border:0; border-top:1px solid #11151c; font:700 7.6pt var(--font-head); break-after:avoid; }
+.prep-pdm tr.prep-pdm-total > * { border-top:1.5px solid #11151c; font-weight:700; }
+.prep-pdm-sec > h2:first-child { margin-top:0; }
 /* Household participation report (KPI page): places down the side, one column per assembly, the count under each rate. */
 .prep-hh th.kpi-hh-col { width:19%; text-align:center; }
 .prep-hh .kpi-hh-col span { display:block; font-weight:500; letter-spacing:.06em; }
