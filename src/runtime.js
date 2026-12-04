@@ -212,6 +212,7 @@ function detectKind(headers, sheetName) {
   var has = function (h) { return !!keys[normKey(h)]; };
   var sn = normKey(sheetName || '');
   if (sn === 'raw_sfm' || (has('Date of Intake') && has('Nature of Issue'))) return 'sfm';
+  if (sn === 'raw_mrest' || has('Mrest Position Name') || has('Mrest Designation Name')) return 'mrest';
   if (sn === 'raw_movs' || has('Attachment_Type_ID') || has('File Path')) return 'movs';
   if (sn === 'raw_activity_tracker' || has('CRIP/MC09 Activity') || has('Participants - Total')) return 'activityTracker';
   // The BA Household Participation export carries individual counts; the older household export did not.
@@ -238,6 +239,7 @@ var KIND_INFO = {
   volunteers:   { sheet: 'Raw_Volunteers',   label: 'Community Volunteer List', expected: function () { return VOLUNTEER_HEADERS; } },
   baParticipation: { sheet: 'Raw_BA_Participation', label: 'BA Household Participation', expected: function () { return BA_PARTICIPATION_HEADERS; } },
   sfm:          { sheet: 'Raw_SFM',          label: 'SFM Masterlist', expected: function () { return SFM_HEADERS; } },
+  mrest:        { sheet: 'Raw_MResT',        label: 'MResT Profile', expected: function () { return MREST_HEADERS; } },
   baseline:     { sheet: 'Baseline',         label: 'Baseline (monitored barangays)', expected: function () { return ['Province', 'Municipality', 'Barangay']; } },
   activities:   { sheet: 'Activities',       label: 'Activities (field conduct)', expected: function () { return ['Seq', 'Code']; } }
 };
@@ -277,7 +279,7 @@ function readDataFile(file, onProgress) {
     var complete = found.filter(function (item) { return !item.missing.length; });
     if (!complete.length) {
       if (roster) throw new Error(file.name + ': legacy attendance/household exports are no longer supported. Import the KCIS Activity Tracker, and for assemblies the Barangay Assembly Household Participation export.');
-      if (!found.length) throw new Error(file.name + ': not an Activity Tracker, BA Household Participation export, MOV attachment export, Community Volunteer List, SFM Masterlist or reference file (column headers were not recognised).');
+      if (!found.length) throw new Error(file.name + ': not an Activity Tracker, BA Household Participation export, MOV attachment export, Community Volunteer List, MResT Profile, SFM Masterlist or reference file (column headers were not recognised).');
       throw new Error(file.name + ': missing required columns: ' + found.map(function (item) { return item.missing.join(', '); }).join('; ') + '. Nothing was loaded.');
     }
     var seenKinds = {};

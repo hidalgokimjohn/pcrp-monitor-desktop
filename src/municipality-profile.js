@@ -1441,7 +1441,7 @@ function profileKpis(model, stage) {
   var volunteersLoaded = !!LOADED.volunteers, vols = [], mrest = null, mrestVerified = false;
   try {
     if (volunteersLoaded && typeof people === 'function') vols = people().volunteers.filter(function (v) { return v.province === model.province && v.municipality === model.municipality && v.key && (v.flags || []).indexOf('duplicate') === -1; });
-    if (volunteersLoaded && typeof mrestStatusOf === 'function') mrest = mrestStatusOf(model.province, model.municipality);
+    if ((volunteersLoaded || LOADED.mrest) && typeof mrestStatusOf === 'function') mrest = mrestStatusOf(model.province, model.municipality);
     var tag = typeof vfTag === 'function' ? vfTag('mrest|' + model.province + '|' + model.municipality + '||MREST') : null;
     mrestVerified = !!(tag && tag.rows && Object.keys(tag.rows).length);
   } catch (e) { vols = []; mrest = null; }

@@ -41,11 +41,37 @@ var VF_SAMPLE_SHARE = 0.1, VF_SAMPLE_MIN = 3;
 
 // ---- the records, from the exports on screen ----------------------------------------
 
-/** MResT members: Seq 1 committee rows of the volunteer list that name the MResT, per municipality. */
+/** The KCIS "MREST Profile" report: one row per member of the Organizational Meeting of the MResT. */
+var MREST_HEADERS = ['Province Name', 'City Name', 'First Name', 'Last Name', 'Gender', 'Mrest Position Name'];
+
+/**
+ * The MResT members of the KCIS MResT Profile export. The office comes from Mrest Position Name;
+ * where KCIS left it blank, from the free-text Mrest Designation Name. Rows without a name (KCIS
+ * lists a municipality whose meeting has no member encoded) are skipped.
+ */
+function vfMrestProfileRows(T, munOf) {
+  var ix = {};
+  T.headers.forEach(function (h, i) { var k = normKey(h); if (ix[k] === undefined) ix[k] = i; });
+  var col = function (row, h) { var i = ix[normKey(h)]; return i === undefined ? '' : row[i]; };
+  var out = [];
+  T.rows.forEach(function (row) {
+    var first = col(row, 'First Name'), middle = col(row, 'Middle Name'), last = col(row, 'Last Name');
+    if (!hasValue(first) && !hasValue(last)) return;
+    var m = munOf(col(row, 'Province Name'), col(row, 'City Name'));
+    if (!m) return;
+    var pos = normText(col(row, 'Mrest Position Name')), des = normText(col(row, 'Mrest Designation Name'));
+    out.push({ province: m.province, municipality: m.municipality, barangay: '', act: 'MREST',
+      name: personName(first, middle, last), key: personKey(first, middle, last),
+      sex: normText(col(row, 'Gender')).toLowerCase(), position: pos || des, designation: des, committee: 'MResT', source: 'profile' });
+  });
+  return out;
+}
+
+/** MResT members, per municipality: from the MResT Profile export when it is loaded, else the MResT rows of the volunteer list. */
 function vfMrestRows() {
-  var V = readRawTable(SHEETS.VOLUNTEERS);
-  if (!V.rows.length) return null;
-  var C = volunteerColumnIndex(V.headers);
+  var P = typeof TABS !== 'undefined' && TABS.Raw_MResT && TABS.Raw_MResT.rows && TABS.Raw_MResT.rows.length ? TABS.Raw_MResT : null;
+  var V = P ? null : readRawTable(SHEETS.VOLUNTEERS);
+  if (!P && !V.rows.length) return null;
   var bl = readBaseline(), base = buildBaseline(bl.rows, bl.monitored);
   var byKey = {}, noProv = {};
   base.muniList.forEach(function (m) {
@@ -53,6 +79,8 @@ function vfMrestRows() {
     var k = normKey(m.municipality);
     noProv[k] = noProv.hasOwnProperty(k) ? null : m;
   });
+  if (P) return vfMrestProfileRows(P, function (prov, city) { return byKey[normKey(prov) + '|' + normKey(city)] || noProv[normKey(city)]; });
+  var C = volunteerColumnIndex(V.headers);
   var out = [];
   V.rows.forEach(function (row) {
     var com = row[C.committee];
@@ -82,7 +110,7 @@ function vfRecords(form) {
     group = function (r) { return r.body; };
     detail = function (r) { return [r.position || 'no position', r.sex ? cap(r.sex) : 'sex not recorded'].join(' · '); };
   } else {
-    src = LOADED.volunteers ? vfMrestRows() : null;
+    src = LOADED.mrest || LOADED.volunteers ? vfMrestRows() : null;
     group = function () { return 'MREST'; };
     detail = function (r) { return [r.position || 'no position', r.sex ? cap(r.sex) : 'sex not recorded'].join(' · '); };
   }

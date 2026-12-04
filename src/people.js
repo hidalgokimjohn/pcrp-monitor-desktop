@@ -287,10 +287,17 @@ function buildPeopleIndex() {
     v.attendanceCheck = 'Unavailable: Activity Tracker contains totals, not attendee names';
     if (v.sex !== 'male' && v.sex !== 'female') v.flags.push('nosex');
   });
+  var seenMrest = {};
   out.mrest.forEach(function (m) {
     m.flags = [];
     if (!m.key) m.flags.push('noname');
+    else {
+      var mk = m.province + '|' + m.municipality + '|' + m.key;
+      if (seenMrest[mk]) m.flags.push('duplicate');
+      seenMrest[mk] = true;
+    }
     if (m.sex !== 'male' && m.sex !== 'female') m.flags.push('nosex');
+    if (typeof classifyMrestRole === 'function' && classifyMrestRole(m.position, m.committee) === 'UNSET') m.flags.push('noposition');
   });
 
   // search text, computed once
@@ -352,7 +359,8 @@ var PEOPLE_FLAGS = {
 var FLAG_TEXT = {
   noname: ['bad', 'No name'],
   nocommittee: ['warn', 'No committee'], otherbody: ['warn', 'Other activity\'s committee'],
-  frombrest: ['good', '✓ From BResT'], nosex: ['idle', 'Sex not recorded'], duplicate: ['warn', 'Listed more than once']
+  frombrest: ['good', '✓ From BResT'], nosex: ['idle', 'Sex not recorded'], duplicate: ['warn', 'Listed more than once'],
+  noposition: ['warn', 'No MResT position']
 };
 
 function pScopeTest(overrideMuni) {
@@ -2091,9 +2099,30 @@ var MREST_CLUSTERS = [
 var MREST_CLUSTER_MAP = {};
 MREST_CLUSTERS.forEach(function (c) { MREST_CLUSTER_MAP[c.id] = c; });
 
+/** The MResT member's KCIS tag: the Mrest Designation Name when it adds to the position (MResT Profile), else the committee. */
+function mrestTagOf(r) {
+  if (r.source === 'profile') return r.designation && normAlpha(r.designation) !== normAlpha(r.position) ? r.designation : '';
+  return r.committee || 'MResT';
+}
+
+/** Whether an MResT position names an alternate ("ME - Alternate", "ALTERNATE-MENRO"): it stands in for the principal of that office. */
+function mrestIsAlternate(pos) { return /alternate/.test(normAlpha(pos || '')); }
+
+/** Whether a member counts in the community-wing share: a principal (not an alternate, not an ACT/MCT linkage) with an office encoded. */
+function mrestCountsInShare(v) {
+  var role = classifyMrestRole(v.position, v.committee);
+  return role !== 'ACT_MCT' && role !== 'UNSET' && !mrestIsAlternate(v.position);
+}
+
+/**
+ * The cluster of an MResT member from the office in KCIS. 'UNSET' when KCIS has no office for them
+ * (no position, or only "Member" / "MResT Member"). An alternate takes the cluster of the office it stands in for.
+ */
 function classifyMrestRole(pos, com) {
-  var p = normAlpha(pos || '');
-  var c = normAlpha(com || '');
+  var p = normAlpha(pos || '').replace(/^alternate|alternate$/, '');
+  if (!p || p === 'member' || p === 'mrestmember' || p === 'members') return 'UNSET';
+  if (p === 'ma') return 'FINANCE';                                   // KCIS position code: Municipal Accountant
+  if (p.indexOf('vicemayor') !== -1) return 'SB_DILG';                 // presiding officer of the Sangguniang Bayan
 
   // 1. Local Chief Executive / Mayor
   if (p.indexOf('mayor') !== -1 || p.indexOf('lce') !== -1 || p.indexOf('localchiefexecutive') !== -1) {
@@ -2132,7 +2161,7 @@ function classifyMrestRole(pos, com) {
   }
 
   // 7. Social Protection & Health
-  if (p.indexOf('mswdo') !== -1 || p.indexOf('socialwelfare') !== -1 || p.indexOf('socialworker') !== -1 || p.indexOf('health') !== -1 || p.indexOf('mho') !== -1 || p.indexOf('doctor') !== -1 || p.indexOf('nurse') !== -1 || p.indexOf('rhu') !== -1) {
+  if (p.indexOf('mswdo') !== -1 || p.indexOf('socialwelfare') !== -1 || p.indexOf('socialworker') !== -1 || p.indexOf('health') !== -1 || p.indexOf('mho') !== -1 || p.indexOf('doctor') !== -1 || p.indexOf('nurse') !== -1 || p.indexOf('rhu') !== -1 || p.indexOf('nutrition') !== -1 || p.indexOf('mnao') !== -1) {
     return 'SOCIAL';
   }
 
@@ -2142,7 +2171,7 @@ function classifyMrestRole(pos, com) {
   }
 
   // 9. Finance, Budget, Accounting & Enterprise
-  if (p.indexOf('budget') !== -1 || p.indexOf('mbo') !== -1 || p.indexOf('account') !== -1 || p.indexOf('treasur') !== -1 || p.indexOf('mto') !== -1 || p.indexOf('meedo') !== -1 || p.indexOf('enterprise') !== -1 || p.indexOf('peso') !== -1 || p.indexOf('employment') !== -1) {
+  if (p.indexOf('budget') !== -1 || p.indexOf('mbo') !== -1 || p.indexOf('account') !== -1 || p.indexOf('treasur') !== -1 || p.indexOf('mto') !== -1 || p.indexOf('meedo') !== -1 || p.indexOf('enterprise') !== -1 || p.indexOf('peso') !== -1 || p.indexOf('employment') !== -1 || p.indexOf('assessor') !== -1) {
     return 'FINANCE';
   }
 
@@ -2174,8 +2203,9 @@ function buildMrestOrgChartHtml(muniName, provName, muniVols, totalBarangays, eo
 
   var communityVols = byRole.CAPTAINS.concat(byRole.IPMR).concat(byRole.CSO);
   var technicalVols = byRole.INFRA.concat(byRole.SOCIAL).concat(byRole.CLIMATE).concat(byRole.FINANCE);
-  var internalTotal = muniVols.filter(function (v) { return classifyMrestRole(v.position, v.committee) !== 'ACT_MCT'; }).length;
-  var communityPct = internalTotal > 0 ? Math.round(communityVols.length / internalTotal * 100) : 0;
+  var shareSummary = getMrestTriageSummary(muniVols, totalBarangays);
+  var internalTotal = shareSummary.internalTotal;
+  var communityPct = shareSummary.communityPct;
   var isQuorumMet = communityPct >= 50;
 
   var mayorVols = byRole.LCE;
@@ -2371,11 +2401,15 @@ function getMrestTriageSummary(muniVols, totalBarangays, allMrest, munis, isMuni
   var sbCount = 0;
   var actCount = 0;
   var otherCount = 0;
+  var unsetCount = 0, alternateCount = 0, shareTotal = 0, shareCommunity = 0;
   var lceVols = [];
 
   list.forEach(function (v) {
     var role = classifyMrestRole(v.position, v.committee);
-    if (role === 'LCE') lceVols.push(v);
+    if (mrestIsAlternate(v.position)) alternateCount++;
+    if (mrestCountsInShare(v)) { shareTotal++; if (role === 'CAPTAINS' || role === 'IPMR' || role === 'CSO') shareCommunity++; }
+    if (role === 'UNSET') unsetCount++;
+    else if (role === 'LCE') lceVols.push(v);
     else if (role === 'LEAD') leadsCount++;
     else if (role === 'CAPTAINS') captainsCount++;
     else if (role === 'IPMR') ipmrCount++;
@@ -2392,10 +2426,10 @@ function getMrestTriageSummary(muniVols, totalBarangays, allMrest, munis, isMuni
   var hasLce = lceVols.length > 0;
   var lceName = hasLce ? lceVols[0].name : '';
 
-  // Community Wing: Captains, IPMR, CSO (SM1 Section 3.1 Para 13)
-  var communityCount = captainsCount + ipmrCount + csoCount;
-  // Internal total excludes external technical linkages like ACT/MCT
-  var internalTotal = totalMembers - actCount;
+  // Community Wing: Captains, IPMR, CSO (SM1 Section 3.1 Para 13). The share counts principals with an office
+  // in KCIS: not ACT/MCT linkages, not alternates (they stand in for a principal), not members with no office encoded.
+  var communityCount = shareCommunity;
+  var internalTotal = shareTotal;
   var communityPct = internalTotal > 0 ? Math.round(communityCount / internalTotal * 100) : 0;
   var isQuorumMet = communityPct >= 50;
 
@@ -2430,6 +2464,8 @@ function getMrestTriageSummary(muniVols, totalBarangays, allMrest, munis, isMuni
     sbCount: sbCount,
     actCount: actCount,
     otherCount: otherCount,
+    unsetCount: unsetCount,
+    alternateCount: alternateCount,
     isVerified: isVerified,
     eoCount: eoCount
   };
@@ -2445,13 +2481,17 @@ function getMrestTriageSummary(muniVols, totalBarangays, allMrest, munis, isMuni
 function mrestComposition(summary) {
   var s = summary || {};
   if (!s.totalMembers) return { status: 'none', gaps: [], members: 0 };
+  // No office in KCIS for anyone: the composition cannot be read at all, so name that and nothing else.
+  if (s.unsetCount && s.unsetCount === s.totalMembers) return { status: 'incomplete', gaps: ['no MResT position encoded in KCIS for any of the ' + s.totalMembers + ' members'], members: s.totalMembers, unset: s.unsetCount };
   var gaps = [];
   if (!s.hasLce) gaps.push('Mayor as chair');
   if (!s.leadsCount) gaps.push('MPDC / MDRRMO co-lead');
   if (s.totalBrgys > 0 && !s.captainsQuotaMet) gaps.push((s.totalBrgys - s.captainsCount) + ' of ' + s.totalBrgys + ' Punong Barangays');
   if (!s.isQuorumMet) gaps.push('community wing at ' + s.communityPct + '% (needs at least 50%)');
   if (s.keyOfficesCount < 4) gaps.push((4 - s.keyOfficesCount) + ' of 4 core LGU offices');
-  return { status: gaps.length ? 'incomplete' : 'complete', gaps: gaps, members: s.totalMembers };
+  // Members with no office in KCIS do not block it: they are an encoding gap, named in the note.
+  return { status: gaps.length ? 'incomplete' : 'complete', gaps: gaps, members: s.totalMembers, unset: s.unsetCount || 0,
+    note: s.unsetCount ? s.unsetCount + ' member' + (s.unsetCount === 1 ? ' has' : 's have') + ' no MResT position in KCIS' : '' };
 }
 
 /** mrestComposition() of one municipality, from the MResT rows of the people index. */
@@ -2463,9 +2503,9 @@ function mrestStatusOf(province, municipality) {
 
 /** A status pill: Formed / Incomplete (what is missing in its tooltip) / Not in KCIS. */
 function mrestStatusPill(c) {
-  if (c.status === 'complete') return '<span class="pill good" title="Formed per SM1 Section 3.1 composition">✓ Formed (' + n(c.members) + ')</span>';
+  if (c.status === 'complete') return '<span class="pill good" title="' + attr('Formed per SM1 Section 3.1 composition' + (c.note ? '. ' + c.note + '.' : '')) + '">✓ Formed (' + n(c.members) + ')' + (c.note ? ' *' : '') + '</span>';
   if (c.status === 'incomplete') {
-    return '<span class="pill warn" title="' + attr('Missing: ' + c.gaps.join('; ')) + '">⚠ Incomplete (' + n(c.members) + ' in KCIS)</span>';
+    return '<span class="pill warn" title="' + attr('Missing: ' + c.gaps.join('; ') + (c.note ? '. Also: ' + c.note + '.' : '')) + '">⚠ Incomplete (' + n(c.members) + ' in KCIS)</span>';
   }
   return '<span class="pill bad">○ Not in KCIS</span>';
 }
@@ -2554,7 +2594,7 @@ function renderMrestTriageTray(summary) {
 function renderMrest() {
   var body = $('mrt-body');
   if (!body) return;
-  if (!STATE.computed) { body.innerHTML = '<div class="card"><p class="muted">Load the Community Volunteer List first.</p></div>'; return; }
+  if (!STATE.computed) { body.innerHTML = '<div class="card"><p class="muted">Load the Activity Tracker, then the KCIS MResT Profile (or the Community Volunteer List).</p></div>'; return; }
   var P = people(), isMuni = isMunicipalUser(), key = homeKey();
   var allMrest = P.mrest || [];
   var munis = baselineMunis();
@@ -2701,7 +2741,7 @@ function renderMrest() {
     sex: function (r) { return r.sex; },
     position: function (r) { return r.position || ''; },
     cluster: function (r) { return classifyMrestRole(r.position, r.committee); },
-    committee: function (r) { return r.committee || ''; },
+    committee: function (r) { return mrestTagOf(r); },
     eo: function (r) {
       var rowTag = (eoTag && eoTag.rows && eoTag.rows[r.key]) || null;
       return !rowTag ? 0 : (rowTag.s === 'match' ? 2 : 1);
@@ -2712,7 +2752,7 @@ function renderMrest() {
   var rosterRows = sortedRoster.map(function (r) {
     var role = classifyMrestRole(r.position, r.committee);
     var clusterObj = MREST_CLUSTER_MAP[role] || null;
-    var clusterName = clusterObj ? clusterObj.short : (role === 'LCE' ? 'Municipal Mayor' : (role === 'LEAD' ? 'Operational Lead' : (role === 'SB_DILG' ? 'SB & DILG' : 'Other Member')));
+    var clusterName = clusterObj ? clusterObj.short : (role === 'LCE' ? 'Municipal Mayor' : (role === 'LEAD' ? 'Operational Lead' : (role === 'SB_DILG' ? 'SB & DILG' : (role === 'UNSET' ? 'No position in KCIS' : 'Other Member'))));
     var rowTag = (eoTag && eoTag.rows && eoTag.rows[r.key]) || null;
     var tagPill = !rowTag ? '<span class="tiny muted">Not verified</span>' : (rowTag.s === 'match' ? '<span class="pill good">✓ Matches EO</span>' : '<span class="pill warn">⚠ Differs from EO</span>');
     var isPB = role === 'CAPTAINS';
@@ -2722,7 +2762,7 @@ function renderMrest() {
       '<td>' + esc(r.sex || '—') + '</td>' +
       '<td><strong>' + esc(r.position || 'Member') + '</strong></td>' +
       '<td><span class="pill idle tiny">' + esc(clusterName) + '</span></td>' +
-      '<td><span class="tiny">' + esc(r.committee || 'MResT') + '</span></td>' +
+      '<td><span class="tiny">' + esc(mrestTagOf(r) || '—') + '</span></td>' +
       '<td>' + tagPill + '</td>' +
     '</tr>';
   }).join('');
@@ -2811,7 +2851,7 @@ function renderMrest() {
     '</button>' : '') +
   '</div>';
 
-  var commQuotaBar = quotaMiniProgressBar(communityVols.length, internalTotal, 0.5, 'SM1 Para 13: ≥50% Community Voice');
+  var commQuotaBar = quotaMiniProgressBar(summary.communityCount, internalTotal, 0.5, 'SM1 Para 13: ≥50% Community Voice');
   var pbQuotaBar = quotaMiniProgressBar(captainsVols.length, totalBarangays, 1.0, 'SM1 Section 3.1: All Punong Barangays');
 
   body.innerHTML =
@@ -2840,6 +2880,10 @@ function renderMrest() {
           (isVerified ? '<span class="pill good" style="font-size:13px;padding:4px 10px">✓ EO Verified (' + (eoCount !== null ? eoCount + ' on paper' : 'verified') + ')</span>' : '<span class="pill idle" style="font-size:13px;padding:4px 10px">Pending EO Verification</span>') +
         '</div>' +
       '</div>' +
+      (comp.status === 'incomplete' || comp.note ? '<p class="tiny" style="margin:6px 0 10px">' +
+        (comp.status === 'incomplete' ? '<strong>Missing:</strong> ' + esc(comp.gaps.join('; ')) + '. ' : '') +
+        (comp.note ? '<strong>Encoding:</strong> ' + esc(comp.note) + ', so ' + (comp.note.indexOf('1 member has') === 0 ? 'that office is' : 'their offices are') + ' not counted. Ask the municipality to encode the Mrest Position in KCIS.' : '') +
+        (LOADED.mrest ? ' <span class="muted">Source: ' + esc(LOADED.mrest.file) + '.</span>' : '') + '</p>' : '') +
       orgChartHtml +
       '<div class="card-head" style="margin-top:20px;margin-bottom:6px">' +
         '<div><h3 style="margin:0;font-size:13px;text-transform:uppercase;letter-spacing:0.04em;color:var(--text-muted)">Filter by Functional Cluster</h3></div>' +
@@ -2856,7 +2900,7 @@ function renderMrest() {
         th('sex', 'Sex', false, null, null, false, '', null, 'Sex / Gender representation') +
         th('position', 'Position / Office in LGU', false, null, null, false, '', null, 'Designated office or role in MLGU or community') +
         th('cluster', 'Functional Cluster', false, null, null, false, '', 'mrest', 'Assigned co-governance cluster per SM1 Section 3.1') +
-        th('committee', 'Committee Tag', false, null, null, false, '', null, 'KCIS committee tag') +
+        th('committee', LOADED.mrest ? 'KCIS Designation' : 'Committee Tag', false, null, null, false, '', null, LOADED.mrest ? 'Mrest Designation Name in the KCIS MResT Profile, where it adds to the position' : 'KCIS committee tag') +
         th('eo', 'EO Verification', false, null, null, false, '', null, 'Validation status against physical Executive Order signed by Mayor') +
       '</tr></thead><tbody>' + (rosterRows || '<tr><td colspan="6" class="empty-state">No MResT members match this filter for ' + esc(muniName) + '.</td></tr>') + '</tbody></table></div>' +
       matrixHtml +

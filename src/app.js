@@ -1657,7 +1657,8 @@ function renderImport() {
     { k: 'activityTracker', ico: 'calendar-check', desc: 'Activity attendance summaries and household participation counts in one file.' },
     { k: 'movs', ico: 'files', desc: 'Assessed separately from attendance: uploaded MOV attachment records from KCIS.' },
     { k: 'baParticipation', ico: 'home', desc: 'Barangay assemblies: attendance (individual counts) and household participation. Without it, assemblies use the Activity Tracker.' },
-    { k: 'volunteers', ico: 'list-checks', desc: 'Needed for 1st BA BResT / SFMSC & MResT tracking.' },
+    { k: 'volunteers', ico: 'list-checks', desc: 'Needed for 1st BA BResT / SFMSC and the Stage 2 committees. Also gives MResT members when the MResT Profile is not loaded.' },
+    { k: 'mrest', ico: 'shield', desc: 'KCIS MResT Profile report: the members of each MResT with their office, for the MResT page and composition checks.' },
     { k: 'sfm', ico: 'message-square', desc: 'Stakeholders Feedback Mechanism Masterlist: grievances and PINCOs, for the SFM page.' }
   ];
   var p = prefs();
