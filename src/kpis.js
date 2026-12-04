@@ -1,5 +1,6 @@
 // Official PCRP KPIs only: SM7 section 2.4, Results Matrix and Indicator Documentation.
-var KPI_UI = { scope: '', stage: 1, section: 'households' };
+var KPI_UI = { scope: '', stage: 1, section: 'households', hhView: '' };
+var KPI_HH_VIEWS = { municipal: 'Municipal level', barangay: 'Barangay level' };
 var KPI_RESTORED = false;
 var KPI_SECTIONS = { households: 'Household participation', mrest: 'MResT institutionalization' };
 function kpiSection(section) { return section === 'mrest' || section === 'volunteers' ? 'mrest' : 'households'; }
@@ -22,6 +23,7 @@ function kpiRestore() {
   ['scope', 'section'].forEach(function (k) { if (typeof saved[k] === 'string') KPI_UI[k] = saved[k]; });
   KPI_UI.stage = normStage(saved.stage);
   KPI_UI.section = kpiSection(KPI_UI.section);
+  KPI_UI.hhView = KPI_HH_VIEWS.hasOwnProperty(saved.hhView) ? saved.hhView : '';
 }
 function kpiPersist() { var p = prefs(); p.kpiDashboard = Object.assign({}, KPI_UI); savePrefs(p); }
 function openKpiPage(section, municipality, scope) {
@@ -65,6 +67,100 @@ function kpiCollect(scope, stage) {
     ] }
   ] };
 }
+// Household participation by assembly: every barangay assembly in the activity model (all stages), per
+// municipality and per barangay. Each value is households represented ÷ households listed; the target is 70%.
+function kpiHouseholdData(models) {
+  var assemblies = [];
+  models.forEach(function (m) {
+    m.activities.forEach(function (a) {
+      if (a.households && !assemblies.some(function (x) { return x.code === a.code; })) assemblies.push({ code: a.code, label: a.label, stage: a.stage });
+    });
+  });
+  var munis = models.map(function (m) { return { model: m, cells: assemblies.map(function (a) { return m.byCode[a.code] ? profileQuorum(m, a.code) : null; }) }; });
+  var total = assemblies.map(function (a, i) {
+    var t = munis.reduce(function (s, r) {
+      var q = r.cells[i]; if (q) ['listed', 'present', 'reporting', 'met'].forEach(function (k) { s[k] += q[k]; });
+      return s;
+    }, { listed: 0, present: 0, reporting: 0, met: 0 });
+    t.rate = t.listed ? t.present / t.listed : null; return t;
+  });
+  return { assemblies: assemblies, munis: munis, total: total };
+}
+/** One barangay's result for one assembly: rate, status and whether the barangay is in that assembly's target. */
+function kpiHouseholdCell(model, code, index) {
+  var act = model.byCode[code], r = act && act.rows[index];
+  if (!r || !r.hh) return null;
+  return { expected: r.expected, status: r.hh.status, rate: r.hh.rate, present: r.hh.present, listed: r.hh.listed, conflict: r.hh.conflict };
+}
+function kpiHhAreaCell(q, tracker) {
+  if (!tracker || !q) return '<td class="kpi-hh is-none">—</td>';
+  if (q.rate === null) return '<td class="kpi-hh is-none" title="No barangay reported complete household counts">○</td>';
+  return '<td class="kpi-hh ' + (q.rate >= PROFILE_QUORUM ? 'is-met' : 'is-below') + '" title="' + attr(n(q.present) + ' of ' + n(q.listed) + ' households · ' + q.met + ' of ' + q.reporting + ' reporting barangays at 70% or more') + '"><b>' + pctText(q.rate) + '</b><span>' + q.reporting + (q.reporting === 1 ? ' barangay' : ' barangays') + ' reporting</span></td>';
+}
+function kpiHhBarangayCell(cell, tracker) {
+  if (!cell) return '<td class="kpi-hh is-na">–</td>';
+  if (!tracker) return '<td class="kpi-hh is-none">—</td>';
+  if (cell.status === 'met' || cell.status === 'below') {
+    return '<td class="kpi-hh ' + (cell.status === 'met' ? 'is-met' : 'is-below') + (cell.expected ? '' : ' is-outside') + '" title="' + attr(n(cell.present) + ' of ' + n(cell.listed) + ' households' + (cell.conflict ? ' · repeated records report different counts' : '') + (cell.expected ? '' : ' · outside this assembly’s target')) + '"><b>' + pctText(cell.rate) + (cell.conflict ? ' ⚠' : '') + '</b></td>';
+  }
+  if (!cell.expected) return '<td class="kpi-hh is-na" title="Not in this assembly’s target">–</td>';
+  return '<td class="kpi-hh is-none" title="' + attr(PROFILE_QUORUM_LABEL[cell.status]) + '">' + (cell.status === 'incomplete' ? 'Incomplete' : '○') + '</td>';
+}
+function kpiScopeLabel(scope) { return !scope ? 'Whole region' : scope.indexOf('p:') === 0 ? 'All of ' + scope.slice(2) : scope.slice(2).split('|').reverse().join(', '); }
+function kpiHouseholdView(data, view) {
+  var hh = kpiHouseholdData(data.models), tracker = !!LOADED.activityTracker && STATE.computed, many = hh.munis.length > 1, span = hh.assemblies.length + 1;
+  var tabs = Object.keys(KPI_HH_VIEWS).map(function (k) { return '<button type="button" class="btn ghost btn-sm" data-act="kpi-hh-view" data-v="' + k + '" aria-pressed="' + (view === k) + '">' + esc(KPI_HH_VIEWS[k]) + '</button>'; }).join('');
+  var html = '<section class="kpi-hh-view" id="kpi-hh-view" aria-label="Household participation by assembly">' +
+    '<div class="kpi-hh-head"><h3>Household participation by assembly · ' + esc(kpiScopeLabel(data.scope)) + '</h3><div class="profile-view-tabs" role="group" aria-label="Level">' + tabs + '</div>' +
+    '<div class="row-actions"><button type="button" class="btn ghost btn-sm" data-act="kpi-hh-export"' + (tracker ? '' : ' disabled') + '>Export this table</button><button type="button" class="btn ghost btn-sm" data-act="kpi-hh-view" data-v="">Close</button></div></div>' +
+    '<p class="tiny muted">All barangay assemblies, all stages. Each value is households represented ÷ households listed; the target is 70%. ○ no complete household counts · – not in the assembly’s target (the 2nd and 3rd BA cover Stage 2 prioritized barangays). ' + esc(profileAssemblySource()) + '.</p>';
+  if (!tracker) return html + '<div class="msg info">Import the Activity Tracker and the BA Household Participation export to see the rates.</div></section>';
+  if (!hh.assemblies.length || !hh.munis.length) return html + '<div class="msg info">No barangay assembly or municipality in this area.</div></section>';
+  var head = '<tr><th>' + (view === 'municipal' ? 'Municipality' : 'Barangay') + '</th>' + hh.assemblies.map(function (a) { return '<th class="kpi-hh-col">' + esc(a.label) + '<span>Stage ' + a.stage + '</span></th>'; }).join('') + '</tr>';
+  var body;
+  if (view === 'municipal') {
+    body = hh.munis.map(function (r) {
+      var m = r.model, name = isMunicipalUser() ? esc(m.municipality) : '<button type="button" class="link" data-act="kpi-hh-muni" data-v="' + attr(m.key) + '" title="Show this municipality’s barangays">' + esc(m.municipality) + '</button>';
+      return '<tr><th scope="row">' + name + '<span class="kpi-hh-sub">' + esc(m.province) + '</span></th>' + r.cells.map(function (q) { return kpiHhAreaCell(q, tracker); }).join('') + '</tr>';
+    }).join('') + (many ? '<tr class="kpi-hh-total"><th scope="row">' + esc(kpiScopeLabel(data.scope)) + '</th>' + hh.total.map(function (q) { return kpiHhAreaCell(q, tracker); }).join('') + '</tr>' : '');
+  } else {
+    body = hh.munis.map(function (r) {
+      var m = r.model;
+      return (many ? '<tr class="kpi-hh-group"><th colspan="' + span + '">' + esc(m.municipality) + ', ' + esc(m.province) + '</th></tr>' : '') +
+        m.barangays.map(function (b, j) {
+          return '<tr><th scope="row">' + esc(b.barangay) + '</th>' + hh.assemblies.map(function (a) { return kpiHhBarangayCell(kpiHouseholdCell(m, a.code, j), tracker); }).join('') + '</tr>';
+        }).join('') +
+        '<tr class="kpi-hh-total"><th scope="row">' + esc(m.municipality) + ' (municipal)</th>' + r.cells.map(function (q) { return kpiHhAreaCell(q, tracker); }).join('') + '</tr>';
+    }).join('');
+  }
+  return html + '<div class="table-wrap kpi-hh-wrap"><table class="grid kpi-hh-table"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div></section>';
+}
+function kpiHouseholdRows(data, view) {
+  var hh = kpiHouseholdData(data.models), head = view === 'municipal' ? ['Province', 'Municipality'] : ['Province', 'Municipality', 'Barangay'];
+  function rate(v) { return v === null ? '' : pctText(v); }
+  hh.assemblies.forEach(function (a) { head.push(a.label + ' · HH participation', a.label + ' · households represented', a.label + ' · households listed'); });
+  var rows = [head];
+  hh.munis.forEach(function (r) {
+    var m = r.model;
+    if (view === 'municipal') {
+      var line = [m.province, m.municipality];
+      r.cells.forEach(function (q) { if (q) line.push(q.rate === null ? 'No household counts' : rate(q.rate), q.present, q.listed); else line.push('Not applicable', '', ''); });
+      rows.push(line);
+      return;
+    }
+    m.barangays.forEach(function (b, j) {
+      var cells = [m.province, m.municipality, b.barangay];
+      hh.assemblies.forEach(function (a) {
+        var c = kpiHouseholdCell(m, a.code, j);
+        if (c && (c.status === 'met' || c.status === 'below')) cells.push(rate(c.rate), c.present, c.listed);
+        else if (!c || !c.expected) cells.push('Not in target', '', '');
+        else cells.push(PROFILE_QUORUM_LABEL[c.status], '', '');
+      });
+      rows.push(cells);
+    });
+  });
+  return rows;
+}
 function kpiVisibleGroups(data, section) {
   return data.groups.filter(function (g) { return g.id === kpiSection(section); });
 }
@@ -106,9 +202,12 @@ function renderKpis() {
     '<span class="tiny muted">Pull date: ' + esc(prefs().evalDate || today()) + '</span><button class="btn ghost btn-sm kpi-export" data-act="kpi-export">Export this section</button></div><p class="tiny muted">The Stage switch in the header selects the household participation breakdown by assembly. MResT institutionalization applies across stages. These assembly rates are not a cumulative annual result.</p>' +
     '<nav class="kpi-section-tabs" aria-label="KPI sections">' + Object.keys(KPI_SECTIONS).map(function (k) { return '<button type="button" class="btn ghost" data-act="kpi-section" data-v="' + k + '" aria-pressed="' + (KPI_UI.section === k) + '">' + esc(KPI_SECTIONS[k]) + '</button>'; }).join('') + '</nav>' +
     kpiVisibleGroups(data, KPI_UI.section).map(function (g) {
-      var content = '<div class="kpi-group-heading"><h2>' + esc(g.label) + '</h2><button class="btn ghost btn-sm" data-act="kpi-target" data-v="' + g.target + '">' + (scope.indexOf('p:') === 0 ? 'Choose municipality →' : 'Open monitoring →') + '</button></div>' + (g.empty ? '<div class="msg info">' + esc(g.empty) + '</div>' : '') + '<div class="grid-kpi kpi-dashboard-grid">' + g.cards.map(function (c) {
-        return '<article class="kpi kpi-dashboard-card' + (c.value === null ? ' is-unassessed' : '') + (c.note ? ' is-partial' : '') + '" data-metric="' + c.id + '"><h3 class="kpi-label">' + esc(c.label) + '</h3><div class="kpi-value">' + (c.value === null ? 'Not assessed' : esc(typeof c.value === 'number' ? n(c.value) : c.value)) + '</div>' + (c.note ? '<p class="kpi-note" role="note">⚠ ' + esc(c.note) + '</p>' : '') + '<p class="kpi-sub">' + esc(c.detail) + '</p><p class="tiny muted">' + esc(c.source) + '</p></article>';
-      }).join('') + '</div>';
+      var households = g.id === 'households';
+      // The breakdown opens at barangay level for one municipality, at municipal level for a province or the region.
+      var viewButton = '<button type="button" class="btn ghost btn-sm kpi-card-view" data-act="kpi-hh-view" data-v="' + (KPI_UI.hhView ? '' : scope.indexOf('m:') === 0 ? 'barangay' : 'municipal') + '" aria-expanded="' + !!KPI_UI.hhView + '" aria-controls="kpi-hh-view">' + (KPI_UI.hhView ? 'Hide breakdown' : 'View by municipality &amp; barangay') + '</button>';
+      var content = '<div class="kpi-group-heading"><h2>' + esc(g.label) + '</h2><button class="btn ghost btn-sm" data-act="kpi-target" data-v="' + g.target + '">' + (scope.indexOf('p:') === 0 ? 'Choose municipality →' : 'Open monitoring →') + '</button></div>' + (g.empty ? '<div class="msg info">' + esc(g.empty) + (households ? ' ' + viewButton : '') + '</div>' : '') + '<div class="grid-kpi kpi-dashboard-grid">' + g.cards.map(function (c) {
+        return '<article class="kpi kpi-dashboard-card' + (c.value === null ? ' is-unassessed' : '') + (c.note ? ' is-partial' : '') + '" data-metric="' + c.id + '"><h3 class="kpi-label">' + esc(c.label) + '</h3><div class="kpi-value">' + (c.value === null ? 'Not assessed' : esc(typeof c.value === 'number' ? n(c.value) : c.value)) + '</div>' + (c.note ? '<p class="kpi-note" role="note">⚠ ' + esc(c.note) + '</p>' : '') + '<p class="kpi-sub">' + esc(c.detail) + '</p><p class="tiny muted">' + esc(c.source) + '</p>' + (households ? viewButton : '') + '</article>';
+      }).join('') + '</div>' + (households && KPI_UI.hhView ? kpiHouseholdView(data, KPI_UI.hhView) : '');
       return '<section class="kpi-group">' + content + '</section>';
     }).join('');
   kpiPersist(); refreshIcons(body);
@@ -119,6 +218,16 @@ document.addEventListener('click', function (event) {
   if (action === 'kpi-context') openKpiPage(el.getAttribute('data-section'), undefined, el.getAttribute('data-scope') || '');
   else if (action === 'kpi-section') { KPI_UI.section = value; kpiPersist(); renderKpis(); }
   else if (action === 'kpi-target') kpiOpenTarget(value);
+  else if (action === 'kpi-hh-view' || action === 'kpi-hh-muni') {
+    if (action === 'kpi-hh-muni') { KPI_UI.scope = 'm:' + value; value = 'barangay'; }
+    KPI_UI.hhView = KPI_HH_VIEWS.hasOwnProperty(value) ? value : '';
+    kpiPersist(); renderKpis();
+    var view = $('kpi-hh-view'); if (view && view.scrollIntoView) view.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+  else if (action === 'kpi-hh-export') {
+    var data = kpiCollect(kpiScope(), KPI_UI.stage);
+    downloadCsv('PCRP_KPI_household_participation_' + (KPI_UI.hhView || 'municipal') + '_' + stamp() + '.csv', csvOf(kpiHouseholdRows(data, KPI_UI.hhView || 'municipal')));
+  }
   else if (action === 'kpi-export') downloadCsv('PCRP_KPI_' + KPI_UI.section + '_' + stamp() + '.csv', csvOf(kpiExportRows(kpiCollect(kpiScope(), KPI_UI.stage), KPI_UI.section)));
 });
 document.addEventListener('change', function (event) {

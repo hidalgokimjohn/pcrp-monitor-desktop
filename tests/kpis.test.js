@@ -76,6 +76,41 @@ test('old saved sections migrate and removed operational sections have no KPI sh
  c.openKpiPage('mrest','Province A|Town');assert.equal(c.KPI_UI.section,'mrest');assert.equal(c.STATE.page,'kpis');
  c.openKpiPage('activities');assert.equal(c.KPI_UI.section,'households');
 });
+test('household participation breakdown covers every assembly at municipal and barangay level',()=>{
+ const c=context();
+ c.TABS.Baseline.rows.push(['Province A','Town','Village C','Yes','No']);
+ load(c,[households(c,'Province A',100,80),households(c,'Province B',200,100),households(c,'Province A',50,20,'2nd BA'),
+  tracker(c,{Barangay:'Village C','BA Participation - Total HH in Barangay':40,'BA Participation - Total HH Represented':10})]);
+ const d=c.kpiCollect('',1),hh=c.kpiHouseholdData(d.models);
+ assert.deepEqual(Array.from(hh.assemblies,a=>a.code),['BA1','BA2','BA3'],'all assemblies, whatever the stage switch');
+ const town=hh.munis.find(r=>r.model.province==='Province A');
+ assert.equal(c.pctText(town.cells[0].rate),'64.3%');assert.equal(town.cells[0].reporting,2);
+ assert.equal(c.pctText(town.cells[1].rate),'40.0%');assert.equal(town.cells[2].rate,null);
+ assert.equal(c.pctText(hh.total[0].rate),'55.9%','region total pools households: 190 of 340');
+ const a=town.model,ia=a.barangays.findIndex(b=>b.barangay==='Village A'),ic=a.barangays.findIndex(b=>b.barangay==='Village C');
+ assert.equal(c.kpiHouseholdCell(a,'BA1',ia).status,'met');assert.equal(c.kpiHouseholdCell(a,'BA1',ic).status,'below');
+ assert.equal(c.kpiHouseholdCell(a,'BA2',ic).expected,false,'2nd BA targets prioritized barangays only');
+ assert.equal(c.kpiHouseholdCell(a,'BA3',ia).status,'noreport');
+ c.esc=v=>String(v??'');c.attr=c.esc;
+ const muni=c.kpiHouseholdView(d,'municipal');
+ assert.match(muni,/data-act="kpi-hh-muni" data-v="Province A\|Town"/);assert.match(muni,/<b>64.3%<\/b><span>2 barangays reporting<\/span>/);assert.match(muni,/kpi-hh-total/);
+ const brgy=c.kpiHouseholdView(c.kpiCollect('m:Province A|Town',1),'barangay');
+ assert.match(brgy,/<th scope="row">Village A<\/th><td class="kpi-hh is-met"[^>]*><b>80.0%<\/b><\/td><td class="kpi-hh is-below"[^>]*><b>40.0%<\/b><\/td><td class="kpi-hh is-none"[^>]*>○<\/td>/);
+ assert.match(brgy,/<th scope="row">Village C<\/th><td class="kpi-hh is-below"[^>]*><b>25.0%<\/b><\/td><td class="kpi-hh is-na"[^>]*>–<\/td>/);
+ assert.doesNotMatch(brgy,/kpi-hh-group/,'one municipality needs no group rows');
+ const rows=c.kpiHouseholdRows(c.kpiCollect('m:Province A|Town',1),'barangay');
+ assert.deepEqual(Array.from(rows[0]).slice(0,6),['Province','Municipality','Barangay','1st Barangay Assembly (1st BA) · HH participation','1st Barangay Assembly (1st BA) · households represented','1st Barangay Assembly (1st BA) · households listed']);
+ assert.deepEqual(Array.from(rows.find(r=>r[2]==='Village C')).slice(3,9),['25.0%',10,40,'Not in target','','']);
+ assert.equal(c.kpiHouseholdRows(d,'municipal').length,3);
+});
+test('the card opens the breakdown and the choice is remembered',()=>{
+ const c=context();load(c,[households(c)]);const body={innerHTML:''};c.$=id=>id==='kpi-body'?body:null;c.refreshIcons=()=>{};c.esc=v=>String(v??'');c.attr=c.esc;
+ c.KPI_UI.scope='m:Province A|Town';c.renderKpis();
+ assert.match(body.innerHTML,/data-act="kpi-hh-view" data-v="barangay"[^>]*>View by municipality &amp; barangay/);assert.doesNotMatch(body.innerHTML,/id="kpi-hh-view"/);
+ c.KPI_UI.hhView='barangay';c.renderKpis();assert.match(body.innerHTML,/id="kpi-hh-view"/);assert.match(body.innerHTML,/Hide breakdown/);
+ c.KPI_RESTORED=false;c.KPI_UI.hhView='';c.kpiRestore();assert.equal(c.KPI_UI.hhView,'barangay');
+ c.preferences.kpiDashboard.hhView='bogus';c.KPI_RESTORED=false;c.kpiRestore();assert.equal(c.KPI_UI.hhView,'');
+});
 test('KPI rendering exposes only retained tabs and manual-backed cards',()=>{
  const c=context();load(c,[households(c)]);const body={innerHTML:''};c.$=id=>id==='kpi-body'?body:null;c.refreshIcons=()=>{};c.esc=v=>String(v??'');c.attr=c.esc;
  c.KPI_UI.scope='m:Province A|Town';c.renderKpis();

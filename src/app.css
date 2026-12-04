@@ -4489,6 +4489,29 @@ button.pcheck-cell:focus-visible { outline:2px solid var(--accent,#164bca); outl
 .kpi-dashboard-card .kpi-sub { margin-bottom:0; }
 .kpi-dashboard-grid .kpi-dashboard-card.is-partial { border-top-color:var(--warn); }
 .kpi-dashboard-card .kpi-note { margin:8px 0 0; padding:6px 8px; font-size:12px; line-height:1.4; color:var(--warn-text); background:var(--warn-bg); border:1px solid var(--warn-border); border-radius:6px; }
+.kpi-dashboard-card .kpi-card-view { margin-top:10px; }
+/* Household participation by assembly: municipal and barangay level, the % in each cell. */
+.kpi-hh-view { margin-top:18px; }
+.kpi-hh-head { display:flex; flex-wrap:wrap; align-items:center; gap:10px 16px; margin-bottom:6px; }
+.kpi-hh-head h3 { font:700 15px/1.3 var(--font-head); margin:0 auto 0 0; }
+.kpi-hh-view > p { margin:0 0 10px; }
+.kpi-hh-wrap { max-height:75vh; }
+/* Row and group headers are body cells here, not the sticky column header row. */
+.kpi-hh-table tbody th { position:static; z-index:auto; background:none; padding:9px 12px; font:600 13px/1.35 var(--font-sans); text-transform:none; letter-spacing:0; color:var(--text-main); border-bottom:0; border-top:1px solid var(--border-subtle); white-space:normal; }
+.kpi-hh-table tbody tr:first-child th { border-top:0; }
+.kpi-hh-table th[scope="row"] .link { font-weight:600; }
+.kpi-hh-sub { display:block; font-size:11px; font-weight:400; color:var(--text-muted); }
+.kpi-hh-table .kpi-hh-col { text-align:center; min-width:150px; white-space:normal; }
+.kpi-hh-col span { display:block; font-size:10px; font-weight:500; letter-spacing:.04em; text-transform:uppercase; color:var(--text-muted); }
+.kpi-hh { text-align:center; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.kpi-hh b { font-weight:700; }
+.kpi-hh span { display:block; font-size:11px; color:var(--text-muted); }
+.kpi-hh.is-met { background:var(--good-bg); color:var(--good-text); }
+.kpi-hh.is-below { background:var(--warn-bg); color:var(--warn-text); }
+.kpi-hh.is-outside { box-shadow:inset 0 0 0 1px var(--border-strong); }
+.kpi-hh.is-none, .kpi-hh.is-na { color:var(--text-muted); }
+.kpi-hh-table tbody .kpi-hh-group th { background:var(--bg-subtle); font-weight:700; }
+.kpi-hh-table tbody .kpi-hh-total th, .kpi-hh-table .kpi-hh-total td { border-top:2px solid var(--border-strong); font-weight:700; }
 details.kpi-group { border:1px solid var(--border-subtle); padding:14px 18px; }
 details.kpi-group>summary { cursor:pointer; font-weight:700; }
 .kpi-form { max-width:350px; margin:18px 0; }
