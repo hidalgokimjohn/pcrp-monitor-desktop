@@ -442,6 +442,21 @@ test('printable report covers the sequence, MOV checklist and follow-ups for the
  c.PROFILE_STATE.stage=2;const s2=c.profileReportHtml(m);c.PROFILE_STATE.stage=1;
  assert.match(s2,/Activity checklist · encoding and attendance by barangay/);assert.match(s2,/>Encoding<\/th>/);assert.doesNotMatch(s2,/MOV form<\/th>/);
  c.PROFILE_REPORT_COLUMNS=1;const split=c.profileReportHtml(m);assert.match(split,/Barangays 1–1 of 2/);assert.match(split,/Barangays 2–2 of 2/);
+});
+test('print preview settings default to A4 landscape and shape the printed page',()=>{
+ const c=context();
+ assert.deepEqual(plain(c.profilePrintSettings()),{paper:'a4',orient:'landscape',margin:'normal',scale:100});
+ c.preferences.profilePrint={paper:'tabloid',orient:'sideways',margin:'huge',scale:55};
+ assert.deepEqual(plain(c.profilePrintSettings()),{paper:'a4',orient:'landscape',margin:'normal',scale:100},'unknown saved values fall back');
+ const css=c.profilePageCss(c.profilePrintSettings());
+ assert.match(css,/@page profile-report \{ size:297mm 210mm; margin:10mm 11mm 13mm 11mm; \}/);assert.match(css,/zoom:1;/);
+ const long={paper:'long',orient:'portrait',margin:'narrow',scale:90};
+ c.profileSavePrintSettings(long);assert.deepEqual(plain(c.profilePrintSettings()),long,'choices are saved');
+ assert.match(c.profilePageCss(long),/size:215.9mm 330.2mm; margin:6mm 6mm 10mm 6mm;/);assert.match(c.profilePageCss(long),/zoom:0.9;/);
+ // The checklist splits barangays into blocks that fit the printable width.
+ assert.equal(c.profileReportColumns({paper:'a4',orient:'landscape',margin:'normal',scale:100}),30);
+ assert.equal(c.profileReportColumns({paper:'a4',orient:'portrait',margin:'normal',scale:100}),21);
+ assert.equal(c.profileReportColumns({paper:'a4',orient:'portrait',margin:'normal',scale:70}),30);
 });test('household quorum matches the monitor: present ÷ listed per assembly, met at 70%, all barangays counted',()=>{
  const c=context(),m=load(c,[tracker(c,{'BA Participation - Total HH in Barangay':100,'BA Participation - Total HH Represented':80}),tracker(c,{Barangay:'Village B','BA Participation - Total HH in Barangay':50,'BA Participation - Total HH Represented':20})]);
  const q=c.profileQuorum(m,'BA1');assert.equal(q.reporting,2);assert.equal(q.listed,150);assert.equal(q.present,100);assert.equal(q.met,1);assert.ok(Math.abs(q.rate-100/150)<1e-9);

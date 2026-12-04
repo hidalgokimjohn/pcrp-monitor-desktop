@@ -4300,8 +4300,9 @@ html.dark .pstep.done .pstep-marker { color:#0b0f17; }
 
 /* Printed municipality report: BetterGov paper & ink, kept plain for printing.
    Ink anchor rules and hairlines only; no fills, cards or badges. Colour marks only what needs attention. */
-#profile-print {
-  display:none;
+#profile-print { display:none; }
+/* The report's own colours, for print and for the preview sheets alike (dark theme never reaches paper). */
+#profile-print, .ppv-sheet {
   --text-main:#11151c;
   --text-muted:#5b6373;
   --text-dim:#8a92a1;
@@ -4372,16 +4373,16 @@ html.dark .pstep.done .pstep-marker { color:#0b0f17; }
 .prep-table { width:100%; border-collapse:collapse; font-size:7.8pt; font-variant-numeric:tabular-nums; }
 .prep-table thead { display:table-header-group; }
 .prep-table th, .prep-table td { padding:3.5px 6px; text-align:left; color:#11151c; background:none; border:0; border-bottom:1px solid #e7eaef; }
-.prep-table thead th { font:600 6.4pt var(--font-mono); letter-spacing:.12em; text-transform:uppercase; color:#2b3340; background:#eceef2; border-bottom:1.5px solid #11151c; vertical-align:bottom; }
+.prep-table thead th { white-space:normal; font:600 6.4pt var(--font-mono); letter-spacing:.1em; text-transform:uppercase; color:#2b3340; background:#eceef2; border-bottom:1.5px solid #11151c; vertical-align:bottom; }
 .prep-table tr { break-inside:avoid; }
 .prep-seq { font:600 7.2pt var(--font-mono); color:#5b6373; white-space:nowrap; width:44px; }
-.prep-act-name { font-weight:600; }
+.prep-act-name { font-weight:600; min-width:44mm; }
 .prep-num { text-align:right !important; white-space:nowrap; }
 td.prep-neg { font-weight:700; }
 .prep-appraisal-row td { border-top:1px solid #d4d8e0; }
-.prep-bar { min-width:110px; }
+.prep-bar { min-width:96px; }
 .prep-bar-wrap { display:flex; align-items:center; gap:6px; }
-.prep-bar-wrap .pstack { width:70px; flex-shrink:0; }
+.prep-bar-wrap .pstack { width:60px; flex-shrink:0; }
 .prep-bar-pct { min-width:26px; text-align:right; font-size:7.6pt; }
 .prep-check td { text-align:center; white-space:nowrap; }
 .prep-check th:first-child { white-space:nowrap; }
@@ -4397,6 +4398,20 @@ td.prep-neg { font-weight:700; }
 .prep-follow b { font-weight:600; }
 .prep-foot { display:flex; justify-content:space-between; align-items:flex-end; gap:16px; margin-top:12px; padding-top:6px; border-top:1px solid #d4d8e0; font-size:7pt; color:#5b6373; }
 .prep-foot-id { font:500 6.6pt var(--font-mono); letter-spacing:.06em; white-space:nowrap; }
+/* Print preview: page settings on top, the report on paper-sized sheets below. */
+@media screen { html.ppv-open, html.ppv-open body { overflow:hidden; } }
+.ppv { position:fixed; inset:0; z-index:1000; display:flex; flex-direction:column; background:var(--bg-card,#fff); }
+.ppv-bar { display:flex; flex-wrap:wrap; align-items:flex-end; gap:12px 24px; padding:12px 20px; border-bottom:1px solid var(--border-subtle); }
+.ppv-title { display:flex; flex-direction:column; gap:2px; margin-right:auto; min-width:0; }
+.ppv-title strong { font:700 17px/1.2 var(--font-head); color:var(--text-main); }
+.ppv-title span { font-size:12px; color:var(--text-muted); }
+.ppv-controls { display:flex; flex-wrap:wrap; gap:10px 14px; }
+.ppv-actions { display:flex; gap:8px; }
+.ppv-note { margin:0; padding:6px 20px; font-size:12px; color:var(--text-muted); border-bottom:1px solid var(--border-subtle); }
+.ppv-stage { flex:1; min-height:0; overflow:auto; background:#525a66; padding:24px; }
+.ppv-sheets { display:flex; flex-direction:column; align-items:center; gap:24px; }
+.ppv-sheet { box-sizing:border-box; flex:none; color:#11151c; font:8.5pt/1.4 var(--font-sans); box-shadow:0 2px 12px rgba(0,0,0,.35);
+  background:repeating-linear-gradient(to bottom, transparent 0, transparent calc(var(--ppv-page) - 1px), rgba(11,79,217,.45) calc(var(--ppv-page) - 1px), rgba(11,79,217,.45) var(--ppv-page)) content-box, #fff; }
 /* Municipal KPI strip and household quorum. */
 .pkpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:10px; margin:12px 0 0; }
 .pkpi { display:flex; flex-direction:column; gap:3px; text-align:left; font:inherit; color:inherit; background:var(--bg-card); border:1px solid var(--border-subtle); border-top:3px solid var(--border-subtle); padding:10px 12px; min-width:0; }
