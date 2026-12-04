@@ -94,9 +94,11 @@ test('household participation breakdown covers every assembly at municipal and b
  c.esc=v=>String(v??'');c.attr=c.esc;
  const muni=c.kpiHouseholdView(d,'municipal');
  assert.match(muni,/data-act="kpi-hh-muni" data-v="Province A\|Town"/);assert.match(muni,/title="90 of 140 households · 2 barangays reporting, 1 at 70% or more"><b>64.3%<\/b> <span>2 brgy<\/span>/);
- assert.match(muni,/<tr class="kpi-hh-total"><th scope="row">Whole region<\/th><td class="kpi-hh is-below"[^>]*><b>55.9%<\/b>/,'region total pools households');
+ assert.match(muni,/<td class="kpi-hh-prov">Province A<\/td><th scope="row"><button[^>]*>Town<\/button><\/th>/,'the province has its own column');
+ assert.match(muni,/<tr class="kpi-hh-total"><td class="kpi-hh-prov"><\/td><th scope="row">Whole region<\/th><td class="kpi-hh is-below"[^>]*><b>55.9%<\/b>/,'region total pools households');
+ assert.match(muni,/id="kpi-hh-search"/);assert.match(muni,/data-act="kpi-hh-sort" data-v="province"/);
  const brgy=c.kpiHouseholdView(c.kpiCollect('m:Province A|Town',1),'barangay');
- assert.match(brgy,/<th class="kpi-hh-col">1st Barangay Assembly \(1st BA\)<span>Stage 1<\/span><\/th>/,'assemblies are the columns');
+ assert.match(brgy,/<th scope="col" class="kpi-hh-col" aria-sort="none"><button type="button" class="kpi-hh-sort" data-act="kpi-hh-sort" data-v="BA1"[^>]*>1st Barangay Assembly \(1st BA\)<i aria-hidden="true"><\/i><span>Stage 1<\/span><\/button><\/th>/,'assemblies are the columns and sort the table');
  assert.match(brgy,/<th scope="row">Village A<\/th><td class="kpi-hh is-met"[^>]*><b>80.0%<\/b><\/td><td class="kpi-hh is-below"[^>]*><b>40.0%<\/b><\/td><td class="kpi-hh is-none"[^>]*>○<\/td>/);
  assert.match(brgy,/<th scope="row">Village C<\/th><td class="kpi-hh is-below" title="Village C · 25.0% · 10 of 40 households"><b>25.0%<\/b><\/td><td class="kpi-hh is-na"[^>]*>–<\/td>/);
  assert.match(brgy,/<tr class="kpi-hh-total"><th scope="row">Town \(municipal\)<\/th><td class="kpi-hh is-below"[^>]*><b>64.3%<\/b> <span>2 brgy<\/span>/);
@@ -113,6 +115,30 @@ test('household participation breakdown covers every assembly at municipal and b
  assert.deepEqual(Array.from(rows[0]).slice(0,6),['Province','Municipality','Barangay','1st Barangay Assembly (1st BA) · HH participation','1st Barangay Assembly (1st BA) · households represented','1st Barangay Assembly (1st BA) · households listed']);
  assert.deepEqual(Array.from(rows.find(r=>r[2]==='Village C')).slice(3,9),['25.0%',10,40,'Not in target','','']);
  assert.equal(c.kpiHouseholdRows(d,'municipal').length,3);
+ // Sort by a rate: highest first, then reversed; places without a rate stay last either way.
+ const order=html=>html.indexOf('<td class="kpi-hh-prov">Province A')<html.indexOf('<td class="kpi-hh-prov">Province B')?'AB':'BA';
+ c.KPI_UI.hhSort='BA1';c.KPI_UI.hhDir=-1;assert.equal(order(c.kpiHouseholdView(d,'municipal')),'AB','64.3% before 50.0%');
+ c.KPI_UI.hhDir=1;assert.equal(order(c.kpiHouseholdView(d,'municipal')),'BA');
+ assert.match(c.kpiHouseholdView(d,'municipal'),/aria-sort="ascending"><button[^>]*data-v="BA1"[^>]*>1st Barangay Assembly \(1st BA\)<i aria-hidden="true"> ▲<\/i>/);
+ assert.deepEqual(Array.from(c.kpiHouseholdRows(d,'municipal'),r=>r[0]).slice(1),['Province B','Province A'],'the CSV follows the order');
+ c.KPI_UI.hhSort='BA2';c.KPI_UI.hhDir=-1;
+ const ranked=c.kpiHouseholdLayout(c.kpiHouseholdData(c.kpiCollect('m:Province A|Town',1).models),'barangay',c.kpiHhOptions()).groups[0].items.map(i=>i.name);
+ assert.equal(ranked[0],'Village A','the only 2nd BA rate leads');
+ c.KPI_UI.hhDir=1;assert.equal(c.kpiHouseholdLayout(c.kpiHouseholdData(c.kpiCollect('m:Province A|Town',1).models),'barangay',c.kpiHhOptions()).groups[0].items[0].name,'Village A','no rate stays last when ascending too');
+ assert.match(c.kpiHouseholdReportHtml(d,'municipal'),/Sorted by 2nd Barangay Assembly rate, ascending/,'the printout says how it is sorted');
+ c.KPI_UI.hhSort='';c.KPI_UI.hhDir=1;
+ // Search: municipality or province at municipal level; barangay, municipality or province at barangay level.
+ c.KPI_UI.hhSearch='province b';
+ const found=c.kpiHouseholdView(d,'municipal');
+ assert.equal(found.includes('<td class="kpi-hh-prov">Province B')+'|'+found.includes('<td class="kpi-hh-prov">Province A'),'true|false');assert.match(found,/1 of 2 municipalities shown/);
+ c.KPI_UI.hhSearch='village c';
+ const one=c.kpiHouseholdView(c.kpiCollect('m:Province A|Town',1),'barangay');
+ assert.match(one,/<th scope="row">Village C<\/th>/);assert.doesNotMatch(one,/<th scope="row">Village A<\/th>/);assert.match(one,/Town \(municipal\)/,'the municipal total stays');
+ assert.equal(c.kpiHouseholdRows(c.kpiCollect('m:Province A|Town',1),'barangay').length,2,'the CSV holds the matching barangay only');
+ assert.match(c.kpiHouseholdReportHtml(c.kpiCollect('m:Province A|Town',1),'barangay'),/Filtered by “village c”: 1 of \d+ barangays/);
+ c.KPI_UI.hhSearch='town';assert.match(c.kpiHouseholdView(c.kpiCollect('m:Province A|Town',1),'barangay'),/<th scope="row">Village A<\/th>/,'a municipality match shows all its barangays');
+ c.KPI_UI.hhSearch='zzz';assert.match(c.kpiHouseholdView(d,'municipal'),/No municipality or province matches “zzz”/);
+ c.KPI_UI.hhSearch='';
 });
 test('the card opens the breakdown and the choice is remembered',()=>{
  const c=context();load(c,[households(c)]);const body={innerHTML:''};c.$=id=>id==='kpi-body'?body:null;c.refreshIcons=()=>{};c.esc=v=>String(v??'');c.attr=c.esc;
@@ -121,6 +147,10 @@ test('the card opens the breakdown and the choice is remembered',()=>{
  c.KPI_UI.hhView='barangay';c.renderKpis();assert.match(body.innerHTML,/id="kpi-hh-view"/);assert.match(body.innerHTML,/Hide breakdown/);
  c.KPI_RESTORED=false;c.KPI_UI.hhView='';c.kpiRestore();assert.equal(c.KPI_UI.hhView,'barangay');
  c.preferences.kpiDashboard.hhView='bogus';c.KPI_RESTORED=false;c.kpiRestore();assert.equal(c.KPI_UI.hhView,'');
+ c.KPI_UI.hhSort='BA1';c.KPI_UI.hhDir=-1;c.KPI_UI.hhSearch='village';c.kpiPersist();
+ assert.equal(c.preferences.kpiDashboard.hhSearch,undefined,'the search is not saved');
+ c.KPI_UI.hhSort='';c.KPI_UI.hhDir=1;c.KPI_RESTORED=false;c.kpiRestore();assert.equal(c.KPI_UI.hhSort,'BA1');assert.equal(c.KPI_UI.hhDir,-1,'the sort is remembered');
+ c.preferences.kpiDashboard.hhSort='<bad>';c.KPI_RESTORED=false;c.kpiRestore();assert.equal(c.KPI_UI.hhSort,'');
 });
 test('KPI rendering exposes only retained tabs and manual-backed cards',()=>{
  const c=context();load(c,[households(c)]);const body={innerHTML:''};c.$=id=>id==='kpi-body'?body:null;c.refreshIcons=()=>{};c.esc=v=>String(v??'');c.attr=c.esc;

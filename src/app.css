@@ -4400,7 +4400,8 @@ td.prep-neg { font-weight:700; }
 .prep-hh th.kpi-hh-col { width:19%; text-align:center; }
 .prep-hh .kpi-hh-col span { display:block; font-weight:500; letter-spacing:.06em; }
 .prep-hh tbody th { font-weight:500; }
-.prep-hh .kpi-hh-sub { font-size:7pt; color:#5b6373; }
+.prep-hh .kpi-hh-prov { width:17%; color:#2b3340; }
+.prep-hh td.kpi-hh-empty { text-align:center; color:#5b6373; }
 .prep-hh td.kpi-hh { text-align:center; white-space:nowrap; padding-top:2.5px; padding-bottom:2.5px; }
 .prep-hh td.kpi-hh b { font-weight:600; }
 .prep-hh td.kpi-hh span, .prep-hh td.kpi-hh small { font:500 6.4pt var(--font-mono); color:#5b6373; }
@@ -4520,7 +4521,17 @@ button.pcheck-cell:focus-visible { outline:2px solid var(--accent,#164bca); outl
 .kpi-hh-col span { display:block; font-weight:500; letter-spacing:.06em; }
 .kpi-hh-table tbody th { min-width:180px; font:500 12px/1.3 var(--font-sans); color:var(--text-main); }
 .kpi-hh-table tbody th .link { font:inherit; font-weight:600; }
-.kpi-hh-sub { font-size:10.5px; color:var(--text-muted); }
+.kpi-hh-tools { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; margin:0 0 8px; }
+.kpi-hh-tools .psearch { flex:0 1 320px; margin:0; }
+.kpi-hh-tools .psearch input { width:100%; }
+/* Column headings sort the table. */
+.kpi-hh-table thead th[aria-sort] { padding:0; }
+.kpi-hh-sort { display:block; width:100%; padding:4px 8px; border:0; background:transparent; font:inherit; letter-spacing:inherit; text-transform:inherit; color:inherit; text-align:inherit; cursor:pointer; }
+.kpi-hh-sort:hover, .kpi-hh-table th[aria-sort="ascending"] .kpi-hh-sort, .kpi-hh-table th[aria-sort="descending"] .kpi-hh-sort { color:var(--accent); }
+.kpi-hh-sort:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+.kpi-hh-sort i { font-style:normal; }
+.kpi-hh-table .kpi-hh-prov { width:16%; min-width:130px; color:var(--text-muted); }
+.kpi-hh-table td.kpi-hh-empty { padding:14px 8px; text-align:center; color:var(--text-muted); }
 .kpi-hh-table tr.kpi-hh-5 > * { border-bottom-color:var(--border-strong); }
 .kpi-hh-table tr.kpi-hh-group th { padding:4px 8px 3px; background:var(--bg-subtle); border-top:1px solid var(--text-main); font:700 12px var(--font-head); }
 .kpi-hh-table tbody + tbody tr.kpi-hh-group th { border-top-width:0; }

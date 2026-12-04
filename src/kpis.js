@@ -1,5 +1,5 @@
 // Official PCRP KPIs only: SM7 section 2.4, Results Matrix and Indicator Documentation.
-var KPI_UI = { scope: '', stage: 1, section: 'households', hhView: '' };
+var KPI_UI = { scope: '', stage: 1, section: 'households', hhView: '', hhSort: '', hhDir: 1, hhSearch: '' };
 var KPI_HH_VIEWS = { municipal: 'Municipal level', barangay: 'Barangay level' };
 var KPI_RESTORED = false;
 var KPI_SECTIONS = { households: 'Household participation', mrest: 'MResT institutionalization' };
@@ -24,8 +24,11 @@ function kpiRestore() {
   KPI_UI.stage = normStage(saved.stage);
   KPI_UI.section = kpiSection(KPI_UI.section);
   KPI_UI.hhView = KPI_HH_VIEWS.hasOwnProperty(saved.hhView) ? saved.hhView : '';
+  // The sort is remembered (an unknown key falls back to the default order); the search starts empty each session.
+  KPI_UI.hhSort = typeof saved.hhSort === 'string' && /^(name|province|BA\d+)?$/.test(saved.hhSort) ? saved.hhSort : '';
+  KPI_UI.hhDir = saved.hhDir === -1 ? -1 : 1;
 }
-function kpiPersist() { var p = prefs(); p.kpiDashboard = Object.assign({}, KPI_UI); savePrefs(p); }
+function kpiPersist() { var p = prefs(); p.kpiDashboard = Object.assign({}, KPI_UI); delete p.kpiDashboard.hhSearch; savePrefs(p); }
 function openKpiPage(section, municipality, scope) {
   kpiRestore();
   KPI_UI.section = kpiSection(section);
@@ -120,35 +123,108 @@ function kpiHouseholdView(data, view) {
     '<p class="tiny muted">All barangay assemblies, all stages. Values are % of households represented (represented ÷ listed); green meets the 70% target. Totals pool the households of the reporting barangays (“brgy”). ○ no household counts · ◐ incomplete counts · – not in the assembly’s target (the 2nd and 3rd BA cover Stage 2 prioritized barangays). Hover a cell for the counts. ' + esc(profileAssemblySource()) + '.</p>';
   if (!tracker) return html + '<div class="msg info">Import the Activity Tracker and the BA Household Participation export to see the rates.</div></section>';
   if (!hh.assemblies.length || !hh.munis.length) return html + '<div class="msg info">No barangay assembly or municipality in this area.</div></section>';
-  return html + '<div class="table-wrap kpi-hh-wrap"><table class="kpi-hh-table">' + kpiHouseholdTable(data, hh, view, tracker) + '</table></div></section>';
+  var opts = kpiHhOptions(), layout = kpiHouseholdLayout(hh, view, opts), what = view === 'municipal' ? 'municipalities' : 'barangays';
+  var tools = '<div class="kpi-hh-tools"><label class="field psearch"><span class="sr-only">Find in this table</span><input id="kpi-hh-search" type="search" value="' + attr(opts.search) + '" placeholder="' + (view === 'municipal' ? 'Find municipality or province…' : 'Find barangay, municipality or province…') + '" aria-label="Find in this table"></label>' +
+    '<span class="tiny muted" aria-live="polite">' + (opts.search ? n(layout.shown) + ' of ' + n(layout.total) + ' ' + what + ' shown' : n(layout.total) + ' ' + what) + '</span>' +
+    (opts.sort ? '<button type="button" class="link" data-act="kpi-hh-sort" data-v="">Default order</button>' : '<span class="tiny muted">Select a column heading to sort.</span>') + '</div>';
+  return html + tools + '<div class="table-wrap kpi-hh-wrap"><table class="kpi-hh-table">' + kpiHouseholdTable(data, hh, view, tracker, false, opts) + '</table></div></section>';
+}
+/** Redraws only the breakdown (search and sort), leaving the cards and the page scroll alone. */
+function kpiRefreshHouseholdView() {
+  var el = $('kpi-hh-view'); if (!el || !KPI_UI.hhView) return;
+  var wrap = el.querySelector('.kpi-hh-wrap'), left = wrap ? wrap.scrollLeft : 0;
+  el.outerHTML = kpiHouseholdView(kpiCollect(kpiScope(), KPI_UI.stage), KPI_UI.hhView);
+  wrap = document.querySelector('#kpi-hh-view .kpi-hh-wrap'); if (wrap) wrap.scrollLeft = left;
+  kpiBindHouseholdSearch();
+}
+function kpiBindHouseholdSearch() { if (typeof bindSearch === 'function') bindSearch('kpi-hh-search', function (value) { KPI_UI.hhSearch = value; kpiRefreshHouseholdView(); }); }
+function kpiSortLabel(hh, sort) {
+  if (sort === 'name') return 'name'; if (sort === 'province') return 'province';
+  var a = hh.assemblies.filter(function (x) { return x.code === sort; })[0];
+  return a ? a.label.replace(/\s*\(.*\)$/, '') + ' rate' : '';
+}
+/** Search and sort chosen on the page; the table, the printed report and the CSV all follow them. */
+function kpiHhOptions() { return { search: KPI_UI.hhSearch || '', sort: KPI_UI.hhSort || '', dir: KPI_UI.hhDir === -1 ? -1 : 1 }; }
+/** Orders places by name, province or one assembly's rate; places without a rate always go last. */
+function kpiHhOrder(items, opts, codes) {
+  var sort = opts.sort, dir = opts.dir, i = codes.indexOf(sort);
+  if (!sort || (i === -1 && sort !== 'name' && sort !== 'province')) return items;
+  return items.slice().sort(function (a, b) {
+    var byName = a.name.localeCompare(b.name);
+    if (i === -1) return ((sort === 'province' ? a.province.localeCompare(b.province) : 0) || byName) * dir;
+    var x = a.rates[i], y = b.rates[i];
+    if (x === null || y === null) return x === y ? byName : x === null ? 1 : -1;
+    return (x - y) * dir || byName;
+  });
+}
+/**
+ * The rows to show, after search and sort. Municipal level: one item per municipality.
+ * Barangay level: one group per municipality (all of it when the municipality or province matches the search,
+ * otherwise only the matching barangays), barangays sorted inside each group.
+ */
+function kpiHouseholdLayout(hh, view, opts) {
+  var q = normSearch(opts.search), codes = hh.assemblies.map(function (a) { return a.code; });
+  function has(text) { return !q || normSearch(text).indexOf(q) !== -1; }
+  if (view === 'municipal') {
+    var items = hh.munis.filter(function (r) { return has(r.model.municipality + ' ' + r.model.province); }).map(function (r) {
+      return { r: r, name: r.model.municipality, province: r.model.province, rates: r.cells.map(function (c) { return c && c.rate !== null ? c.rate : null; }) };
+    });
+    return { items: kpiHhOrder(items, opts, codes), shown: items.length, total: hh.munis.length };
+  }
+  var shown = 0, total = 0;
+  var groups = hh.munis.map(function (r) {
+    var m = r.model, whole = has(m.municipality + ' ' + m.province);
+    total += m.barangays.length;
+    var items = m.barangays.map(function (b, j) {
+      return { b: b, j: j, name: b.barangay, province: m.province, rates: hh.assemblies.map(function (a) { var c = kpiHouseholdCell(m, a.code, j); return c && (c.status === 'met' || c.status === 'below') ? c.rate : null; }) };
+    }).filter(function (it) { return whole || has(it.name); });
+    shown += items.length;
+    return { r: r, name: m.municipality, province: m.province, items: kpiHhOrder(items, opts, codes) };
+  }).filter(function (g) { return g.items.length; });
+  if (opts.sort === 'province') groups = kpiHhOrder(groups.map(function (g) { g.rates = []; return g; }), opts, codes);
+  return { groups: groups, shown: shown, total: total };
 }
 /** The breakdown's header and bodies, shared by the page and the printed report (print adds the counts under each rate). */
-function kpiHouseholdTable(data, hh, view, tracker, print) {
-  var many = hh.munis.length > 1;
-  var head = '<tr><th>' + (view === 'municipal' ? 'Municipality' : 'Barangay') + '</th>' + hh.assemblies.map(function (a) { return '<th class="kpi-hh-col">' + esc(a.label) + '<span>Stage ' + a.stage + '</span></th>'; }).join('') + '</tr>';
+function kpiHouseholdTable(data, hh, view, tracker, print, opts) {
+  opts = opts || kpiHhOptions();
+  var many = hh.munis.length > 1, municipal = view === 'municipal', layout = kpiHouseholdLayout(hh, view, opts), span = hh.assemblies.length + (municipal ? 2 : 1);
+  // On screen each heading sorts the table: a second click reverses it.
+  function th(key, label, css, sub) {
+    var on = opts.sort === key, sub2 = sub ? '<span>' + sub + '</span>' : '', cls = css ? ' class="' + css + '"' : '';
+    if (print) return '<th' + cls + '>' + label + sub2 + '</th>';
+    return '<th scope="col"' + cls + ' aria-sort="' + (on ? (opts.dir === 1 ? 'ascending' : 'descending') : 'none') + '"><button type="button" class="kpi-hh-sort" data-act="kpi-hh-sort" data-v="' + key + '" title="Sort by this column">' + label +
+      '<i aria-hidden="true">' + (on ? (opts.dir === 1 ? ' ▲' : ' ▼') : '') + '</i>' + sub2 + '</button></th>';
+  }
+  var head = '<tr>' + (municipal ? th('province', 'Province', 'kpi-hh-prov') + th('name', 'Municipality') : th('name', 'Barangay')) +
+    hh.assemblies.map(function (a) { return th(a.code, esc(a.label), 'kpi-hh-col', 'Stage ' + a.stage); }).join('') + '</tr>';
   function areaCells(cells) { return cells.map(function (q) { return kpiHhAreaCell(q, tracker, print); }); }
   var body;
-  if (view === 'municipal') {
-    body = '<tbody>' + hh.munis.map(function (r, i) {
-      var m = r.model, name = isMunicipalUser() || print ? esc(m.municipality) : '<button type="button" class="link" data-act="kpi-hh-muni" data-v="' + attr(m.key) + '" title="Show this municipality’s barangays">' + esc(m.municipality) + '</button>';
-      return kpiHhRow(name + ' <span class="kpi-hh-sub">' + esc(m.province) + '</span>', areaCells(r.cells), (i + 1) % 5 === 0 ? 'kpi-hh-5' : '');
-    }).join('') + (many ? kpiHhRow(esc(kpiScopeLabel(data.scope)), areaCells(hh.total), 'kpi-hh-total') : '') + '</tbody>';
+  if (municipal) {
+    body = '<tbody>' + layout.items.map(function (it, i) {
+      var m = it.r.model, name = isMunicipalUser() || print ? esc(m.municipality) : '<button type="button" class="link" data-act="kpi-hh-muni" data-v="' + attr(m.key) + '" title="Show this municipality’s barangays">' + esc(m.municipality) + '</button>';
+      return '<tr' + ((i + 1) % 5 === 0 ? ' class="kpi-hh-5"' : '') + '><td class="kpi-hh-prov">' + esc(m.province) + '</td><th scope="row">' + name + '</th>' + areaCells(it.r.cells).join('') + '</tr>';
+    }).join('') + (many ? '<tr class="kpi-hh-total"><td class="kpi-hh-prov"></td><th scope="row">' + esc(kpiScopeLabel(data.scope)) + '</th>' + areaCells(hh.total).join('') + '</tr>' : '') + '</tbody>';
   } else {
     // One body per municipality: its heading, its barangays (a rule after every fifth), then its pooled total.
-    body = hh.munis.map(function (r) {
-      var m = r.model;
-      return '<tbody>' + (many ? '<tr class="kpi-hh-group"><th colspan="' + (hh.assemblies.length + 1) + '">' + esc(m.municipality) + ', ' + esc(m.province) + '</th></tr>' : '') +
-        m.barangays.map(function (b, j) {
-          return kpiHhRow(esc(b.barangay), hh.assemblies.map(function (a) { return kpiHhBarangayCell(kpiHouseholdCell(m, a.code, j), tracker, b.barangay, print); }), (j + 1) % 5 === 0 ? 'kpi-hh-5' : '');
+    body = layout.groups.map(function (g) {
+      var m = g.r.model;
+      return '<tbody>' + (many ? '<tr class="kpi-hh-group"><th colspan="' + span + '">' + esc(m.municipality) + ', ' + esc(m.province) + '</th></tr>' : '') +
+        g.items.map(function (it, k) {
+          return kpiHhRow(esc(it.name), hh.assemblies.map(function (a) { return kpiHhBarangayCell(kpiHouseholdCell(m, a.code, it.j), tracker, it.name, print); }), (k + 1) % 5 === 0 ? 'kpi-hh-5' : '');
         }).join('') +
-        kpiHhRow(esc(m.municipality) + ' (municipal)', areaCells(r.cells), 'kpi-hh-total') + '</tbody>';
+        kpiHhRow(esc(m.municipality) + ' (municipal)', areaCells(g.r.cells), 'kpi-hh-total') + '</tbody>';
     }).join('');
   }
+  if (!layout.shown) body = '<tbody><tr><td class="kpi-hh-empty" colspan="' + span + '">No ' + (municipal ? 'municipality or province' : 'barangay, municipality or province') + ' matches “' + esc(opts.search) + '”.</td></tr></tbody>';
   return '<thead>' + head + '</thead>' + body;
 }
 /** Printed household participation report: the open level of the breakdown for the area chosen on the KPI page. */
-function kpiHouseholdReportHtml(data, view) {
+function kpiHouseholdReportHtml(data, view, opts) {
+  opts = opts || kpiHhOptions();
   var hh = kpiHouseholdData(data.models), tracker = !!LOADED.activityTracker && STATE.computed, scope = kpiScopeLabel(data.scope);
+  var layout = kpiHouseholdLayout(hh, view, opts), sorted = kpiSortLabel(hh, opts.sort);
+  var shaped = (opts.search ? ' · Filtered by “' + esc(opts.search) + '”: ' + n(layout.shown) + ' of ' + n(layout.total) + (view === 'municipal' ? ' municipalities' : ' barangays') : '') +
+    (sorted ? ' · Sorted by ' + esc(sorted) + (opts.dir === 1 ? ', ascending' : ', descending') : '');
   var strip = hh.assemblies.map(function (a, i) {
     var q = hh.total[i], off = !tracker || q.rate === null;
     return profileReportCell(esc(a.label.replace(/\s*\(.*\)$/, '')) + ' · Stage ' + a.stage, off ? '—' : pctText(q.rate),
@@ -156,13 +232,13 @@ function kpiHouseholdReportHtml(data, view) {
   }).join('');
   var table = !tracker ? '<p>Import the Activity Tracker and the BA Household Participation export to see the rates.</p>'
     : !hh.assemblies.length || !hh.munis.length ? '<p>No barangay assembly or municipality in this area.</p>'
-    : '<table class="prep-table prep-hh">' + kpiHouseholdTable(data, hh, view, tracker, true) + '</table>' +
+    : '<table class="prep-table prep-hh">' + kpiHouseholdTable(data, hh, view, tracker, true, opts) + '</table>' +
       '<p class="prep-legend"><b>Key</b> Rate = households represented ÷ households listed (count under each rate); green meets the 70% target. Totals pool the households of the reporting barangays. ○ no household counts · ◐ incomplete counts · – not in the assembly’s target (the 2nd and 3rd BA cover Stage 2 prioritized barangays).</p>';
   return '<article class="prep">' +
     '<header class="prep-head"><div>' +
       '<p class="prep-eyebrow">PCRP · KALAHI-CIDSS · Household participation report</p>' +
       '<h1>Household participation in barangay assemblies</h1>' +
-      '<p class="prep-meta">' + esc(scope) + ' · ' + esc(KPI_HH_VIEWS[view]) + ' · Pull date ' + esc(prefs().evalDate || today()) + ' · Printed ' + esc(today()) + '</p>' +
+      '<p class="prep-meta">' + esc(scope) + ' · ' + esc(KPI_HH_VIEWS[view]) + ' · Pull date ' + esc(prefs().evalDate || today()) + ' · Printed ' + esc(today()) + shaped + '</p>' +
     '</div><div class="prep-sources"><p' + (tracker ? '' : ' class="prep-muted"') + '>Activity Tracker · ' + (tracker ? 'imported' : 'not imported') + '</p><p' + (LOADED.baParticipation ? '' : ' class="prep-muted"') + '>BA Household Participation · ' + (LOADED.baParticipation ? 'imported' : 'not imported') + '</p></div></header>' +
     '<section class="prep-strip">' + strip + '</section>' +
     '<section class="prep-section"><h2>' + (view === 'municipal' ? 'By municipality' : 'By barangay') + ' · all barangay assemblies</h2>' + table + '</section>' +
@@ -170,27 +246,30 @@ function kpiHouseholdReportHtml(data, view) {
   '</article>';
 }
 function kpiPrintHouseholds() {
-  var view = KPI_UI.hhView || 'municipal', data = kpiCollect(kpiScope(), KPI_UI.stage);
+  var view = KPI_UI.hhView || 'municipal', data = kpiCollect(kpiScope(), KPI_UI.stage), opts = kpiHhOptions();
   profileOpenPreview({ label: 'Household participation · ' + kpiScopeLabel(data.scope) + ' · ' + KPI_HH_VIEWS[view], prefKey: 'kpiHouseholdPrint', orient: 'portrait',
-    render: function () { return kpiHouseholdReportHtml(data, view); } });
+    render: function () { return kpiHouseholdReportHtml(data, view, opts); } });
 }
-function kpiHouseholdRows(data, view) {
-  var hh = kpiHouseholdData(data.models), head = view === 'municipal' ? ['Province', 'Municipality'] : ['Province', 'Municipality', 'Barangay'];
+/** CSV of the table as shown: the same search and order, with the household counts behind each rate. */
+function kpiHouseholdRows(data, view, opts) {
+  var hh = kpiHouseholdData(data.models), layout = kpiHouseholdLayout(hh, view, opts || kpiHhOptions()), head = view === 'municipal' ? ['Province', 'Municipality'] : ['Province', 'Municipality', 'Barangay'];
   function rate(v) { return v === null ? '' : pctText(v); }
   hh.assemblies.forEach(function (a) { head.push(a.label + ' · HH participation', a.label + ' · households represented', a.label + ' · households listed'); });
   var rows = [head];
-  hh.munis.forEach(function (r) {
-    var m = r.model;
-    if (view === 'municipal') {
-      var line = [m.province, m.municipality];
-      r.cells.forEach(function (q) { if (q) line.push(q.rate === null ? 'No household counts' : rate(q.rate), q.present, q.listed); else line.push('Not applicable', '', ''); });
+  if (view === 'municipal') {
+    layout.items.forEach(function (it) {
+      var m = it.r.model, line = [m.province, m.municipality];
+      it.r.cells.forEach(function (q) { if (q) line.push(q.rate === null ? 'No household counts' : rate(q.rate), q.present, q.listed); else line.push('Not applicable', '', ''); });
       rows.push(line);
-      return;
-    }
-    m.barangays.forEach(function (b, j) {
-      var cells = [m.province, m.municipality, b.barangay];
+    });
+    return rows;
+  }
+  layout.groups.forEach(function (g) {
+    var m = g.r.model;
+    g.items.forEach(function (it) {
+      var cells = [m.province, m.municipality, it.name];
       hh.assemblies.forEach(function (a) {
-        var c = kpiHouseholdCell(m, a.code, j);
+        var c = kpiHouseholdCell(m, a.code, it.j);
         if (c && (c.status === 'met' || c.status === 'below')) cells.push(rate(c.rate), c.present, c.listed);
         else if (!c || !c.expected) cells.push('Not in target', '', '');
         else cells.push(PROFILE_QUORUM_LABEL[c.status], '', '');
@@ -249,7 +328,7 @@ function renderKpis() {
       }).join('') + '</div>' + (households && KPI_UI.hhView ? kpiHouseholdView(data, KPI_UI.hhView) : '');
       return '<section class="kpi-group">' + content + '</section>';
     }).join('');
-  kpiPersist(); refreshIcons(body);
+  kpiPersist(); refreshIcons(body); kpiBindHouseholdSearch();
 }
 document.addEventListener('click', function (event) {
   var el = event.target.closest('[data-act]'); if (!el) return;
@@ -262,6 +341,13 @@ document.addEventListener('click', function (event) {
     KPI_UI.hhView = KPI_HH_VIEWS.hasOwnProperty(value) ? value : '';
     kpiPersist(); renderKpis();
     var view = $('kpi-hh-view'); if (view && view.scrollIntoView) view.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+  else if (action === 'kpi-hh-sort') {
+    // Rates sort highest first, names A–Z; a second click on the same heading reverses it.
+    if (value && KPI_UI.hhSort === value) KPI_UI.hhDir = KPI_UI.hhDir === -1 ? 1 : -1;
+    else { KPI_UI.hhSort = value || ''; KPI_UI.hhDir = value && value !== 'name' && value !== 'province' ? -1 : 1; }
+    kpiPersist(); kpiRefreshHouseholdView();
+    var again = document.querySelector('[data-act="kpi-hh-sort"][data-v="' + (value || '') + '"]'); if (again && value) again.focus({ preventScroll: true });
   }
   else if (action === 'kpi-hh-print') kpiPrintHouseholds();
   else if (action === 'kpi-hh-export') {
