@@ -4391,6 +4391,9 @@ button.pcheck-cell:focus-visible { outline:2px solid var(--accent,#164bca); outl
 .prep-flip .prep-sum { width:auto; min-width:14mm; padding:1px 4px !important; text-align:right; white-space:nowrap; font-size:7.5pt; }
 .prep-flip tr.prep-group th { background:#eef2f7 !important; text-align:left; font-size:8pt; font-weight:700; padding:3px 5px !important; }
 .prep-flip tr.prep-group th span { font-weight:400; color:#555; margin-left:8px; }
+.prep-flip tr.prep-checkrow th.prep-formcol { font-weight:700; font-style:italic; }
+.prep-flip tr.prep-checklast > * { border-bottom:1.5px solid #8a96a8 !important; }
+.prep-flip td.prep-outside { outline:1px dashed #8a96a8; outline-offset:-2px; }
 .prep-pending { color:#666 !important; } .prep-na { color:#999 !important; background:#f7f8fa !important; } .prep-none { color:#999 !important; }
 .prep-block { font-size:7.5pt; color:#444; margin:8px 0 3px !important; }
 .prep-sub { font-size:10pt !important; }

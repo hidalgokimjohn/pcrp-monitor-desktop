@@ -431,6 +431,16 @@ test('printable report covers the sequence, MOV checklist and follow-ups for the
  assert.match(html,/<strong>Village B<\/strong> — /);assert.doesNotMatch(html,/Other village/);
  assert.equal((html.match(/<span class="prep-vert">Village /g)||[]).length,2);assert.match(html,/Seq 2 · 1st Barangay Assembly/);
  assert.match(html,/<th class="prep-formcol">Barangay Activity Minutes Form<\/th><td class="prep-ok">✓<\/td>/);
+ // Encoding and With attendees precede the MOV forms, as in the on-screen Activity & MOV checklist.
+ assert.match(html,/Activity &amp; MOV checklist · encoding, attendance and each MOV form by barangay/);
+ const ba1=html.slice(html.indexOf('Seq 2 · 1st Barangay Assembly'));
+ const enc=ba1.match(/<tr class="prep-checkrow"><th class="prep-formcol">Encoding<\/th>(.*?)<\/tr>/)[1], att=ba1.match(/<tr class="prep-checkrow prep-checklast"><th class="prep-formcol">With attendees<\/th>(.*?)<\/tr>/)[1];
+ assert.deepEqual(enc.match(/>[^<]+<\/td>/g),['>✓</td>','>✓</td>','>2/2</td>']);
+ assert.deepEqual(att.match(/>[^<]+<\/td>/g),['>✓</td>','>○</td>','>1/2</td>']);
+ assert.ok(ba1.indexOf('>With attendees<')<ba1.indexOf('Barangay Activity Minutes Form'));
+ // Without MOVs (any stage) the checklist still prints its activity checks.
+ c.PROFILE_STATE.stage=2;const s2=c.profileReportHtml(m);c.PROFILE_STATE.stage=1;
+ assert.match(s2,/Activity checklist · encoding and attendance by barangay/);assert.match(s2,/>Encoding<\/th>/);assert.doesNotMatch(s2,/MOV form<\/th>/);
  c.PROFILE_REPORT_COLUMNS=1;const split=c.profileReportHtml(m);assert.match(split,/Barangays 1–1 of 2/);assert.match(split,/Barangays 2–2 of 2/);
 });test('household quorum matches the monitor: present ÷ listed per assembly, met at 70%, all barangays counted',()=>{
  const c=context(),m=load(c,[tracker(c,{'BA Participation - Total HH in Barangay':100,'BA Participation - Total HH Represented':80}),tracker(c,{Barangay:'Village B','BA Participation - Total HH in Barangay':50,'BA Participation - Total HH Represented':20})]);

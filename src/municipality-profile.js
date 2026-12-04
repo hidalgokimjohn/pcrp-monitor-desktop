@@ -1459,42 +1459,60 @@ function profileReportKpis(model) {
   cells.push('<div><span>MResT</span><strong class="prep-small">' + esc(profileMrestLabel(k)) + '</strong>' + (k.mrest && k.mrest.status === 'incomplete' ? '<small>Missing: ' + esc(k.mrest.gaps.join('; ')) + '</small>' : '') + '</div>');
   return '<section class="prep-summary prep-kpis">' + cells.join('') + '</section>';
 }
-// Report MOV checklist in the on-screen orientation: activities and their forms as rows, barangays as columns.
-// Barangays are split into blocks so a large municipality still fits the A4 landscape width.
+// Report Activity & MOV checklist in the on-screen orientation: each activity's Encoding and With attendees
+// checks, then its MOV forms, as rows; barangays as columns. Barangays are split into blocks so a large
+// municipality still fits the A4 landscape width. Without a MOV import only the two activity checks print.
 var PROFILE_REPORT_COLUMNS = 30;
 function profileReportChecklist(model) {
-  var data = profileMapData(model), lines = data.lines.slice().sort(function (x, y) { return x.name.localeCompare(y.name); });
+  var data = profileMapData(model, true), lines = data.lines.slice().sort(function (x, y) { return x.name.localeCompare(y.name); });
+  var movs = !!model.movImported, hasMovs = movs && data.acts.some(function (a) { return a.requirements.length; });
+  function groupOf(l, a) { return l.groups.filter(function (x) { return x.act === a; })[0]; }
   function mark(g, j) {
     if (!g.row) return '<td class="prep-void"></td>';
     var css = profileReqCss(g.cells[j].status);
     return '<td class="prep-' + css + '">' + PROFILE_GLYPH[css] + '</td>';
   }
+  // The same Encoding / With attendees marks and totals as the on-screen checklist (profileCheck, profileCheckTotal).
+  function checkRows(a, cols, all) {
+    return PROFILE_CHECKS.map(function (check) {
+      var cells = cols.map(function (l) {
+        var g = groupOf(l, a), r = g && g.row, item = profileCheck(model, r, check[0]);
+        return '<td class="prep-' + item.css + (r && !r.expected && !r.appraisal ? ' prep-outside' : '') + '" title="' + attr(l.name + ' · ' + check[1] + ': ' + item.label) + '">' + esc(item.text) + '</td>';
+      }).join('');
+      var total = profileCheckTotal(model, all.map(function (l) { var g = groupOf(l, a); return g && g.row; }), check[0]);
+      return '<tr class="prep-checkrow' + (check[0] === 'attendees' ? ' prep-checklast' : '') + '"><th class="prep-formcol">' + check[1] + '</th>' + cells + '<td class="prep-sum">' + esc(total) + '</td></tr>';
+    }).join('');
+  }
   function table(acts, cols, all, label) {
-    var head = '<tr><th class="prep-formcol">' + label + '</th>' + cols.map(function (l) { return '<th class="prep-bcol"><span class="prep-vert">' + esc(l.name) + '</span></th>'; }).join('') + '<th class="prep-sum">Submitted</th></tr>';
+    var head = '<tr><th class="prep-formcol">' + label + '</th>' + cols.map(function (l) { return '<th class="prep-bcol"><span class="prep-vert">' + esc(l.name) + '</span></th>'; }).join('') + '<th class="prep-sum">Total</th></tr>';
     var body = acts.map(function (a) {
-      var i = data.acts.indexOf(a), ready = 0, total = 0;
-      all.forEach(function (l) { var g = l.groups.filter(function (x) { return x.act === a; })[0]; if (g && g.row) { total++; if (g.state && g.state.css === 'ok') ready++; } });
-      return '<tr class="prep-group"><th colspan="' + (cols.length + 2) + '">' + esc(a.appraisal ? 'Follow-up' : 'Seq ' + a.seq) + ' · ' + esc(a.label) + ' <span>' + ready + ' of ' + total + ' complete</span></th></tr>' +
-        a.requirements.map(function (def, j) {
+      var ready = 0, total = 0;
+      all.forEach(function (l) { var g = groupOf(l, a); if (g && g.row) { total++; if (g.state && g.state.css === 'ok') ready++; } });
+      var status = a.requirements.length && movs ? ' <span>' + ready + ' of ' + total + ' MOV-ready</span>' : '';
+      return '<tr class="prep-group"><th colspan="' + (cols.length + 2) + '">' + esc(a.appraisal ? 'Follow-up' : 'Seq ' + a.seq) + ' · ' + esc(a.label) + status + '</th></tr>' +
+        checkRows(a, cols, all) +
+        (movs ? a.requirements : []).map(function (def, j) {
           var submitted = 0, applicable = 0;
           all.forEach(function (l) {
-            var g = l.groups.filter(function (x) { return x.act === a; })[0];
+            var g = groupOf(l, a);
             if (!g || !g.row) return;
             var st = g.cells[j].status; if (st !== 'Not applicable') { applicable++; if (st === 'Submitted') submitted++; }
           });
-          return '<tr><th class="prep-formcol">' + esc(def.name) + '</th>' + cols.map(function (l) { return mark(l.groups.filter(function (x) { return x.act === a; })[0], j); }).join('') + '<td class="prep-sum">' + submitted + '/' + applicable + '</td></tr>';
+          return '<tr><th class="prep-formcol">' + esc(def.name) + '</th>' + cols.map(function (l) { return mark(groupOf(l, a), j); }).join('') + '<td class="prep-sum">' + submitted + '/' + applicable + '</td></tr>';
         }).join('');
     }).join('');
     return '<table class="prep-table prep-check prep-flip' + (cols.length < 4 ? ' prep-narrow' : '') + '"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
   }
+  var label = hasMovs ? 'Sequence · check / MOV form' : 'Sequence · check';
   var blocks = [];
   for (var k = 0; k < lines.length; k += PROFILE_REPORT_COLUMNS) blocks.push(lines.slice(k, k + PROFILE_REPORT_COLUMNS));
-  var html = '<h2>MOV checklist · each MOV form by barangay</h2>';
+  var html = '<h2>' + (hasMovs ? 'Activity &amp; MOV checklist · encoding, attendance and each MOV form by barangay' : 'Activity checklist · encoding and attendance by barangay') + '</h2>';
   if (data.brgyActs.length) html += blocks.map(function (cols, b) {
-    return (blocks.length > 1 ? '<p class="prep-block">Barangays ' + (b * PROFILE_REPORT_COLUMNS + 1) + '–' + (b * PROFILE_REPORT_COLUMNS + cols.length) + ' of ' + lines.length + ' (Submitted counts all barangays)</p>' : '') + table(data.brgyActs, cols, lines, 'Sequence · MOV form');
+    return (blocks.length > 1 ? '<p class="prep-block">Barangays ' + (b * PROFILE_REPORT_COLUMNS + 1) + '–' + (b * PROFILE_REPORT_COLUMNS + cols.length) + ' of ' + lines.length + ' (Total counts all barangays)</p>' : '') + table(data.brgyActs, cols, lines, label);
   }).join('');
-  if (data.muniActs.length) html += '<h2 class="prep-sub">Municipal-level MOVs</h2>' + table(data.muniActs, [data.muni], [data.muni], 'Sequence · MOV form');
-  return html + '<p class="prep-legend">✓ submitted · ✗ lacking and due · ○ not yet due · – not applicable</p>';
+  if (data.muniActs.length) html += '<h2 class="prep-sub">Municipal activities' + (hasMovs ? ' &amp; MOVs' : '') + '</h2>' + table(data.muniActs, [data.muni], [data.muni], label);
+  return html + '<p class="prep-legend">Encoding and With attendees: ✓ yes · ○ no · — not assessed or not encoded · N/A not an attendance activity; totals count the barangays each activity expects (dashed: outside the target).' +
+    (hasMovs ? ' MOV forms: ✓ submitted · ✗ lacking and due · ○ not yet due · – not applicable.' : '') + '</p>';
 }
 function profileReportHtml(model) {
   var stage = PROFILE_STATE.stage, acts = profileStageActivities(model), seq = profileSequenceActivities(model), movs = model.movImported && stage === 1, tracker = model.trackerImported;
@@ -1506,7 +1524,7 @@ function profileReportHtml(model) {
     return '<tr><td>' + esc(a.seq) + '</td><td>' + esc(a.label) + '</td><td>' + esc(a.level) + '</td><td>' + n(t.expected) + '</td><td>' + frac(t.encoded, t.expected, tracker) + '</td><td>' + frac(t.complete, t.expected, tracker) + '</td><td>' + frac(t.movsReady, t.expected, movs) + '</td>' +
       '<td class="prep-bar">' + profileStack(m, { tracker: tracker, size: 'sm' }) + '<span>' + (tracker ? profilePct(m.complete, m.total) : '—') + '</span></td><td>' + (tracker ? n(t.backlog) : '—') + '</td><td>' + (movs && tracker ? n(profileMovDue(a)) : '—') + '</td></tr>';
   }).join('');
-  var checklist = stage === 1 && model.movImported ? profileReportChecklist(model) : '';  var follow = model.barangays.slice().sort(function (x, y) { return x.barangay.localeCompare(y.barangay); }).map(function (p) {
+  var checklist = tracker || movs ? profileReportChecklist(model) : '';  var follow = model.barangays.slice().sort(function (x, y) { return x.barangay.localeCompare(y.barangay); }).map(function (p) {
     var bm = profileBarangayModel(model, profileKey(p)), parts = [];
     if (tracker && bm.attendanceDue.length) parts.push('<b>Attendance due:</b> ' + bm.attendanceDue.map(function (r) { return esc(model.byCode[r.code].label); }).join(', '));
     if (tracker && movs && bm.movDue.length) parts.push('<b>MOV due:</b> ' + bm.movDue.map(function (r) { return esc(model.byCode[r.code].label); }).join(', '));
