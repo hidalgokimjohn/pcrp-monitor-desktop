@@ -101,6 +101,14 @@ test('household participation breakdown covers every assembly at municipal and b
  assert.match(brgy,/<th scope="row">Village C<\/th><td class="kpi-hh is-below" title="Village C · 25.0% · 10 of 40 households"><b>25.0%<\/b><\/td><td class="kpi-hh is-na"[^>]*>–<\/td>/);
  assert.match(brgy,/<tr class="kpi-hh-total"><th scope="row">Town \(municipal\)<\/th><td class="kpi-hh is-below"[^>]*><b>64.3%<\/b> <span>2 brgy<\/span>/);
  assert.doesNotMatch(brgy,/kpi-hh-group/,'one municipality needs no group rows');
+ assert.match(brgy,/data-act="kpi-hh-print"/,'the breakdown offers a printed report');
+ const report=c.kpiHouseholdReportHtml(d,'municipal');
+ assert.match(report,/<h1>Household participation in barangay assemblies<\/h1>/);assert.match(report,/Whole region · Municipal level/);
+ assert.match(report,/<span>1st Barangay Assembly · Stage 1<\/span><strong class="prep-warn">55.9%<\/strong><small>190 of 340 households · 3 reporting barangays, 1 at 70% or more<\/small>/,'the strip pools the area');
+ assert.match(report,/<table class="prep-table prep-hh">/);assert.doesNotMatch(report,/data-act="kpi-hh-muni"/,'no buttons on paper');
+ assert.match(report,/<b>64.3%<\/b> <span>2 brgy<\/span><small>90\/140<\/small>/,'print shows the counts under each rate');
+ const town2=c.kpiHouseholdReportHtml(c.kpiCollect('m:Province A|Town',1),'barangay');
+ assert.match(town2,/<th scope="row">Village A<\/th><td class="kpi-hh is-met"[^>]*><b>80.0%<\/b><small>80\/100<\/small><\/td>/);
  const rows=c.kpiHouseholdRows(c.kpiCollect('m:Province A|Town',1),'barangay');
  assert.deepEqual(Array.from(rows[0]).slice(0,6),['Province','Municipality','Barangay','1st Barangay Assembly (1st BA) · HH participation','1st Barangay Assembly (1st BA) · households represented','1st Barangay Assembly (1st BA) · households listed']);
  assert.deepEqual(Array.from(rows.find(r=>r[2]==='Village C')).slice(3,9),['25.0%',10,40,'Not in target','','']);

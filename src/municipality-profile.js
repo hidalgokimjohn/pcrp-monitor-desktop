@@ -1602,17 +1602,19 @@ var PROFILE_PAPERS = {
 };
 var PROFILE_MARGINS = { normal: { label: 'Normal', mm: [10, 11, 13, 11] }, narrow: { label: 'Narrow', mm: [6, 6, 10, 6] }, wide: { label: 'Wide', mm: [16, 16, 18, 16] } };
 var PROFILE_SCALES = [70, 80, 90, 100, 110, 120];
-var PROFILE_PREVIEW = null;   // { model, settings, opener, onKey, onResize } while the preview is open
-function profilePrintSettings() {
-  var s = prefs().profilePrint || {};
+var PROFILE_PREVIEW = null;   // { doc, settings, opener, onKey, onResize } while the preview is open
+// A printable document: { label, render(settings) → article HTML, prefKey (saved settings), orient (default) }.
+// Each document keeps its own saved paper settings; the municipality report is the default.
+function profilePrintSettings(doc) {
+  var d = doc || {}, s = prefs()[d.prefKey || 'profilePrint'] || {}, orient = d.orient || 'landscape';
   return {
     paper: PROFILE_PAPERS.hasOwnProperty(s.paper) ? s.paper : 'a4',
-    orient: s.orient === 'portrait' ? 'portrait' : 'landscape',
+    orient: s.orient === 'portrait' || s.orient === 'landscape' ? s.orient : orient,
     margin: PROFILE_MARGINS.hasOwnProperty(s.margin) ? s.margin : 'normal',
     scale: PROFILE_SCALES.indexOf(Number(s.scale)) !== -1 ? Number(s.scale) : 100
   };
 }
-function profileSavePrintSettings(s) { var p = prefs(); p.profilePrint = { paper: s.paper, orient: s.orient, margin: s.margin, scale: s.scale }; savePrefs(p); }
+function profileSavePrintSettings(s, doc) { var p = prefs(); p[(doc && doc.prefKey) || 'profilePrint'] = { paper: s.paper, orient: s.orient, margin: s.margin, scale: s.scale }; savePrefs(p); }
 /** Page and printable-area size in mm; margins run top, right, bottom, left. */
 function profilePrintGeometry(s) {
   var paper = PROFILE_PAPERS[s.paper], land = s.orient === 'landscape', m = PROFILE_MARGINS[s.margin].mm;
@@ -1632,11 +1634,11 @@ function profilePageCss(s) {
 function profilePrintReport() {
   var model = profileValidate(); if (!model) return;
   profileClosePanel(true);
-  profileOpenPreview(model);
+  profileOpenPreview({ label: model.municipality + ', ' + model.province + ' · Stage ' + PROFILE_STATE.stage, render: function (s) { return profileReportHtml(model, s); } });
 }
-function profileOpenPreview(model) {
+function profileOpenPreview(doc) {
   profileClosePreview();
-  var s = profilePrintSettings(), host = document.createElement('div');
+  var s = profilePrintSettings(doc), host = document.createElement('div');
   function select(key, label, options) {
     return '<label class="field"><span>' + label + '</span><select data-ppv="' + key + '">' + options.map(function (o) {
       return '<option value="' + attr(o[0]) + '"' + (String(s[key]) === String(o[0]) ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
@@ -1646,7 +1648,7 @@ function profileOpenPreview(model) {
   host.id = 'profile-preview'; host.className = 'ppv';
   host.setAttribute('role', 'dialog'); host.setAttribute('aria-modal', 'true'); host.setAttribute('aria-label', 'Print preview');
   host.innerHTML = '<div class="ppv-bar">' +
-      '<div class="ppv-title"><strong>Print preview</strong><span>' + esc(model.municipality) + ', ' + esc(model.province) + ' · Stage ' + PROFILE_STATE.stage + '</span></div>' +
+      '<div class="ppv-title"><strong>Print preview</strong><span>' + esc(doc.label) + '</span></div>' +
       '<div class="ppv-controls">' +
         select('paper', 'Paper', choices(PROFILE_PAPERS)) +
         select('orient', 'Orientation', [['landscape', 'Landscape'], ['portrait', 'Portrait']]) +
@@ -1658,15 +1660,15 @@ function profileOpenPreview(model) {
     '<p class="ppv-note" aria-live="polite"></p>' +
     '<div class="ppv-stage"><div class="ppv-sheets"></div></div>';
   document.body.appendChild(host);
-  PROFILE_PREVIEW = { model: model, settings: s, opener: document.activeElement };
+  PROFILE_PREVIEW = { doc: doc, settings: s, opener: document.activeElement };
   host.addEventListener('change', function (e) {
     var key = e.target.getAttribute('data-ppv'); if (!key) return;
     s[key] = key === 'scale' ? Number(e.target.value) : e.target.value;
-    profileSavePrintSettings(s); profileRenderPreview();
+    profileSavePrintSettings(s, doc); profileRenderPreview();
   });
   host.addEventListener('click', function (e) {
     var b = e.target.closest('[data-ppv-act]'); if (!b) return;
-    if (b.getAttribute('data-ppv-act') === 'print') profilePrintNow(model, s); else profileClosePreview();
+    if (b.getAttribute('data-ppv-act') === 'print') profilePrintNow(doc, s); else profileClosePreview();
   });
   // Esc closes; Tab stays inside the preview.
   PROFILE_PREVIEW.onKey = function (e) {
@@ -1689,7 +1691,7 @@ function profileOpenPreview(model) {
 function profileRenderPreview() {
   var p = PROFILE_PREVIEW, host = $('profile-preview'); if (!p || !host) return;
   var s = p.settings, g = profilePrintGeometry(s), wrap = document.createElement('div'), groups = [[]];
-  wrap.innerHTML = profileReportHtml(p.model, s);
+  wrap.innerHTML = p.doc.render(s);
   Array.prototype.slice.call(wrap.firstChild.children).forEach(function (el) {
     if (el.classList.contains('prep-checklist-sec') && groups[groups.length - 1].length) groups.push([]);
     groups[groups.length - 1].push(el);
@@ -1729,11 +1731,11 @@ function profileClosePreview() {
   PROFILE_PREVIEW = null;
   if (p.opener && p.opener.focus && document.contains(p.opener)) p.opener.focus();
 }
-function profilePrintNow(model, settings) {
+function profilePrintNow(doc, settings) {
   var host = $('profile-print'), page = $('profile-print-page');
   if (!host) { host = document.createElement('div'); host.id = 'profile-print'; document.body.appendChild(host); }
   if (!page) { page = document.createElement('style'); page.id = 'profile-print-page'; document.head.appendChild(page); }
-  host.innerHTML = profileReportHtml(model, settings);
+  host.innerHTML = doc.render(settings);
   page.textContent = profilePageCss(settings);
   var root = document.documentElement, done = function () { root.classList.remove('profile-printing'); window.removeEventListener('afterprint', done); };
   root.classList.add('profile-printing'); window.addEventListener('afterprint', done);
