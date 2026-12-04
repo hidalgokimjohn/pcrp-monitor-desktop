@@ -1,0 +1,70 @@
+# Handoff: where the work stands (4 Dec 2026)
+
+Notes for picking this project up on another computer. The repository is public: no KCIS exports, names or saved sessions are kept here (`.gitignore` blocks `*.xlsx`, `*.csv` and `*.pcrp`), so bring the exports over separately.
+
+## Setting up on the new device
+
+1. Clone and build:
+   ```
+   git clone https://github.com/hidalgokimjohn/pcrp-monitor-desktop.git
+   cd pcrp-monitor-desktop
+   node build.js
+   ```
+   The build writes `dist/PCRP Encoding and Data Quality Assessment Tool.html` (open it in a browser) and `dist/PCRP Monitor Desktop.html`. No `npm install` is needed for the build or the tests.
+2. Run the tests:
+   ```
+   node --test (Get-ChildItem tests -Filter *.test.js | % FullName)   # 139 tests: 137 pass, 2 skipped
+   node tests/test-suite.js                                           # 108 pass
+   ```
+3. Deploy to Vercel (project `caraga-pcrp-encoding`, live at https://caraga-pcrp-encoding.vercel.app). `.vercel/` is not in git, so link once on the new device:
+   ```
+   npx vercel link          # pick the caraga-pcrp-encoding project
+   node build-vercel.js
+   npx vercel --prod --yes
+   git checkout -- dist     # build-vercel rebuilds dist; discard the rebuilt copies unless they belong to a commit
+   ```
+   Check the live page for a string from the latest change before calling it done.
+
+## How the code is organised
+
+- New code goes into the existing files in `src/` (people.js, kpis.js, verify.js, runtime.js, saved.js, app.js, app.css, municipality-profile.js). `build.js` inlines them through fixed placeholders, so a new file needs a placeholder too.
+- `vendor/monitor/` (Code.js, Store.js, WebApp.js) is edited here directly. Do **not** build with `PCRP_REFRESH_MONITOR=1`: it copies the old sibling monitor over it and reverts committed work.
+- Commit the rebuilt `dist/*.html` with the source change. Do not commit `dist/bettergov-editorial.css` or `PCRP-Monitor-Desktop.rar`.
+
+## Recent work (all committed, pushed and deployed)
+
+| Commit | Change |
+|---|---|
+| c3d4da0 | NPMO advisory: an alternate counts as a leader for KPI 1.10 when the principal of its office is a leader, whatever the alternate's position. Radio buttons on the MResT checklist card, on by default, saved per PC (`prefs().mrestAltLeader`). |
+| e6a5f5d | MResT checklist per municipality (12 items, print report, CSV); KPI 1.10 Women's Representation & Leadership assessed for tracking; alternates counted in the community share and matched to a principal. |
+| 2f3c6fb | KCIS "MREST Profile" export imported on its own (`Raw_MResT`). |
+| b2dd42d | Settings › Activity Map: the KCIS activity prerequisite map. |
+| 89bdc48 | Stage 2 MOVs and the renumbered KCIS attachment types. |
+
+### KPI 1.10 rules as built (SM7 §2.4; Results Matrix p. 57; Indicator Documentation p. 75–76)
+
+- Test 1: at least 40% of members are women. Test 2: at least 30% of the women are leaders. Both must hold.
+- Targets (share of municipalities): 2026 30%, 2027 60%, 2028 70%, 2029 80%, 2030 90%.
+- Leaders: Mayor, Vice Mayor, SB members and IPMR, Punong Barangays and the Liga president, LGU department heads, CSO representatives. MLGOO, nurses, staff and members with no position are not leaders. Members with no sex in KCIS are not counted as women.
+- Assessed for every MResT with members in KCIS, formed or not.
+
+### Region snapshot from the 4 Dec MResT Profile export
+
+- 802 members in 25 municipalities; 5 MResTs formed.
+- KPI 1.10 met by 12 of 25 (48%) against the 30% target; test 1 is the one holding it down (13 of 25 pass), test 2 passes in 20 of 25.
+- The NPMO rule adds 17 women leaders (222 instead of 205) but changes no municipality's result.
+- 105 members have no sex in KCIS; 8 alternates have no principal encoded; 3 municipalities have no positions encoded at all. The MResT page's checklist lists them.
+
+## Before Stage 3 starts (reminders)
+
+1. The tool's Stage 3 activities (`vendor/monitor/Code.js` DEFAULT_ACTIVITIES seq 12–16) follow SM7 Annex K. KCIS instead has Community Finance (12), Community Infrastructure (13) and Community Procurement (14) trainings, the O&M Workshop (20 barangay, 48 municipal) and BDC 2nd & Final Tranche (21). Rework Stage 3 to the KCIS IDs.
+2. Stage 3 MOVs are not configured (`src/mov-core.js` MOV_STAGES = [1, 2]). Build them from the Field Guide workbook plus the KCIS attachment type IDs, as was done for Stage 2.
+3. KCIS lists prerequisites but does not enforce them, so out-of-order encoding is possible. MRP Appraisal (50) and the municipal O&M Workshop (48) have no prerequisites in KCIS.
+4. Sub-project documents (RFR, bond premium, notarized SPA, POW) are in the sub-project module, not the activity MOV export.
+
+## Source files to bring over (not in git)
+
+- KCIS exports: Activity Tracker, Community Volunteer List, MOVs attachment, MREST Profile, BA Household Participation, SFM Masterlist.
+- "Sub-manual 1-7 Field Guide Submission File.xlsx" (required MOVs per activity, sheets Stage 1–4).
+- "Libraries - All_<date>.xlsx" (KCIS attachment type IDs).
+- The Sub-Manuals in `manuals/` are in the repository.
