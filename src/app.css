@@ -4910,13 +4910,15 @@ html.dark table.grid.mrest-ck td.pdm-low { background-color:#5c2318; color:#f8d0
 /* ---- ACT Clearance ---- */
 .clr-rule { margin:4px 0 0; }
 .clr-form { display:grid; grid-template-columns:minmax(200px,1.4fr) auto minmax(200px,1fr); gap:12px 16px; align-items:end; margin-top:12px; }
-.clr-roles { border:0; margin:0; padding:0; min-width:0; }
-.clr-roles legend { padding:0; margin-bottom:4px; }
-.clr-role-opts { display:flex; flex-wrap:wrap; gap:4px 16px; min-height:36px; align-items:center; }
-.clr-radio { display:inline-flex; align-items:center; gap:6px; cursor:pointer; white-space:nowrap; font-family:var(--font-sans); font-size:13px; font-weight:500; text-transform:none; letter-spacing:0; color:var(--text-main); }
+.clr-roles { min-width:0; }
+.clr-role-tabs { display:flex; flex-wrap:wrap; gap:6px; }
+.clr-role-tabs .btn { text-transform:none; letter-spacing:0; white-space:nowrap; gap:6px; }
+.clr-role-tabs .btn b { font-family:var(--font-mono); font-weight:700; }
+.clr-role-tabs .btn span { font-weight:500; }
+.clr-role-tabs .btn[aria-pressed="true"], .clr-role-tabs .btn[aria-pressed="true"]:hover:not(:disabled) { background:var(--accent,#164bca); border-color:var(--accent,#164bca); color:#fff; }
+.clr-brgy-search { flex:1; min-width:160px; }
 .clr-brgys { margin-top:14px; border:1px solid var(--border-subtle); border-radius:10px; padding:10px 12px; }
 .clr-brgys-head { display:flex; flex-wrap:wrap; align-items:center; gap:8px 10px; margin-bottom:8px; }
-.clr-brgys-head input[type=search] { flex:1; min-width:160px; }
 .clr-brgy-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(190px,1fr)); gap:4px 12px; max-height:260px; overflow:auto; }
 .clr-brgy { display:flex; align-items:center; gap:6px; font-size:13px; padding:3px 2px; cursor:pointer; }
 .clr-brgy[hidden] { display:none; }

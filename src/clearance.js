@@ -118,13 +118,16 @@ function clearanceFormCard(munis) {
     opts += '<option value="' + attr(k) + '"' + (k === u.muni ? ' selected' : '') + '>' + esc(m.municipality) + '</option>';
   });
   if (prov) opts += '</optgroup>';
-  var role = function (v, label) { return '<label class="clr-radio"><input type="radio" name="clr-role" value="' + v + '" data-act="clr-role"' + (u.role === v ? ' checked' : '') + '> ' + label + '</label>'; };
+  // The app's toggle style (KPI section tabs, profile view tabs): outlined buttons, the chosen one filled.
+  var role = function (v, label, hint) { return '<button type="button" class="btn ghost" data-act="clr-role" data-v="' + v + '" aria-pressed="' + (u.role === v) + '" title="' + attr(hint) + '"><b>' + v + '</b> <span>' + esc(label) + '</span></button>'; };
   return '<div class="card"><div class="card-head"><div><div class="head-line"><h2>ACT Clearance</h2><details class="head-info"><summary title="About this page" aria-label="About this page">i</summary>' +
     '<div class="muted head-info-body">Tells you whether to sign a CEF’s or AC’s clearance. A CEF answers for the barangay activities of the assigned barangays; an AC for every barangay of the municipality plus the municipal activities. Prioritized-only activities (BDC, 2nd and 3rd BA) count only in Stage 2 prioritized barangays.</div></details></div>' +
     '<p class="tiny muted clr-rule">Covered: ' + esc(clearanceRuleSummary(rules, acts)) + ' · <button type="button" class="link" data-act="clr-goto-rules">change</button></p></div></div>' +
     '<div class="clr-form">' +
       '<label class="field clr-name"><span>Staff name</span><input type="text" id="clr-name" value="' + attr(u.name) + '" placeholder="e.g. Juan Dela Cruz" autocomplete="off"></label>' +
-      '<fieldset class="field clr-roles"><legend>Role</legend><div class="clr-role-opts">' + role('CEF', 'CEF · assigned barangays') + role('AC', 'AC · whole municipality') + '</div></fieldset>' +
+      '<div class="field clr-roles"><span id="clr-role-label">Role</span><div class="clr-role-tabs" role="group" aria-labelledby="clr-role-label">' +
+        role('CEF', 'Assigned barangays', 'Community Empowerment Facilitator: barangay activities of the assigned barangays') +
+        role('AC', 'Whole municipality', 'Area Coordinator: every barangay plus the municipal activities') + '</div></div>' +
       '<label class="field clr-muni"><span>Municipality</span><select data-act="clr-muni"' + (isMunicipalUser() ? ' disabled' : '') + '>' + opts + '</select></label>' +
     '</div>' + (u.role === 'CEF' && u.muni ? clearanceBrgyPicker() : '') +
     '<div class="row-actions clr-go"><button type="button" class="btn primary" data-act="clr-generate">' + icon('clipboard-check') + ' <span>Generate clearance</span></button>' +
@@ -139,7 +142,7 @@ function clearanceBrgyPicker() {
       esc(b.barangay) + (b.stage2Prio === true ? ' <span class="pill idle clr-prio" title="Stage 2 prioritized">Prio</span>' : '') + '</label>';
   }).join('');
   return '<div class="clr-brgys"><div class="clr-brgys-head"><strong>Assigned barangays</strong> <span class="tiny muted" id="clr-brgy-count">' + n(u.brgys.length) + ' of ' + n(model.barangays.length) + ' chosen</span>' +
-    '<input type="search" id="clr-brgy-q" value="' + attr(u.brgyQ) + '" placeholder="Find a barangay…" aria-label="Find a barangay">' +
+    '<label class="field clr-brgy-search"><span class="sr-only">Find a barangay</span><input type="search" id="clr-brgy-q" value="' + attr(u.brgyQ) + '" placeholder="Find a barangay…"></label>' +
     '<button type="button" class="btn ghost btn-sm" data-act="clr-brgy-all">Select all</button><button type="button" class="btn ghost btn-sm" data-act="clr-brgy-none">Clear</button></div>' +
     '<div class="clr-brgy-grid">' + list + '</div></div>';
 }
@@ -255,6 +258,7 @@ if (typeof document !== 'undefined' && document.addEventListener) {
     var el = event.target.closest && event.target.closest('[data-act^="clr-"]'); if (!el) return;
     var act = el.getAttribute('data-act'), v = el.getAttribute('data-v');
     if (act === 'clr-generate') clearanceGenerate();
+    else if (act === 'clr-role') { if (CLEARANCE_UI.role !== v) { CLEARANCE_UI.role = v; renderClearance(); var b = document.querySelector('[data-act="clr-role"][data-v="' + v + '"]'); if (b) b.focus(); } }
     else if (act === 'clr-print') clearancePrint();
     else if (act === 'clr-goto-rules') { CLEARANCE_UI.rulesOpen = true; var d = $('clr-rules'); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth' }); } }
     else if (act === 'clr-brgy-all' || act === 'clr-brgy-none') {
@@ -272,8 +276,7 @@ if (typeof document !== 'undefined' && document.addEventListener) {
   });
   document.addEventListener('change', function (event) {
     var el = event.target, act = el.getAttribute && el.getAttribute('data-act'); if (!act || act.indexOf('clr-') !== 0) return;
-    if (act === 'clr-role') { CLEARANCE_UI.role = el.value; renderClearance(); }
-    else if (act === 'clr-muni') { CLEARANCE_UI.muni = el.value; CLEARANCE_UI.brgys = []; CLEARANCE_UI.brgyQ = ''; renderClearance(); }
+    if (act === 'clr-muni') { CLEARANCE_UI.muni = el.value; CLEARANCE_UI.brgys = []; CLEARANCE_UI.brgyQ = ''; renderClearance(); }
     else if (act === 'clr-brgy') {
       var list = CLEARANCE_UI.brgys.filter(function (b) { return normKey(b) !== normKey(el.value); });
       if (el.checked) list.push(el.value);
