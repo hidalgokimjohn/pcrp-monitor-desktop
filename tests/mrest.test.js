@@ -159,4 +159,30 @@ test('KPI 1.10 counts women and SM7 leaders, assessed whatever the composition',
   assert.ok(ck.gaps.some(g => /women are at least 40%/.test(g)));
   const t = c.mrestChecklistTotals([ck, c.mrestChecklist({ province: 'P', municipality: 'U', barangays: 2 }, [])]);
   assert.deepEqual([t.munis, t.inKcis, t.met, t.rate], [2, 1, 0, 0]);
+});test('MResT page: org chart hidden at first, one cluster filter, and the checklist lives on the KPI page', () => {
+  const c = context();
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'src/kpis.js'), 'utf8'), c, { filename: 'src/kpis.js' });
+  assert.equal(c.MRT_STATE.showOrgChart, false);
+  const src = fs.readFileSync(path.join(ROOT, 'src/people.js'), 'utf8');
+  assert.match(src, /data-act="mrt-cluster-select"/);
+  assert.doesNotMatch(src, /Co-Governance Presets|Filter by Functional Cluster/, 'the duplicate chip and card rows are gone');
+  assert.doesNotMatch(src.slice(src.indexOf('function renderMrest()')), /mrestChecklistCard\(|mrestChecklistView\(/, 'the MResT page points to the KPI page instead');
+  // The checklist follows the KPI page's area and its municipality search.
+  c.people = () => ({ mrest: [] });
+  c.baselineMunis = () => [{ province: 'Province A', municipality: 'Town A', barangays: 2 }, { province: 'Province B', municipality: 'Town A', barangays: 1 }];
+  c.kpiScopeLabel = c.kpiScopeLabel || (s => s);
+  const names = rows => rows.map(r => r.m.province + '|' + r.m.municipality);
+  assert.deepEqual(names(c.mrestChecklistRows('', '')), ['Province A|Town A', 'Province B|Town A']);
+  assert.deepEqual(names(c.mrestChecklistRows('p:Province B', '')), ['Province B|Town A']);
+  assert.deepEqual(names(c.mrestChecklistRows('', 'province a')), ['Province A|Town A']);
+  c.isMunicipalUser = () => true; c.homeKey = () => 'Province B|Town A';
+  assert.deepEqual(names(c.mrestChecklistRows('', '')), ['Province B|Town A'], 'a municipal user sees only their own');
+  c.isMunicipalUser = () => false; c.homeKey = () => '';
+  c.icon = () => ''; c.pctText = v => v === null ? '—' : Math.round(v * 100) + '%';
+  const view = c.mrestChecklistView('p:Province A', '');
+  assert.match(view, /id="kpi-mr-view"/); assert.match(view, /MResT checklist per municipality · All of Province A/);
+  assert.match(view, /id="kpi-mr-search"/); assert.match(view, /data-act="mrt-ck-print"/);
+  assert.match(c.mrestChecklistView('', 'nowhere'), /No municipality matches “nowhere”/);
+  c.profileReportCell = (l, v, s) => l + ' ' + v + ' ' + s; c.homeLabel = () => '';
+  assert.match(c.mrestChecklistReportHtml('p:Province B', ''), /All of Province B · 1 municipalities/);
 });
