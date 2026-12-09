@@ -169,6 +169,8 @@ const html = tpl
   .replace('/*@@DELTA@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'delta.js'), 'utf8')))
   .replace('/*@@MONITOR@@*/', () => safe(['Code.js', 'Store.js', 'WebApp.js'].map(read).join('\n;\n')))
   .replace('/*@@CORE@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'core.js'), 'utf8')))
+  .replace('/*@@ROUTER@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'router.js'), 'utf8')))
+  .replace('/*@@ACTIONS@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'actions.js'), 'utf8')))
   .replace('/*@@RUNTIME@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'runtime.js'), 'utf8')))
   .replace('/*@@MOV_CORE@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'mov-core.js'), 'utf8')))
   .replace('/*@@MOV_UI@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'mov-ui.js'), 'utf8')))
@@ -188,6 +190,49 @@ const html = tpl
   })
   .replace('/*@@SAVED@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'saved.js'), 'utf8')))
   .replace(/@@VERSION@@/g, version);
+
+// ---- guards: things the app cannot tell you about itself at runtime --------
+// A duplicate top-level function silently wins over the one inlined before it,
+// and a data-act nobody claims is a control that does nothing when clicked.
+// Both used to be invisible until someone noticed the wrong behaviour.
+{
+  const srcFiles = fs.readdirSync(path.join(HERE, 'src')).filter(f => f.endsWith('.js'));
+  const sources = srcFiles.map(f => [f, fs.readFileSync(path.join(HERE, 'src', f), 'utf8')]);
+
+  // 1. no two inlined files may declare the same top-level function
+  const seen = new Map(), dupes = [];
+  for (const [file, text] of sources) {
+    for (const m of text.matchAll(/^function ([A-Za-z_$][\w$]*)\s*\(/gm)) {
+      if (seen.has(m[1])) dupes.push(m[1] + ' (' + seen.get(m[1]) + ' and ' + file + ')');
+      else seen.set(m[1], file);
+    }
+  }
+  if (dupes.length) throw new Error('Build stopped: the same function is declared in two files, so the later one wins:\n  ' + dupes.join('\n  '));
+
+  // 2. every data-act the app emits must be claimed by some module
+  // actions.js is the dispatcher, not a page module: its doc comment shows the
+  // shape of an owns list and would otherwise count as a claim.
+  const claimed = [];
+  for (const [file, text] of sources) {
+    if (file === 'actions.js') continue;
+    for (const m of text.matchAll(/(?:owns|scoped):\s*\[([^\]]*)\]/g)) {
+      for (const q of m[1].matchAll(/'([^']+)'/g)) claimed.push(q[1]);
+    }
+  }
+  if (!claimed.length) throw new Error('Build stopped: no module claims any action; registerActions is not being used.');
+  const covers = (act) => claimed.some(p => (p.endsWith('-') ? act.startsWith(p) : act === p));
+  const emitted = new Set();
+  for (const [, text] of sources) {
+    for (const m of text.matchAll(/data-act="([a-z0-9-]+)"/gi)) emitted.add(m[1]);
+  }
+  const orphans = [...emitted].filter(a => !covers(a)).sort();
+  if (orphans.length) {
+    throw new Error('Build stopped: ' + orphans.length + ' data-act name(s) that no module claims in registerActions:\n  ' +
+      orphans.join(', ') + '\nAdd them to an owns list, or correct the spelling.');
+  }
+  console.log('Guards: ' + seen.size + ' top-level functions, no duplicates · ' +
+    emitted.size + ' data-act names, all claimed by ' + claimed.length + ' patterns');
+}
 
 const leaked = FORBIDDEN.filter(s => html.indexOf(s) !== -1 || MONITOR_FILES.some(f => fs.readFileSync(path.join(VENDOR, f), 'utf8').indexOf(s) !== -1));
 if (leaked.length) throw new Error('Build stopped: a web app secret is still in the output (' + leaked.length + ' item). Update SCRUB in build.js.');

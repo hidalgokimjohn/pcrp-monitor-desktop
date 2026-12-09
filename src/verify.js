@@ -1043,10 +1043,15 @@ function vfCsv() {
 
 // ---- events --------------------------------------------------------------------------------
 
-document.addEventListener('click', function (ev) {
-  var el = ev.target.closest && ev.target.closest('[data-act]');
-  if (!el) return;
-  var act = el.getAttribute('data-act');
+registerActions('verify.js', {
+  owns: ['vf-', 'open-verify', 'save-file', 'saved-forget'],
+  click: verifyClickAction,
+  change: verifyChangeAction,
+  input: verifyInputAction
+});
+registerPage('verify', { owner: 'verify.js', render: function () { renderVerify(); } });
+
+function verifyClickAction(act, v, el, ev) {
   if (act === 'vf-open') { VERIFY.ui.open = el.getAttribute('data-v'); VERIFY.ui.rowIdx = -1; renderVerify(); window.scrollTo(0, 0); }
   else if (act === 'vf-back') { VERIFY.ui.open = ''; renderVerify(); }
   else if (act === 'vf-form-btn') { VERIFY.ui.form = el.getAttribute('data-v'); VERIFY.ui.open = ''; renderVerify(); }
@@ -1114,7 +1119,7 @@ document.addEventListener('click', function (ev) {
   else if (act === 'save-file') savedToFile();
   else if (act === 'saved-forget') savedForget();
   else if (act === 'open-verify') openVerify();
-});
+}
 
 function vfExportDelta() {
   if (typeof PCRP_DELTA === 'undefined') { toast('Delta module not loaded.'); return; }
@@ -1246,8 +1251,7 @@ document.addEventListener('keydown', function (ev) {
     }
   }
 });
-document.addEventListener('change', function (ev) {
-  var t = ev.target, act = t.getAttribute && t.getAttribute('data-act');
+function verifyChangeAction(act, v, t, ev) {
   if (act === 'vf-form') { VERIFY.ui.form = t.value; VERIFY.ui.open = ''; renderVerify(); }
   else if (act === 'vf-muni') { VERIFY.ui.muni = t.value; renderVerify(); }
   else if (act === 'vf-show') { VERIFY.ui.show = t.value; renderVerify(); }
@@ -1255,14 +1259,13 @@ document.addEventListener('change', function (ev) {
   else if (act === 'vf-count') vfSetFormCount(t.getAttribute('data-rec'), t.value);
   else if (act === 'vf-note') vfSetNote(t.getAttribute('data-rec'), t.value);
   else if (act === 'vf-what') vfSetRow(t.getAttribute('data-rec'), t.getAttribute('data-rk'), 'differs', t.value);
-});
-document.addEventListener('input', function (ev) {
-  var t = ev.target;
-  if (t.getAttribute && t.getAttribute('data-act') === 'vf-search') {
-    VERIFY.ui.search = t.value;
-    var pos = t.selectionStart;
-    renderVerify();
-    var again = $('vf-search');
-    if (again) { again.focus({ preventScroll: true }); try { again.setSelectionRange(pos, pos); } catch (e) {} }
-  }
-});
+}
+
+function verifyInputAction(act, v, t, ev) {
+  if (act !== 'vf-search') return;
+  VERIFY.ui.search = t.value;
+  var pos = t.selectionStart;
+  renderVerify();
+  var again = $('vf-search');
+  if (again) { again.focus({ preventScroll: true }); try { again.setSelectionRange(pos, pos); } catch (e) {} }
+}

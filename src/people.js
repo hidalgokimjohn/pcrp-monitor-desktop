@@ -3509,10 +3509,19 @@ function exportMrestCsv() {
 }
 
 // Global click & change delegates for the 6 modules
-document.addEventListener('click', function (ev) {
-  var t = ev.target.closest('[data-act]');
-  if (!t || t.tagName === 'SELECT') return;
-  var act = t.getAttribute('data-act'), v = t.getAttribute('data-v');
+// The four people pages and everything they draw.
+registerActions('people.js', {
+  owns: ['person', 'vol-', 'brt-', 'cspmc-', 'mrt-', 'open-brest-issues', 'open-cspmc-detail', 'open-cspmc-issues'],
+  click: peopleClickAction,
+  change: peopleChangeAction
+});
+registerPage('volunteers', { owner: 'people.js', render: function () { renderVolunteers(); } });
+registerPage('brest', { owner: 'people.js', render: function () { renderBrest(); } });
+registerPage('cspmc', { owner: 'people.js', render: function () { renderCspmc(); } });
+registerPage('mrest', { owner: 'people.js', render: function () { renderMrest(); } });
+
+function peopleClickAction(act, v, t, ev) {
+  if (t.tagName === 'SELECT') return;
 
   // Person modal
   if (act === 'person') { ev.preventDefault(); openPerson(v); }
@@ -3668,10 +3677,9 @@ document.addEventListener('click', function (ev) {
     renderMrest();
   }
   else if (act === 'mrt-export') exportMrestCsv();
-});
+}
 
-document.addEventListener('change', function (ev) {
-  var t = ev.target, act = t.getAttribute && t.getAttribute('data-act');
+function peopleChangeAction(act, v, t, ev) {
   if (act === 'vol-muni') { VOL_STATE.muni = t.value; VOL_STATE.brgy = ''; renderVolunteers(); }
   else if (act === 'vol-brgy') { VOL_STATE.brgy = t.value; renderVolunteers(); }
   else if (act === 'brt-brgy') { BRT_STATE.brgy = t.value; renderBrest(); }
@@ -3684,4 +3692,4 @@ document.addEventListener('change', function (ev) {
     var y = window.scrollY; if (STATE.page === 'kpis') renderKpis(); else renderMrest(); window.scrollTo(0, y);
     toast(mrestAltLeaderText(p.mrestAltLeader) + '.');
   }
-});
+}

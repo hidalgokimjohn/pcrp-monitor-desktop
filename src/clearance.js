@@ -348,10 +348,10 @@ function clearancePrint() {
 }
 
 // ---------------- Events ----------------
-if (typeof document !== 'undefined' && document.addEventListener) {
-  document.addEventListener('click', function (event) {
-    var el = event.target.closest && event.target.closest('[data-act^="clr-"]'); if (!el) return;
-    var act = el.getAttribute('data-act'), v = el.getAttribute('data-v');
+registerActions('clearance.js', { owns: ['clr-'], click: clearanceClickAction, change: clearanceChangeAction });
+registerPage('clearance', { owner: 'clearance.js', render: function () { renderClearance(); } });
+
+function clearanceClickAction(act, v, el, event) {
     if (act === 'clr-generate') clearanceGenerate();
     else if (act === 'clr-role') { if (CLEARANCE_UI.role !== v) { CLEARANCE_UI.role = v; renderClearance(); var b = document.querySelector('[data-act="clr-role"][data-v="' + v + '"]'); if (b) b.focus(); } }
     else if (act === 'clr-print') clearancePrint();
@@ -370,9 +370,9 @@ if (typeof document !== 'undefined' && document.addEventListener) {
       c.staff = c.staff.filter(function (x) { return x.id !== v; }); clearanceSaveStore(c); renderClearance();
     }
     else if (act === 'clr-rules-reset') { var cr = clearanceStore(); cr.rules = {}; clearanceSaveStore(cr); clearanceRerun(); toast('Covered activities reset to MO to MTDR.'); }
-  });
-  document.addEventListener('change', function (event) {
-    var el = event.target, act = el.getAttribute && el.getAttribute('data-act'); if (!act || act.indexOf('clr-') !== 0) return;
+}
+
+function clearanceChangeAction(act, v, el, event) {
     if (act === 'clr-muni') { CLEARANCE_UI.muni = el.value; CLEARANCE_UI.brgys = []; CLEARANCE_UI.brgyQ = ''; renderClearance(); }
     else if (act === 'clr-brgy') {
       var list = CLEARANCE_UI.brgys.filter(function (b) { return normKey(b) !== normKey(el.value); });
@@ -382,7 +382,10 @@ if (typeof document !== 'undefined' && document.addEventListener) {
       if (count && model) count.textContent = n(list.length) + ' of ' + n(model.barangays.length) + ' chosen';
     }
     else if (act === 'clr-rule') clearanceSetRule(el.getAttribute('data-code'), el.value);
-  });
+}
+
+// These key on their id, not data-act, so the dispatcher does not see them.
+if (typeof document !== 'undefined' && document.addEventListener) {
   document.addEventListener('input', function (event) {
     var el = event.target;
     if (el.id === 'clr-name') CLEARANCE_UI.name = el.value;

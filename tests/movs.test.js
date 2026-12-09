@@ -13,7 +13,7 @@ function context() {
     $: () => null, toast() {}, go() {}, loadReferenceTables() {}, setTabsEnabled() {}, renderStatus() {}, renderImport() {}, updateTabBadges() {},
     BUILT_IN: { monitorVersion: 'test' }, PEOPLE: null };
   c.window = c; vm.createContext(c);
-  ['vendor/monitor/Code.js', 'vendor/monitor/Store.js', 'vendor/monitor/WebApp.js', 'src/runtime.js', 'src/activity-tracker.js', 'src/mov-core.js', 'src/people.js', 'src/verify.js', 'src/saved.js', 'src/mov-ui.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), c, { filename: f }));
+  ['src/router.js','src/actions.js','vendor/monitor/Code.js', 'vendor/monitor/Store.js', 'vendor/monitor/WebApp.js', 'src/runtime.js', 'src/activity-tracker.js', 'src/mov-core.js', 'src/people.js', 'src/verify.js', 'src/saved.js', 'src/mov-ui.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), c, { filename: f }));
   c.zipText = async e => !e ? null : (e.method === 0 ? Buffer.from(e.data) : zlib.inflateRawSync(e.data)).toString('utf8');
   c.TABS.Baseline = { headers: ['Province', 'Municipality', 'Barangay', 'Monitored', 'Stage 2 Prioritized', 'lib_city.code_correspondence', 'lib_brgy.code_correspondence'],
     rows: [['Province A', 'Town A', 'Village A', 'Yes', 'Yes', '1000', '1001'], ['Province A', 'Town A', 'Village B', 'Yes', 'No', '1000', '1002'], ['Province B', 'Town B', 'Village C', 'Yes', 'Yes', '2000', '2001']] };
@@ -132,7 +132,7 @@ test('import and removal of MOVs never change attendance completion or backlog',
 test('activity bars display independent assessment states and zero targets', () => {
   const c = context(), app = fs.readFileSync(path.join(ROOT,'src/app.js'),'utf8');
   c.attr = String;
-  vm.runInContext(app.slice(app.indexOf('function activityProgressSum('), app.indexOf('function quotaMiniProgressBar(')),c);
+  vm.runInContext(app.slice(app.indexOf('function activityProgressSum('), app.indexOf('// ---- CRIP activity map')),c);
   load(c,[tracker(c)]); c.LOADED.activityTracker = {};
   let html = c.activityProgressBars({expected:2,encoded:2,complete:1,movsReady:0},1);
   assert.ok(html.includes('2/2 · 100%')); assert.ok(html.includes('1/2 · 50%')); assert.ok(html.includes('Not assessed'));

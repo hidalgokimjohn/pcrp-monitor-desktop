@@ -15,7 +15,7 @@ function context() {
     $: () => null, go() {}, toast() {}, loadReferenceTables() {}, homeLabel: () => 'Test', today: () => '2026-11-04' };
   c.window = c;
   vm.createContext(c);
-  ['vendor/monitor/Code.js', 'vendor/monitor/Store.js', 'vendor/monitor/WebApp.js', 'src/runtime.js', 'src/activity-tracker.js', 'src/verify.js', 'src/saved.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), c, { filename: f }));
+  ['src/router.js','src/actions.js','vendor/monitor/Code.js', 'vendor/monitor/Store.js', 'vendor/monitor/WebApp.js', 'src/runtime.js', 'src/activity-tracker.js', 'src/verify.js', 'src/saved.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), c, { filename: f }));
   c.zipText = async e => !e ? null : (e.method === 0 ? Buffer.from(e.data) : zlib.inflateRawSync(e.data)).toString('utf8');
   c.TABS.Baseline = { headers: ['Province', 'Municipality', 'Barangay', 'Monitored', 'Stage 2 Prioritized'],
     rows: [['Province A', 'Town A', 'Village A', 'Yes', 'Yes'], ['Province A', 'Town A', 'Buena Gracia', 'Yes', 'Yes'], ['Province B', 'Town B', 'Village B', 'Yes', 'Yes']] };

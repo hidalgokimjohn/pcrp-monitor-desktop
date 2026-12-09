@@ -54,8 +54,10 @@ function movAttachmentExportRows(data, scope) {
     return [a.province, a.municipality, a.barangay, a.category, a.activityId, a.typeId, a.label, a.filename, a.mime, a.dateStart, a.dateEnd, a.uploaded || '', a.path, a.sourceRows.join('; ')];
   }));
 }
-document.addEventListener('click', function (event) {
-  var el = event.target.closest('[data-act="mov-copy"]'); if (!el) return;
-  var a = movGetData().byAttachmentKey[el.getAttribute('data-key')];
-  if (a && movInScope(a)) navigator.clipboard.writeText(a.path).then(function () { toast('KCIS path copied.'); }).catch(function () { toast(a.path); });
+registerActions('mov-ui.js', {
+  owns: ['mov-copy'],
+  click: function (act, v, el, event) {
+    var a = movGetData().byAttachmentKey[el.getAttribute('data-key')];
+    if (a && movInScope(a)) navigator.clipboard.writeText(a.path).then(function () { toast('KCIS path copied.'); }).catch(function () { toast(a.path); });
+  }
 });

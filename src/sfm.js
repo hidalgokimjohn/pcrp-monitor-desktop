@@ -635,10 +635,10 @@ function sfmExport() {
   toast('Saved ' + name + '. It holds names: keep it under the Data Privacy Act.');
 }
 
-document.addEventListener('click', function (event) {
-  var el = event.target.closest && event.target.closest('[data-act^="sfm-"]');
-  if (!el) return;
-  var act = el.getAttribute('data-act'), v = el.getAttribute('data-v');
+registerActions('sfm.js', { owns: ['sfm-'], click: sfmClickAction, change: sfmChangeAction, input: sfmInputAction });
+registerPage('sfm', { owner: 'sfm.js', render: function () { renderSfm(); } });
+
+function sfmClickAction(act, v, el, event) {
   if (act === 'sfm-view') { SFM_UI.view = v; SFM_UI.page = 0; sfmPersist(); renderSfm(); }
   else if (act === 'sfm-import') go('settings');
   else if (act === 'sfm-flag') sfmShow({ flag: v });
@@ -658,22 +658,27 @@ document.addEventListener('click', function (event) {
   else if (act === 'sfm-place-clear') { SFM_UI.places.q = ''; renderSfm(); }
   else if (act.indexOf('sfm-report-') === 0) sfmReportAction(act.slice(11), el);
   else if (act === 'sfm-export') sfmExport();
-});
+}
 document.addEventListener('keydown', function (event) {
   if (event.key !== 'Enter' || !event.target.matches || !event.target.matches('tr[data-act^="sfm-"]')) return;
   event.target.click();
 });
-document.addEventListener('change', function (event) {
-  var el = event.target;
-  if (el.getAttribute && el.getAttribute('data-act') === 'sfm-r') { sfmReportSet(el.getAttribute('data-k'), el.type === 'checkbox' ? el.checked : el.value); return; }
-  if (!el.getAttribute || el.getAttribute('data-act') !== 'sfm-f') return;
+function sfmChangeAction(act, v, el, event) {
+  if (act === 'sfm-r') { sfmReportSet(el.getAttribute('data-k'), el.type === 'checkbox' ? el.checked : el.value); return; }
+  if (act !== 'sfm-f') return;
   var k = el.getAttribute('data-k');
   if (k === 'sort') SFM_UI.sort = el.value; else SFM_UI.f[k] = el.value;
   SFM_UI.page = 0; renderSfm();
-});
+}
+
+function sfmInputAction(act, v, el, event) {
+  if (act === 'sfm-rt') sfmReportSet(el.getAttribute('data-k'), el.value, true);
+}
+
+// The two search boxes key on their id, not data-act, so they are not the
+// dispatcher's business.
 document.addEventListener('input', function (event) {
   if (event.target.id === 'sfm-place-search') { SFM_UI.places.q = event.target.value; sfmRefreshPlaces(); return; }
-  if (event.target.getAttribute && event.target.getAttribute('data-act') === 'sfm-rt') { sfmReportSet(event.target.getAttribute('data-k'), event.target.value, true); return; }
   if (event.target.id !== 'sfm-search') return;
   SFM_UI.q = event.target.value; SFM_UI.page = 0;
   var list = $('sfm-list');

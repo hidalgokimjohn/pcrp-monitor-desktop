@@ -16,7 +16,7 @@ function context() {
   c.pctText=v=>v===null||v===undefined?'—':(Math.round(v*1000)/10).toFixed(1)+'%';
   c.activityProgressSum=items=>items.reduce((t,x)=>{['expected','encoded','complete','movsReady','movSubmitted','movRequired','movBacklog'].forEach(k=>{t[k]+=x[k]||0;});return t;},{expected:0,encoded:0,complete:0,movsReady:0,movSubmitted:0,movRequired:0,movBacklog:0});
   c.window=c;vm.createContext(c);
-  ['vendor/monitor/Code.js','vendor/monitor/Store.js','vendor/monitor/WebApp.js','src/runtime.js','src/activity-tracker.js','src/mov-core.js','src/people.js','src/mov-ui.js','src/municipality-profile.js'].forEach(f=>vm.runInContext(fs.readFileSync(path.join(ROOT,f),'utf8'),c,{filename:f}));
+  ['src/router.js','src/actions.js','vendor/monitor/Code.js','vendor/monitor/Store.js','vendor/monitor/WebApp.js','src/runtime.js','src/activity-tracker.js','src/mov-core.js','src/people.js','src/mov-ui.js','src/municipality-profile.js'].forEach(f=>vm.runInContext(fs.readFileSync(path.join(ROOT,f),'utf8'),c,{filename:f}));
   c.TABS.Baseline={headers:['Province','Municipality','Barangay','Monitored','Stage 2 Prioritized','lib_city.code_correspondence','lib_brgy.code_correspondence'],rows:[
     ['Province A','Town','Village A','Yes','Yes','1000','1001'],['Province A','Town','Village B','Yes','No','1000','1002'],['Province B','Town','Other village','Yes','Yes','2000','2001']]};
   c.TABS.Activities={headers:['Seq','Code','KCIS Name','Label','Level','Households','Field conduct','Stage','Prioritized'],rows:c.DEFAULT_ACTIVITIES.map(a=>[a.seq,a.code,a.name,a.label,a.level,a.households?'Yes':'No',a.field,a.stage,a.prioOnly?'Yes':'No'])};

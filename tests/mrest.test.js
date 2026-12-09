@@ -13,7 +13,7 @@ function context() {
     $: () => null, toast() {}, go() {}, loadReferenceTables() {}, setTabsEnabled() {}, renderStatus() {}, renderImport() {}, updateTabBadges() {},
     BUILT_IN: { monitorVersion: 'test' }, PEOPLE: null };
   c.window = c; vm.createContext(c);
-  ['vendor/monitor/Code.js', 'vendor/monitor/Store.js', 'vendor/monitor/WebApp.js', 'src/runtime.js', 'src/activity-tracker.js', 'src/mov-core.js', 'src/people.js', 'src/verify.js', 'src/saved.js']
+  ['src/router.js', 'src/actions.js', 'vendor/monitor/Code.js', 'vendor/monitor/Store.js', 'vendor/monitor/WebApp.js', 'src/runtime.js', 'src/activity-tracker.js', 'src/mov-core.js', 'src/people.js', 'src/verify.js', 'src/saved.js']
     .forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), c, { filename: f }));
   c.attr = c.esc = s => String(s == null ? '' : s);
   c.TABS.Baseline = { headers: ['Province', 'Municipality', 'Barangay', 'Monitored'],

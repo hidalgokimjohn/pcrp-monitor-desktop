@@ -10,7 +10,7 @@ function context(){
   document:{addEventListener(){}},navigator:{},STATE:{computed:false,stage:1,page:'profile'},S:{overview:null},LOADED:{},IMPORT_ERRORS:[],
   preferences:{},prefs:()=>c.preferences,savePrefs:p=>{c.preferences=p;},today:()=> '2026-11-15'};
  c.window=c;vm.createContext(c);
- ['vendor/monitor/Code.js','vendor/monitor/Store.js','vendor/monitor/WebApp.js','src/runtime.js','src/activity-tracker.js','src/mov-core.js'].forEach(f=>vm.runInContext(fs.readFileSync(path.join(ROOT,f),'utf8'),c,{filename:f}));
+ ['src/router.js','src/actions.js','vendor/monitor/Code.js','vendor/monitor/Store.js','vendor/monitor/WebApp.js','src/runtime.js','src/activity-tracker.js','src/mov-core.js'].forEach(f=>vm.runInContext(fs.readFileSync(path.join(ROOT,f),'utf8'),c,{filename:f}));
  vm.runInContext(fs.readFileSync(path.join(ROOT,'vendor/monitor/JS_Health.html'),'utf8').match(/<script>([\s\S]*?)<\/script>/)[1],c);
  c.TABS.Baseline={headers:['Province','Municipality','Barangay','Monitored','Stage 2 Prioritized'],rows:[['Province A','Town','Village A','Yes','Yes'],['Province A','Town','Village B','Yes','Yes'],['Province A','Town','Village C','Yes','No']]};
  c.TABS.Activities={headers:['Seq','Code','KCIS Name','Label','Level','Households','Field conduct','Stage','Prioritized'],rows:c.DEFAULT_ACTIVITIES.map(a=>[a.seq,a.code,a.name,a.label,a.level,a.households?'Yes':'No',a.field,a.stage,a.prioOnly?'Yes':'No'])};

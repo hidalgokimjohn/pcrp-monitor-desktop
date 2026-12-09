@@ -8,7 +8,7 @@ const ROOT = path.join(__dirname, '..');
 function context() {
   const c = { console, document: { addEventListener() {} }, prefs: () => ({}), savePrefs() {}, today: () => '2026-12-09' };
   c.window = c; vm.createContext(c);
-  ['vendor/monitor/Code.js', 'src/clearance.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), c, { filename: f }));
+  ['src/router.js','src/actions.js','vendor/monitor/Code.js', 'src/clearance.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), c, { filename: f }));
   return c;
 }
 
@@ -138,7 +138,14 @@ test('the build inlines the clearance module and the app routes its page', () =>
   assert.ok(html.includes('/*@@CLEARANCE@@*/'));
   assert.ok(html.includes('data-page="clearance"') && html.includes('id="clr-body"'));
   assert.ok(build.includes("'clearance.js'"));
-  assert.ok(fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8').includes("STATE.page === 'clearance') renderClearance()"));
+  // The module claims its own page and its own data-act namespace, rather than
+  // the app shell naming it in an if/else.
+  const c = context();
+  assert.equal(c.registeredPages().join(','), 'clearance');
+  assert.equal(c.pageFor('clearance').owner, 'clearance.js');
+  assert.equal(c.registeredActions().map(a => a.pattern + '=' + a.owner).join(','), 'clr-=clearance.js');
+  assert.equal(c.actionOwnerFor('clr-print').owner, 'clearance.js');
+  assert.equal(c.actionOwnerFor('kpi-export'), null);
 });
 
 test('the promissory note names the person, area, items and date, and asks only for what is lacking', () => {

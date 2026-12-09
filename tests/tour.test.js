@@ -13,7 +13,8 @@ function context() {
     esc: s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;'), attr: s => String(s == null ? '' : s), today: () => '2026-12-10' };
   c.prefs = () => c.preferences; c.savePrefs = p => { c.preferences = p; };
   vm.createContext(c);
-  vm.runInContext(fs.readFileSync(path.join(ROOT, 'src/tour.js'), 'utf8'), c, { filename: 'src/tour.js' });
+  ['src/router.js', 'src/actions.js', 'src/tour.js']
+    .forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), c, { filename: f }));
   c.menu = menu;
   return c;
 }

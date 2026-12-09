@@ -14,7 +14,7 @@ function context(){
  c.attr=c.esc;c.icon=()=>'';c.refreshIcons=()=>{};c.movOption=(v,t,s)=>'<option value="'+c.esc(v)+'"'+(s?' selected':'')+'>'+c.esc(t)+'</option>';
  c.baselineMunis=()=>[{province:'Province A',municipality:'Town One',barangays:2},{province:'Province A',municipality:'Town Two',barangays:1},{province:'Province B',municipality:'Quiet Town',barangays:1}];
  c.window=c;vm.createContext(c);
- ['vendor/monitor/Code.js','src/runtime.js','src/sfm.js','src/sfm-report.js'].forEach(f=>vm.runInContext(fs.readFileSync(path.join(ROOT,f),'utf8'),c,{filename:f}));
+ ['src/router.js','src/actions.js','vendor/monitor/Code.js','src/runtime.js','src/sfm.js','src/sfm-report.js'].forEach(f=>vm.runInContext(fs.readFileSync(path.join(ROOT,f),'utf8'),c,{filename:f}));
  return c;
 }
 let seq=0;

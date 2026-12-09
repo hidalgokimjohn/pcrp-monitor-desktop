@@ -181,17 +181,23 @@ function guideMenuToggle(open) {
   if (show) renderGuideMenu();
   menu.hidden = !show; btn.setAttribute('aria-expanded', String(show));
 }
+registerActions('tour.js', {
+  owns: ['guide-'],
+  click: function (act, v, el, e) {
+    if (act === 'guide-start') { guideMenuToggle(false); guideStart(el.getAttribute('data-v')); }
+    else if (act === 'guide-next') guideMove(1);
+    else if (act === 'guide-back') guideMove(-1);
+    else if (act === 'guide-finish') guideFinish();
+    else if (act === 'guide-close') guideClose();
+  }
+});
+
+// The Guides button and closing the menu by clicking away are not data-act
+// controls, so they keep their own listener.
 document.addEventListener('click', function (e) {
-  var el = e.target.closest && e.target.closest('[data-act], #btn-guides');
   var menu = document.getElementById('guide-menu');
   if (menu && !menu.hidden && !(e.target.closest && e.target.closest('#guide-menu, #btn-guides'))) guideMenuToggle(false);
-  if (!el) return;
-  if (el.id === 'btn-guides') { guideMenuToggle(); return; }
-  var act = el.getAttribute('data-act');
-  if (act === 'guide-start') { guideMenuToggle(false); guideStart(el.getAttribute('data-v')); }
-  else if (act === 'guide-next') guideMove(1);
-  else if (act === 'guide-back') guideMove(-1);
-  else if (act === 'guide-finish') guideFinish();
-  else if (act === 'guide-close') guideClose();
+  var btn = e.target.closest && e.target.closest('#btn-guides');
+  if (btn) guideMenuToggle();
 });
 document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !GUIDE_RUN) guideMenuToggle(false); });

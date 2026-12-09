@@ -1388,19 +1388,16 @@ function renderPage() {
   try { renderPageBody(); } finally { syncStageSwitch(); }   // a deep link can change the stage while rendering
 }
 function renderPageBody() {
-  if (STATE.page === 'profile') renderMunicipalityProfile();
-  else if (STATE.page === 'kpis') renderKpis();
-  else if (STATE.page === 'volunteers') renderVolunteers();
-  else if (STATE.page === 'brest') renderBrest();
-  else if (STATE.page === 'cspmc') renderCspmc();
-  else if (STATE.page === 'mrest') renderMrest();
-  else if (STATE.page === 'sfm') renderSfm();
-  else if (STATE.page === 'clearance') renderClearance();
-  else if (STATE.page === 'verify') renderVerify();
-  else if (STATE.page === 'health') renderHealth();
-  else if (STATE.page === 'settings' || STATE.page === 'import') renderSettings();
-  else renderSettings();
+  var def = pageFor(STATE.page);
+  if (def) def.render();
 }
+
+// The shell's own pages. Every other page is claimed by the module that draws
+// it; see registerPage in router.js.
+registerPage('settings', { owner: 'app.js', render: function () { renderSettings(); } });
+registerPage('import', { owner: 'app.js', render: function () { renderSettings(); } });
+// The Data Health page comes from the monitor layer, which is not a module here.
+registerPage('health', { owner: 'app.js (vendor/monitor/JS_Health.html)', render: function () { renderHealth(); } });
 
 function setTabsEnabled(on) {
   // The stage switch sits in the tab band but is not a page tab; syncStageSwitch owns its state.
@@ -1788,31 +1785,6 @@ function activityProgressBars(t, stage) {
       '<div class="activity-progress-track" role="img" aria-label="' + attr(r.label + ': ' + value) + '"><i style="width:' + (r.assessed ? rate : 0) + '%"></i></div></div>';
   }).join('') + '</div>';
 }
-function quotaMiniProgressBar(count, total, targetRate, targetLabel) {
-  if (!total || total <= 0) {
-    return '<span class="tiny text-muted">—</span>';
-  }
-  var rate = count / total;
-  var pct = Math.max(0, Math.min(100, Math.round(rate * 100)));
-  var isMet = rate >= targetRate;
-  var statusCls = isMet ? 'is-met' : 'is-below';
-  var colorVar = isMet ? 'var(--good-text)' : 'var(--warn-text)';
-  var targetPct = Math.round(targetRate * 100);
-
-  return (
-    '<div class="quota-mini-cell" title="' + attr(n(count) + ' of ' + n(total) + ' (' + pct + '%). ' + targetLabel) + '">' +
-      '<div class="quota-label-row">' +
-        '<strong style="color:' + colorVar + '">' + n(count) + ' <span class="tiny" style="font-size:10.5px">(' + pct + '%)</span></strong>' +
-        '<span class="tiny muted" style="font-size:9.5px">' + targetPct + '% req</span>' +
-      '</div>' +
-      '<div class="quota-progress-wrap">' +
-        '<div class="quota-progress-bar ' + statusCls + '" style="width:' + pct + '%;' + (isMet ? 'background:var(--good);' : 'background:var(--warn);') + '"></div>' +
-        '<div class="quota-threshold-marker" style="left:' + targetPct + '%;" title="Target: ' + targetPct + '%"></div>' +
-      '</div>' +
-    '</div>'
-  );
-}
-
 // ---- CRIP activity map (KCIS prerequisites) ----------------------------------
 // From the KCIS activity library export of 4 Dec 2026 (PCRP activity class): each activity's
 // KCIS ID, level and Prerequisite Ids. KCIS lists the prerequisites but does not enforce them.
@@ -2255,10 +2227,21 @@ function exportExcel() {
 
 // ---- events -------------------------------------------------------------------
 
-document.addEventListener('click', function (ev) {
-  var t = ev.target.closest('[data-act]');
-  if (!t) return;
-  var act = t.getAttribute('data-act'), v = t.getAttribute('data-v');
+// The shell's own controls. These are the unprefixed names: the app frame owns
+// them, every page module namespaces its own (see registerActions in actions.js).
+registerActions('app.js', {
+  owns: ['baseline-reset', 'dqa-jump', 'dqa-return', 'evaldate-clear', 'field', 'go', 'health-open',
+    'home-cancel', 'home-edit', 'home-save', 'im-evaldate', 'muni', 'open-lacking', 'open-updates',
+    'p-open', 'prov', 'prov-select', 'role-pick', 'sec-', 'st-reset', 'st-sort', 'stage', 'update-'],
+  // Handled by a listener on their own container, not by the dispatcher:
+  // the role cards inside the scope dialog, the stage switch in the tab band,
+  // and the scope pill in the footer.
+  scoped: ['dlg-role-pick', 'global-stage', 'open-scope'],
+  click: appClickAction,
+  change: appChangeAction
+});
+
+function appClickAction(act, v, t, ev) {
   if (t.tagName === 'SELECT') return;
   if (act === 'stage') { STATE.stage = Number(v); renderPage(); }
   else if (act === 'prov') { STATE.prov = v || ''; renderPage(); updateTabBadges(); }
@@ -2470,7 +2453,7 @@ document.addEventListener('click', function (ev) {
     var bkey = t.getAttribute('data-brgy') || (t.closest('[data-brgy]') && t.closest('[data-brgy]').getAttribute('data-brgy'));
     openLackingModal(bkey);
   }
-});
+}
 document.addEventListener('keydown', function (ev) {
   if (ev.key === 'Enter' && ev.target && ev.target.id === 'lock-pin-input') {
     var btn = $('btn-unlock-session');
@@ -2482,9 +2465,7 @@ document.addEventListener('keydown', function (ev) {
     if (th) { ev.preventDefault(); th.click(); return; }
   }
 });
-document.addEventListener('change', function (ev) {
-  var t = ev.target;
-  var act = t.getAttribute && t.getAttribute('data-act');
+function appChangeAction(act, v, t, ev) {
   if (act === 'prov-select') { STATE.prov = t.value; renderPage(); updateTabBadges(); }
   else if (act === 'im-evaldate') {
     var q = prefs(); q.evalDate = t.value || ''; delete q.evalDateFromSave; savePrefs(q);
@@ -2494,7 +2475,7 @@ document.addEventListener('change', function (ev) {
     var p = prefs(); p.field = p.field || {}; p.field[t.getAttribute('data-v')] = t.value; savePrefs(p);
     toast('Field conduct saved' + (STATE.computed ? '; recomputing.' : '.')); afterSettingsChange();
   }
-});
+}
 
 // Close <dialog> when clicking its backdrop
 ['memo-dialog', 'person-dialog', 'scope-dialog', 'delta-dialog', 'lacking-dialog'].forEach(function (id) {

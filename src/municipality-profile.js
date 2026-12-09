@@ -2159,10 +2159,15 @@ var PROFILE_RETURN_PAGES = ['health', 'volunteers', 'mrest'];
 onAfterPageRender(function (page) {
   if (PROFILE_RETURN_PAGES.indexOf(page) !== -1) profileAddReturnLink(page);
 });
-document.addEventListener('click', function (event) {
-  var button = event.target.closest('[data-act]'); if (!button) return;
-  var action = button.getAttribute('data-act'), value = button.getAttribute('data-v') || '';
-  if (action.indexOf('profile-') !== 0) return;
+registerActions('municipality-profile.js', {
+  owns: ['profile-'],
+  click: profileClickAction,
+  change: profileChangeAction
+});
+registerPage('profile', { owner: 'municipality-profile.js', render: function () { renderMunicipalityProfile(); } });
+
+function profileClickAction(action, value, button, event) {
+  value = value || '';
   try {
     if (action === 'profile-activity') profileSelectActivity(value);
     else if (action === 'profile-view') { PROFILE_STATE.view = value === 'checklist' ? 'checklist' : 'status'; profilePersist(); renderMunicipalityProfile(); }
@@ -2228,7 +2233,12 @@ document.addEventListener('click', function (event) {
       downloadCsv('PCRP_' + exportModel.municipality.replace(/[^a-z0-9]+/gi, '_') + '_Stage' + PROFILE_STATE.stage + '_Activity_MOV_checklist.csv', csvOf(profileMapExportRows(exportModel)));
     }
   } catch (error) { toast(error.message); console.error(error); }
-});
+}
+
+function profileChangeAction(action, value, el, event) {
+  if (action === 'profile-municipality') openMunicipalityProfile(el.value);
+  else if (action === 'profile-barangay-select') { profileClosePanel(false); PROFILE_STATE.barangay = el.value; profilePersist(); renderMunicipalityProfile(); }
+}
 // Profile view tabs: arrow keys, Home and End move between tabs and open them.
 document.addEventListener('keydown', function (event) {
   var tab = event.target.closest && event.target.closest('.profile-home-tabs [role="tab"]'); if (!tab) return;
@@ -2238,13 +2248,14 @@ document.addEventListener('keydown', function (event) {
   event.preventDefault();
   tabs[(next + tabs.length) % tabs.length].click();
 });
+// The profile's filter selects key on their own data-profile-* attributes rather
+// than data-act, so they are not the dispatcher's business; the two that do use
+// data-act moved to profileChangeAction above.
 document.addEventListener('change', function (event) {
-  var field = event.target.getAttribute('data-profile-filter'), action = event.target.getAttribute('data-act');
+  var field = event.target.getAttribute('data-profile-filter');
   if (field && Object.prototype.hasOwnProperty.call(profileDefaults(), field)) { profileFilters()[field] = event.target.value; profilePersist(); renderMunicipalityProfile(); }
   else if (event.target.getAttribute('data-profile-cv-filter')) { profileCvFilters()[event.target.getAttribute('data-profile-cv-filter')] = event.target.value; profilePersist(); renderMunicipalityProfile(); }
   else if (event.target.getAttribute('data-profile-map-filter')) { profileMapFilters()[event.target.getAttribute('data-profile-map-filter')] = event.target.value; renderMunicipalityProfile(); }
-  else if (action === 'profile-municipality') openMunicipalityProfile(event.target.value);
-  else if (action === 'profile-barangay-select') { profileClosePanel(false); PROFILE_STATE.barangay = event.target.value; profilePersist(); renderMunicipalityProfile(); }
 });
 var profileDialog = $('profile-evidence-dialog');
 if (profileDialog) {

@@ -381,9 +381,10 @@ function renderKpis() {
     }).join('');
   kpiPersist(); refreshIcons(body); kpiBindHouseholdSearch(); kpiBindMrestSearch();
 }
-document.addEventListener('click', function (event) {
-  var el = event.target.closest('[data-act]'); if (!el) return;
-  var action = el.getAttribute('data-act'), value = el.getAttribute('data-v');
+registerActions('kpis.js', { owns: ['kpi-'], click: kpiClickAction, change: kpiChangeAction });
+registerPage('kpis', { owner: 'kpis.js', render: function () { renderKpis(); } });
+
+function kpiClickAction(action, value, el, event) {
   if (action === 'kpi-context') openKpiPage(el.getAttribute('data-section'), undefined, el.getAttribute('data-scope') || '');
   else if (action === 'kpi-section') { KPI_UI.section = value; kpiPersist(); renderKpis(); }
   else if (action === 'kpi-target') kpiOpenTarget(value);
@@ -416,10 +417,10 @@ document.addEventListener('click', function (event) {
     downloadCsv('PCRP_KPI_household_participation_' + (KPI_UI.hhView || 'municipal') + (KPI_UI.hhBelow && KPI_UI.hhView === 'barangay' ? '_below70' : '') + '_' + stamp() + '.csv', csvOf(kpiHouseholdRows(data, KPI_UI.hhView || 'municipal')));
   }
   else if (action === 'kpi-export') downloadCsv('PCRP_KPI_' + KPI_UI.section + '_' + stamp() + '.csv', csvOf(kpiExportRows(kpiCollect(kpiScope(), KPI_UI.stage), KPI_UI.section)));
-});
-document.addEventListener('change', function (event) {
-  var action = event.target.getAttribute('data-act');
-  if (action === 'kpi-scope') KPI_UI.scope = event.target.value;
+}
+
+function kpiChangeAction(action, value, el, event) {
+  if (action === 'kpi-scope') KPI_UI.scope = el.value;
   else return;
   kpiPersist(); renderKpis();
-});
+}
