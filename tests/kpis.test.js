@@ -152,6 +152,26 @@ test('household participation breakdown covers every assembly at municipal and b
  assert.equal(decodeURIComponent(mail.mailto.split('&body=')[1]),mail.body);
  assert.ok(mail.gmail.startsWith('https://mail.google.com/mail/?view=cm&fs=1&su='));
 });
+test('barangay level can show only the barangays below 70% in at least one assembly',()=>{
+ const c=context();
+ c.TABS.Baseline.rows.push(['Province A','Town','Village C','Yes','No']);
+ // Village A meets the 1st BA target (80%); Village C does not (25%).
+ load(c,[households(c,'Province A',100,80),tracker(c,{Barangay:'Village C','BA Participation - Total HH in Barangay':40,'BA Participation - Total HH Represented':10})]);
+ c.esc=v=>String(v??'');c.attr=c.esc;
+ const t=c.kpiCollect('m:Province A|Town',1),d=c.kpiCollect('',1);
+ assert.match(c.kpiHouseholdView(t,'barangay'),/data-act="kpi-hh-below" data-v="1" aria-pressed="false">Below 70% only <b>1<\/b><\/button>/,'the chip counts them');
+ assert.doesNotMatch(c.kpiHouseholdView(d,'municipal'),/kpi-hh-below/,'barangay level only');
+ c.KPI_UI.hhBelow=true;
+ const low=c.kpiHouseholdView(t,'barangay');
+ assert.match(low,/<th scope="row">Village C<\/th>/);assert.doesNotMatch(low,/<th scope="row">Village A<\/th>/,'80% meets the target');
+ assert.match(low,/1 of 2 barangays shown/);assert.match(low,/data-v="" aria-pressed="true">Below 70% only/);assert.match(low,/Town \(municipal\)/,'the municipal total stays');
+ assert.equal(c.kpiHouseholdRows(t,'barangay').length,2,'the CSV holds the barangay below 70%');
+ assert.match(c.kpiHouseholdReportHtml(t,'barangay'),/Filtered to barangays below 70% in at least one assembly: 1 of 2 barangays/);
+ assert.match(Array.from(c.kpiHouseholdEmailSummary(t,'barangay',c.kpiHhOptions())).pop(),/lists the 1 of 2 barangays below 70% in at least one assembly/);
+ c.KPI_UI.hhSearch='village a';assert.match(c.kpiHouseholdView(t,'barangay'),/No barangay matching “village a” is below 70% in any assembly/);
+ c.KPI_UI.hhSearch='';assert.equal(c.kpiHouseholdRows(d,'municipal').length,3,'the municipal level ignores it');
+ c.kpiPersist();assert.equal(c.preferences.kpiDashboard.hhBelow,undefined,'not saved, like the search');
+});
 test('the card opens the breakdown and the choice is remembered',()=>{
  const c=context();load(c,[households(c)]);const body={innerHTML:''};c.$=id=>id==='kpi-body'?body:null;c.refreshIcons=()=>{};c.esc=v=>String(v??'');c.attr=c.esc;
  c.KPI_UI.scope='m:Province A|Town';c.renderKpis();

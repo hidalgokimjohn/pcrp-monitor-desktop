@@ -1,5 +1,5 @@
 // Official PCRP KPIs only: SM7 section 2.4, Results Matrix and Indicator Documentation.
-var KPI_UI = { scope: '', stage: 1, section: 'households', hhView: '', hhSort: '', hhDir: 1, hhSearch: '', mrView: false, mrSearch: '' };
+var KPI_UI = { scope: '', stage: 1, section: 'households', hhView: '', hhSort: '', hhDir: 1, hhSearch: '', hhBelow: false, mrView: false, mrSearch: '' };
 var KPI_HH_VIEWS = { municipal: 'Municipal level', barangay: 'Barangay level' };
 var KPI_RESTORED = false;
 var KPI_SECTIONS = { households: 'Household participation', mrest: 'MResTs (KPI 1.10, institutionalization)' };
@@ -29,7 +29,7 @@ function kpiRestore() {
   KPI_UI.hhDir = saved.hhDir === -1 ? -1 : 1;
   KPI_UI.mrView = saved.mrView === true;
 }
-function kpiPersist() { var p = prefs(); p.kpiDashboard = Object.assign({}, KPI_UI); delete p.kpiDashboard.hhSearch; delete p.kpiDashboard.mrSearch; savePrefs(p); }
+function kpiPersist() { var p = prefs(); p.kpiDashboard = Object.assign({}, KPI_UI); delete p.kpiDashboard.hhSearch; delete p.kpiDashboard.hhBelow; delete p.kpiDashboard.mrSearch; savePrefs(p); }
 function openKpiPage(section, municipality, scope) {
   kpiRestore();
   KPI_UI.section = kpiSection(section);
@@ -146,7 +146,8 @@ function kpiHouseholdView(data, view) {
   if (!hh.assemblies.length || !hh.munis.length) return html + '<div class="msg info">No barangay assembly or municipality in this area.</div></section>';
   var opts = kpiHhOptions(), layout = kpiHouseholdLayout(hh, view, opts), what = view === 'municipal' ? 'municipalities' : 'barangays';
   var tools = '<div class="kpi-hh-tools"><label class="field psearch"><span class="sr-only">Find in this table</span><input id="kpi-hh-search" type="search" value="' + attr(opts.search) + '" placeholder="' + (view === 'municipal' ? 'Find municipality or province…' : 'Find barangay, municipality or province…') + '" aria-label="Find in this table"></label>' +
-    '<span class="tiny muted" aria-live="polite">' + (opts.search ? n(layout.shown) + ' of ' + n(layout.total) + ' ' + what + ' shown' : n(layout.total) + ' ' + what) + '</span>' +
+    (view === 'barangay' ? profileChip('kpi-hh-below', opts.below ? '' : '1', 'Below 70% only', kpiHouseholdLayout(hh, view, Object.assign({}, opts, { below: true })).shown, opts.below) : '') +
+    '<span class="tiny muted" aria-live="polite">' + (opts.search || (opts.below && view === 'barangay') ? n(layout.shown) + ' of ' + n(layout.total) + ' ' + what + ' shown' : n(layout.total) + ' ' + what) + '</span>' +
     (opts.sort ? '<button type="button" class="link" data-act="kpi-hh-sort" data-v="">Default order</button>' : '<span class="tiny muted">Select a column heading to sort.</span>') + '</div>';
   return html + tools + '<div class="table-wrap kpi-hh-wrap"><table class="kpi-hh-table">' + kpiHouseholdTable(data, hh, view, tracker, false, opts) + '</table></div></section>';
 }
@@ -172,7 +173,9 @@ function kpiSortLabel(hh, sort) {
   return a ? a.label.replace(/\s*\(.*\)$/, '') + ' rate' : '';
 }
 /** Search and sort chosen on the page; the table, the printed report and the CSV all follow them. */
-function kpiHhOptions() { return { search: KPI_UI.hhSearch || '', sort: KPI_UI.hhSort || '', dir: KPI_UI.hhDir === -1 ? -1 : 1 }; }
+/** below: barangay level only, the barangays with at least one assembly under the 70% target. */
+function kpiHhOptions() { return { search: KPI_UI.hhSearch || '', sort: KPI_UI.hhSort || '', dir: KPI_UI.hhDir === -1 ? -1 : 1, below: !!KPI_UI.hhBelow }; }
+function kpiHhBelow(rates) { return rates.some(function (r) { return r !== null && r < PROFILE_QUORUM; }); }
 /** Orders places by name, province or one assembly's rate; places without a rate always go last. */
 function kpiHhOrder(items, opts, codes) {
   var sort = opts.sort, dir = opts.dir, i = codes.indexOf(sort);
@@ -205,7 +208,7 @@ function kpiHouseholdLayout(hh, view, opts) {
     total += m.barangays.length;
     var items = m.barangays.map(function (b, j) {
       return { b: b, j: j, name: b.barangay, province: m.province, rates: hh.assemblies.map(function (a) { var c = kpiHouseholdCell(m, a.code, j); return c && (c.status === 'met' || c.status === 'below') ? c.rate : null; }) };
-    }).filter(function (it) { return whole || has(it.name); });
+    }).filter(function (it) { return (whole || has(it.name)) && (!opts.below || kpiHhBelow(it.rates)); });
     shown += items.length;
     return { r: r, name: m.municipality, province: m.province, items: kpiHhOrder(items, opts, codes) };
   }).filter(function (g) { return g.items.length; });
@@ -243,7 +246,9 @@ function kpiHouseholdTable(data, hh, view, tracker, print, opts) {
         kpiHhRow(esc(m.municipality) + ' (municipal)', areaCells(g.r.cells), 'kpi-hh-total') + '</tbody>';
     }).join('');
   }
-  if (!layout.shown) body = '<tbody><tr><td class="kpi-hh-empty" colspan="' + span + '">No ' + (municipal ? 'municipality or province' : 'barangay, municipality or province') + ' matches “' + esc(opts.search) + '”.</td></tr></tbody>';
+  if (!layout.shown) body = '<tbody><tr><td class="kpi-hh-empty" colspan="' + span + '">' + (!municipal && opts.below
+    ? 'No barangay' + (opts.search ? ' matching “' + esc(opts.search) + '”' : '') + ' is below 70% in any assembly.'
+    : 'No ' + (municipal ? 'municipality or province' : 'barangay, municipality or province') + ' matches “' + esc(opts.search) + '”.') + '</td></tr></tbody>';
   return '<thead>' + head + '</thead>' + body;
 }
 /** Printed household participation report: the open level of the breakdown for the area chosen on the KPI page. */
@@ -251,7 +256,8 @@ function kpiHouseholdReportHtml(data, view, opts) {
   opts = opts || kpiHhOptions();
   var hh = kpiHouseholdData(data.models), tracker = !!LOADED.activityTracker && STATE.computed, scope = kpiScopeLabel(data.scope);
   var layout = kpiHouseholdLayout(hh, view, opts), sorted = kpiSortLabel(hh, opts.sort);
-  var shaped = (opts.search ? ' · Filtered by “' + esc(opts.search) + '”: ' + n(layout.shown) + ' of ' + n(layout.total) + (view === 'municipal' ? ' municipalities' : ' barangays') : '') +
+  var below = opts.below && view === 'barangay';
+  var shaped = (opts.search || below ? ' · Filtered' + (below ? ' to barangays below 70% in at least one assembly' : '') + (opts.search ? (below ? ' and' : ' by') + ' “' + esc(opts.search) + '”' : '') + ': ' + n(layout.shown) + ' of ' + n(layout.total) + (view === 'municipal' ? ' municipalities' : ' barangays') : '') +
     (sorted ? ' · Sorted by ' + esc(sorted) + (opts.dir === 1 ? ', ascending' : ', descending') : '');
   var strip = hh.assemblies.map(function (a, i) {
     var q = hh.total[i], off = !tracker || q.rate === null;
@@ -290,7 +296,8 @@ function kpiHouseholdEmailSummary(data, view, opts) {
       pctText(q.rate) + ' (' + n(q.present) + ' of ' + n(q.listed) + ' households; ' + n(q.reporting) + (q.reporting === 1 ? ' barangay' : ' barangays') + ' reporting, ' + n(q.met) + ' at 70% or more)');
   });
   lines.push('Target: 70% of households represented.');
-  if (opts && opts.search) lines.push('The table lists ' + n(layout.shown) + ' of ' + n(layout.total) + (view === 'municipal' ? ' municipalities' : ' barangays') + ' matching “' + opts.search + '”.');
+  if (opts && opts.below && view === 'barangay') lines.push('The table lists the ' + n(layout.shown) + ' of ' + n(layout.total) + ' barangays below 70% in at least one assembly' + (opts.search ? ', matching “' + opts.search + '”' : '') + '.');
+  else if (opts && opts.search) lines.push('The table lists ' + n(layout.shown) + ' of ' + n(layout.total) + (view === 'municipal' ? ' municipalities' : ' barangays') + ' matching “' + opts.search + '”.');
   return lines;
 }
 /** CSV of the table as shown: the same search and order, with the household counts behind each rate. */
@@ -402,10 +409,11 @@ document.addEventListener('click', function (event) {
     kpiRestore(); KPI_UI.mrView = true; openKpiPage('mrest');
     var open = $('kpi-mr-view'); if (open && open.scrollIntoView) open.scrollIntoView({ block: 'start' });
   }
+  else if (action === 'kpi-hh-below') { KPI_UI.hhBelow = value === '1'; kpiRefreshHouseholdView(); }
   else if (action === 'kpi-hh-print') kpiPrintHouseholds();
   else if (action === 'kpi-hh-export') {
     var data = kpiCollect(kpiScope(), KPI_UI.stage);
-    downloadCsv('PCRP_KPI_household_participation_' + (KPI_UI.hhView || 'municipal') + '_' + stamp() + '.csv', csvOf(kpiHouseholdRows(data, KPI_UI.hhView || 'municipal')));
+    downloadCsv('PCRP_KPI_household_participation_' + (KPI_UI.hhView || 'municipal') + (KPI_UI.hhBelow && KPI_UI.hhView === 'barangay' ? '_below70' : '') + '_' + stamp() + '.csv', csvOf(kpiHouseholdRows(data, KPI_UI.hhView || 'municipal')));
   }
   else if (action === 'kpi-export') downloadCsv('PCRP_KPI_' + KPI_UI.section + '_' + stamp() + '.csv', csvOf(kpiExportRows(kpiCollect(kpiScope(), KPI_UI.stage), KPI_UI.section)));
 });
