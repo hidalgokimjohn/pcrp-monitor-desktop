@@ -1,0 +1,142 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const vm = require('node:vm');
+const ROOT = path.join(__dirname, '..');
+
+function context() {
+  const c = { console, document: { addEventListener() {} }, prefs: () => ({}), savePrefs() {}, today: () => '2026-12-09' };
+  c.window = c; vm.createContext(c);
+  ['vendor/monitor/Code.js', 'src/clearance.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), c, { filename: f }));
+  return c;
+}
+
+// A model in the profileModel shape: two barangays (Alpha prioritized, Beta not) and every Stage 1–2 activity.
+const READY = { ready: true, submitted: 3, required: 3, requirements: [{ name: 'Minutes', status: 'Submitted' }, { name: 'Attendance', status: 'Submitted' }] };
+function model(c, over) {
+  over = over || {};
+  const places = [{ barangay: 'Alpha', stage2Prio: true }, { barangay: 'Beta', stage2Prio: false }];
+  const activities = c.DEFAULT_ACTIVITIES.filter(a => a.stage <= 2).map(a => {
+    const municipal = a.level === 'Municipal';
+    const rows = (municipal ? [{ barangay: '' }] : places).map(p => {
+      const row = { place: { barangay: p.barangay }, expected: !a.prioOnly || p.stage2Prio === true, encoded: true, withAttendees: true, group: READY };
+      const tweak = over[a.code + '|' + (p.barangay || 'M')];
+      return tweak ? Object.assign(row, tweak) : row;
+    });
+    return { code: a.code, seq: a.seq, label: a.label, level: a.level, stage: a.stage, rows };
+  });
+  activities.push({ code: 'APPRAISAL', appraisal: true, level: 'Municipal', rows: [{ place: { barangay: '' }, expected: false, encoded: false }] });
+  return { municipality: 'Town', province: 'Prov', trackerImported: over.tracker !== false, movImported: over.movs !== false, barangays: places, activities };
+}
+const CEF = { name: 'A. Facilitator', role: 'CEF', barangays: ['Alpha'] };
+const AC = { name: 'B. Coordinator', role: 'AC', barangays: [] };
+
+test('default rules: MO to MTDR, the MTDR basic only, O&M groups and the appraisal not covered', () => {
+  const c = context(), r = c.clearanceRules({});
+  ['MREST', 'BA1', 'PROFILE', 'WALK', 'MAP', 'FGD', 'BPRVA', 'MRP', 'BDC', 'BA2', 'TR_CSPMC', 'SPDW', 'BA3'].forEach(code => assert.equal(r[code], 'full', code));
+  assert.equal(r.TDR, 'basic');
+  assert.equal(r.FOMG, 'off');
+  assert.equal(r.APPRAISAL, 'off');
+  assert.equal(c.clearanceRules({ TDR: 'full', BA1: 'off', APPRAISAL: 'full' }).TDR, 'full');
+  assert.equal(c.clearanceRules({ BA1: 'off' }).BA1, 'off');
+  assert.equal(c.clearanceRules({ APPRAISAL: 'full' }).APPRAISAL, 'off');
+  assert.equal(c.clearanceRules({ BA1: 'bogus' }).BA1, 'full');
+});
+
+test('a CEF with every covered activity complete can be signed', () => {
+  const c = context(), res = c.clearanceEvaluate(model(c), CEF, c.clearanceRules({}), '2026-12-09');
+  assert.equal(res.verdict, 'sign');
+  assert.equal(res.failed.length, 0);
+  // Barangay activities only: 1st BA, the four PRVA steps, BRVA, BDC, 2nd and 3rd BA in Alpha.
+  assert.equal(res.checked, 9);
+  assert.ok(res.passed.every(p => !p.municipal));
+});
+
+test('a missing MOV blocks signing and the gap names the form', () => {
+  const c = context();
+  const m = model(c, { 'BA1|Alpha': { group: { ready: false, requirements: [{ name: 'Minutes', status: 'Submitted' }, { name: 'Barangay Household participation form', status: 'Lacking' }, { name: 'Year 2/3', status: 'Not applicable' }] } } });
+  const res = c.clearanceEvaluate(m, CEF, c.clearanceRules({}));
+  assert.equal(res.verdict, 'do-not-sign');
+  assert.equal(res.failed.length, 1);
+  assert.equal(res.failed[0].code, 'BA1');
+  assert.deepEqual(Array.from(res.failed[0].gaps[0].forms), ['Barangay Household participation form']);
+});
+
+test('no attendees fails a complete-rule activity', () => {
+  const c = context(), res = c.clearanceEvaluate(model(c, { 'WALK|Alpha': { withAttendees: false } }), CEF, c.clearanceRules({}));
+  assert.equal(res.verdict, 'do-not-sign');
+  assert.equal(res.failed[0].gaps[0].kind, 'attendees');
+});
+
+test('the MTDR passes on basic details alone and fails when not encoded', () => {
+  const c = context();
+  const basic = model(c, { 'TDR|M': { withAttendees: false, group: { ready: false, requirements: [{ name: 'MResT Technical Review Checklist', status: 'Lacking' }] } } });
+  assert.equal(c.clearanceEvaluate(basic, AC, c.clearanceRules({})).verdict, 'sign');
+  assert.equal(c.clearanceEvaluate(basic, AC, c.clearanceRules({ TDR: 'full' })).verdict, 'do-not-sign');
+  const missing = c.clearanceEvaluate(model(c, { 'TDR|M': { encoded: false, withAttendees: false } }), AC, c.clearanceRules({}));
+  assert.equal(missing.verdict, 'do-not-sign');
+  assert.deepEqual(Array.from(missing.failed, f => f.code), ['TDR']);
+  assert.equal(missing.failed[0].gaps[0].kind, 'encoding');
+});
+
+test('a CEF is not held to municipal activities; an AC is, with every barangay', () => {
+  const c = context(), m = model(c, { 'MRP|M': { encoded: false } });
+  assert.equal(c.clearanceEvaluate(m, CEF, c.clearanceRules({})).verdict, 'sign');
+  const ac = c.clearanceEvaluate(m, AC, c.clearanceRules({}));
+  assert.equal(ac.verdict, 'do-not-sign');
+  assert.deepEqual(Array.from(ac.failed, f => f.place), ['Town (municipal)']);
+  // Alpha: 9 barangay activities; Beta (not prioritized): 6; municipal: 5 (MResT, MRP, CSPMC training, SPDW, MTDR).
+  assert.equal(ac.checked, 20);
+});
+
+test('a barangay outside the CEF assignment is ignored', () => {
+  const c = context(), res = c.clearanceEvaluate(model(c, { 'BA1|Beta': { encoded: false } }), CEF, c.clearanceRules({}));
+  assert.equal(res.verdict, 'sign');
+});
+
+test('prioritized-only activities do not count in a non-prioritized barangay', () => {
+  const c = context(), m = model(c, { 'BA2|Beta': { encoded: false }, 'BA3|Beta': { encoded: false }, 'BDC|Beta': { encoded: false } });
+  const res = c.clearanceEvaluate(m, { name: 'C', role: 'CEF', barangays: ['Beta'] }, c.clearanceRules({}));
+  assert.equal(res.verdict, 'sign');
+  assert.equal(res.notApplicable, 3);
+  assert.equal(res.checked, 6);
+});
+
+test('a covered activity not yet encoded blocks signing', () => {
+  const c = context(), res = c.clearanceEvaluate(model(c, { 'BA3|Alpha': { encoded: false, withAttendees: false, group: { ready: false, requirements: [] } } }), CEF, c.clearanceRules({}));
+  assert.equal(res.verdict, 'do-not-sign');
+  assert.equal(res.failed[0].gaps[0].text, 'Basic details not encoded');
+});
+
+test('activities set to not covered are skipped', () => {
+  const c = context(), m = model(c, { 'BA3|Alpha': { encoded: false } });
+  assert.equal(c.clearanceEvaluate(m, CEF, c.clearanceRules({ BA3: 'off' })).verdict, 'sign');
+});
+
+test('without the tracker, or without MOVs under a complete rule, it cannot be assessed', () => {
+  const c = context();
+  const noTracker = c.clearanceEvaluate(model(c, { tracker: false }), CEF, c.clearanceRules({}));
+  assert.equal(noTracker.verdict, 'cannot-assess');
+  assert.match(noTracker.reason, /Activity Tracker/);
+  const noMovs = c.clearanceEvaluate(model(c, { movs: false }), CEF, c.clearanceRules({}));
+  assert.equal(noMovs.verdict, 'cannot-assess');
+  assert.match(noMovs.reason, /MOVs/);
+  // Only basic rules apply: the MOV export is not needed.
+  const basicOnly = {}; c.DEFAULT_ACTIVITIES.forEach(a => { basicOnly[a.code] = 'off'; }); basicOnly.TDR = 'basic';
+  assert.equal(c.clearanceEvaluate(model(c, { movs: false }), AC, c.clearanceRules(basicOnly)).verdict, 'sign');
+  assert.equal(c.clearanceEvaluate(model(c), { name: 'D', role: 'CEF', barangays: [] }, c.clearanceRules({})).verdict, 'cannot-assess');
+});
+
+test('a chosen barangay missing from the municipality is reported', () => {
+  const c = context(), res = c.clearanceEvaluate(model(c), { name: 'E', role: 'CEF', barangays: ['Alpha', 'Gamma'] }, c.clearanceRules({}));
+  assert.deepEqual(Array.from(res.unknownBarangays), ['Gamma']);
+});
+
+test('the build inlines the clearance module and the app routes its page', () => {
+  const html = fs.readFileSync(path.join(ROOT, 'src', 'app.html'), 'utf8'), build = fs.readFileSync(path.join(ROOT, 'build.js'), 'utf8');
+  assert.ok(html.includes('/*@@CLEARANCE@@*/'));
+  assert.ok(html.includes('data-page="clearance"') && html.includes('id="clr-body"'));
+  assert.ok(build.includes("'clearance.js'"));
+  assert.ok(fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8').includes("STATE.page === 'clearance') renderClearance()"));
+});

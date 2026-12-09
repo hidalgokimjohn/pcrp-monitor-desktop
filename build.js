@@ -172,6 +172,7 @@ const html = tpl
   .replace('/*@@MOV_CORE@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'mov-core.js'), 'utf8')))
   .replace('/*@@MOV_UI@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'mov-ui.js'), 'utf8')))
   .replace('/*@@PROFILE@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'municipality-profile.js'), 'utf8')))
+  .replace('/*@@CLEARANCE@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'clearance.js'), 'utf8')))
   .replace('/*@@KPIS@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'kpis.js'), 'utf8')))
   .replace('/*@@SFM@@*/', () => safe(['sfm.js', 'sfm-report.js'].map(f => fs.readFileSync(path.join(HERE, 'src', f), 'utf8')).join('\n')))
   .replace('/*@@TRACKER@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'activity-tracker.js'), 'utf8')))

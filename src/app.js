@@ -1393,6 +1393,7 @@ function renderPageBody() {
   else if (STATE.page === 'cspmc') renderCspmc();
   else if (STATE.page === 'mrest') renderMrest();
   else if (STATE.page === 'sfm') renderSfm();
+  else if (STATE.page === 'clearance') renderClearance();
   else if (STATE.page === 'verify') renderVerify();
   else if (STATE.page === 'health') renderHealth();
   else if (STATE.page === 'settings' || STATE.page === 'import') renderSettings();
