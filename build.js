@@ -158,6 +158,8 @@ const builtIn = {
 
 // "</" inside inline scripts must not close the <script> element
 const safe = (js) => js.replace(/<\/(script)/gi, '<\\/$1');
+const inlinedSrc = new Set();
+const readSrc = (file) => { inlinedSrc.add(file); return safe(fs.readFileSync(path.join(HERE, 'src', file), 'utf8')); };
 const tpl = fs.readFileSync(path.join(HERE, 'src', 'app.html'), 'utf8');
 const html = tpl
   .replace('/*@@EDITORIAL_CSS@@*/', () => fs.readFileSync(path.join(HERE, 'src', 'bettergov-editorial.css'), 'utf8'))
@@ -165,52 +167,56 @@ const html = tpl
   .replace('/*@@DH_CSS@@*/', () => fs.readFileSync(path.join(HERE, 'src', 'data-health.css'), 'utf8'))
   .replace('/*@@KIT_CSS@@*/', () => fs.readFileSync(path.join(HERE, 'src', 'ui-kit.css'), 'utf8'))
   .replace('/*@@BUILT_IN@@*/', () => 'var BUILT_IN = ' + safe(JSON.stringify(builtIn)) + ';')
-  .replace('/*@@CRYPTO@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'crypto.js'), 'utf8')))
-  .replace('/*@@DELTA@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'delta.js'), 'utf8')))
+  .replace('/*@@CRYPTO@@*/', () => readSrc('crypto.js'))
+  .replace('/*@@DELTA@@*/', () => readSrc('delta.js'))
   .replace('/*@@MONITOR@@*/', () => safe(['Code.js', 'Store.js', 'WebApp.js'].map(read).join('\n;\n')))
-  .replace('/*@@CORE@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'core.js'), 'utf8')))
-  .replace('/*@@ROUTER@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'router.js'), 'utf8')))
-  .replace('/*@@ACTIONS@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'actions.js'), 'utf8')))
-  .replace('/*@@RUNTIME@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'runtime.js'), 'utf8')))
-  .replace('/*@@MOV_CORE@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'mov-core.js'), 'utf8')))
-  .replace('/*@@MOV_UI@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'mov-ui.js'), 'utf8')))
-  .replace('/*@@PROFILE_CORE@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'profile-core.js'), 'utf8')))
-  .replace('/*@@PROFILE_CHECKLISTS@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'profile-checklists.js'), 'utf8')))
-  .replace('/*@@PROFILE_DIRECTORY@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'profile-directory.js'), 'utf8')))
-  .replace('/*@@PROFILE_VIEWS@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'profile-views.js'), 'utf8')))
-  .replace('/*@@PROFILE_PRINT@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'profile-print.js'), 'utf8')))
-  .replace('/*@@PROFILE@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'municipality-profile.js'), 'utf8')))
-  .replace('/*@@CLEARANCE@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'clearance.js'), 'utf8')))
-  .replace('/*@@KPIS@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'kpis.js'), 'utf8')))
-  .replace('/*@@TOUR@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'tour.js'), 'utf8')))
-  .replace('/*@@SFM@@*/', () => safe(['sfm.js', 'sfm-report.js'].map(f => fs.readFileSync(path.join(HERE, 'src', f), 'utf8')).join('\n')))
-  .replace('/*@@TRACKER@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'activity-tracker.js'), 'utf8')))
+  .replace('/*@@CORE@@*/', () => readSrc('core.js'))
+  .replace('/*@@ROUTER@@*/', () => readSrc('router.js'))
+  .replace('/*@@ACTIONS@@*/', () => readSrc('actions.js'))
+  .replace('/*@@RUNTIME@@*/', () => readSrc('runtime.js'))
+  .replace('/*@@MOV_CORE@@*/', () => readSrc('mov-core.js'))
+  .replace('/*@@MOV_UI@@*/', () => readSrc('mov-ui.js'))
+  .replace('/*@@PROFILE_CORE@@*/', () => readSrc('profile-core.js'))
+  .replace('/*@@PROFILE_CHECKLISTS@@*/', () => readSrc('profile-checklists.js'))
+  .replace('/*@@PROFILE_DIRECTORY@@*/', () => readSrc('profile-directory.js'))
+  .replace('/*@@PROFILE_VIEWS@@*/', () => readSrc('profile-views.js'))
+  .replace('/*@@PROFILE_PRINT@@*/', () => readSrc('profile-print.js'))
+  .replace('/*@@PROFILE@@*/', () => readSrc('municipality-profile.js'))
+  .replace('/*@@CLEARANCE@@*/', () => readSrc('clearance.js'))
+  .replace('/*@@KPIS@@*/', () => readSrc('kpis.js'))
+  .replace('/*@@TOUR@@*/', () => readSrc('tour.js'))
+  .replace('/*@@SFM@@*/', () => ['sfm.js', 'sfm-report.js'].map(readSrc).join('\n'))
+  .replace('/*@@TRACKER@@*/', () => readSrc('activity-tracker.js'))
   .replace('/*@@HEALTH@@*/', () => safe(script('JS_Health.html')))
-  .replace('/*@@MOTION@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'motion.js'), 'utf8')))
-  .replace('/*@@APP@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'app.js'), 'utf8')))
-  .replace('/*@@IMPORT@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'import.js'), 'utf8')))
-  .replace('/*@@SETTINGS@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'settings.js'), 'utf8')))
-  .replace('/*@@EXPORT_EXCEL@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'export-excel.js'), 'utf8')))
-  .replace('/*@@PEOPLE_CORE@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'people-core.js'), 'utf8')))
-  .replace('/*@@VOLUNTEERS@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'volunteers.js'), 'utf8')))
-  .replace('/*@@BREST@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'brest.js'), 'utf8')))
-  .replace('/*@@CSPMC@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'cspmc.js'), 'utf8')))
-  .replace('/*@@MREST@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'mrest.js'), 'utf8')))
-  .replace('/*@@PEOPLE@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'people.js'), 'utf8')))
-  .replace('/*@@VERIFY@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'verify.js'), 'utf8')))
+  .replace('/*@@MOTION@@*/', () => readSrc('motion.js'))
+  .replace('/*@@APP@@*/', () => readSrc('app.js'))
+  .replace('/*@@IMPORT@@*/', () => readSrc('import.js'))
+  .replace('/*@@SETTINGS@@*/', () => readSrc('settings.js'))
+  .replace('/*@@EXPORT_EXCEL@@*/', () => readSrc('export-excel.js'))
+  .replace('/*@@PEOPLE_CORE@@*/', () => readSrc('people-core.js'))
+  .replace('/*@@VOLUNTEERS@@*/', () => readSrc('volunteers.js'))
+  .replace('/*@@BREST@@*/', () => readSrc('brest.js'))
+  .replace('/*@@CSPMC@@*/', () => readSrc('cspmc.js'))
+  .replace('/*@@MREST@@*/', () => readSrc('mrest.js'))
+  .replace('/*@@PEOPLE@@*/', () => readSrc('people.js'))
+  .replace('/*@@VERIFY@@*/', () => readSrc('verify.js'))
   .replace('/*@@GSAP@@*/', () => {
     const gsapPath = path.join(HERE, 'vendor', 'gsap.min.js');
     return fs.existsSync(gsapPath) ? safe(fs.readFileSync(gsapPath, 'utf8')) : '';
   })
-  .replace('/*@@SAVED@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'saved.js'), 'utf8')))
+  .replace('/*@@SAVED@@*/', () => readSrc('saved.js'))
   .replace(/@@VERSION@@/g, version);
 
 // ---- guards: things the app cannot tell you about itself at runtime --------
 // A duplicate top-level function silently wins over the one inlined before it,
-// and a data-act nobody claims is a control that does nothing when clicked.
-// Both used to be invisible until someone noticed the wrong behaviour.
+// an uninlined src/*.js file silently disappears from the build, overlapping
+// action patterns break dispatch, and a data-act nobody claims is a dead control.
 {
   const srcFiles = fs.readdirSync(path.join(HERE, 'src')).filter(f => f.endsWith('.js'));
+  const uninlined = srcFiles.filter(f => !inlinedSrc.has(f));
+  if (uninlined.length) {
+    throw new Error('Build stopped: src/*.js file(s) not inlined by build.js / app.html:\n  ' + uninlined.join(', '));
+  }
   const sources = srcFiles.map(f => [f, fs.readFileSync(path.join(HERE, 'src', f), 'utf8')]);
 
   // 1. no two inlined files may declare the same top-level function
@@ -223,20 +229,42 @@ const html = tpl
   }
   if (dupes.length) throw new Error('Build stopped: the same function is declared in two files, so the later one wins:\n  ' + dupes.join('\n  '));
 
-  // 2. every data-act the app emits must be claimed by some module
+  // 2. action claims must not overlap, and every data-act the app emits must be claimed
   // actions.js is the dispatcher, not a page module: its doc comment shows the
   // shape of an owns list and would otherwise count as a claim.
   const claimed = [];
   for (const [file, text] of sources) {
     if (file === 'actions.js') continue;
     for (const m of text.matchAll(/(?:owns|scoped):\s*\[([^\]]*)\]/g)) {
-      for (const q of m[1].matchAll(/'([^']+)'/g)) claimed.push(q[1]);
+      for (const q of m[1].matchAll(/'([^']+)'/g)) claimed.push({ pattern: q[1], file });
     }
   }
   if (!claimed.length) throw new Error('Build stopped: no module claims any action; registerActions is not being used.');
-  const covers = (act) => claimed.some(p => (p.endsWith('-') ? act.startsWith(p) : act === p));
+  const clash = (a, b) => {
+    const ap = a.endsWith('-'), bp = b.endsWith('-');
+    if (ap && bp) return a.startsWith(b) || b.startsWith(a);
+    if (ap) return b.startsWith(a);
+    if (bp) return a.startsWith(b);
+    return a === b;
+  };
+  const overlaps = [];
+  for (let i = 0; i < claimed.length; i++) {
+    for (let j = i + 1; j < claimed.length; j++) {
+      if (clash(claimed[i].pattern, claimed[j].pattern)) {
+        overlaps.push('"' + claimed[i].pattern + '" (' + claimed[i].file + ') overlaps "' + claimed[j].pattern + '" (' + claimed[j].file + ')');
+      }
+    }
+  }
+  if (overlaps.length) throw new Error('Build stopped: overlapping action claims in registerActions:\n  ' + overlaps.join('\n  '));
+
+  const covers = (act) => claimed.some(c => (c.pattern.endsWith('-') ? act.startsWith(c.pattern) : act === c.pattern));
   const emitted = new Set();
-  for (const [, text] of sources) {
+  const emitterTexts = [
+    ...sources.map(([, text]) => text),
+    tpl,
+    read('JS_Health.html')
+  ];
+  for (const text of emitterTexts) {
     for (const m of text.matchAll(/data-act="([a-z0-9-]+)"/gi)) emitted.add(m[1]);
   }
   const orphans = [...emitted].filter(a => !covers(a)).sort();
@@ -244,8 +272,8 @@ const html = tpl
     throw new Error('Build stopped: ' + orphans.length + ' data-act name(s) that no module claims in registerActions:\n  ' +
       orphans.join(', ') + '\nAdd them to an owns list, or correct the spelling.');
   }
-  console.log('Guards: ' + seen.size + ' top-level functions, no duplicates · ' +
-    emitted.size + ' data-act names, all claimed by ' + claimed.length + ' patterns');
+  console.log('Guards: ' + inlinedSrc.size + ' src modules inlined · ' + seen.size + ' top-level functions, no duplicates · ' +
+    emitted.size + ' data-act names, all claimed by ' + claimed.length + ' non-overlapping patterns');
 }
 
 const leaked = FORBIDDEN.filter(s => html.indexOf(s) !== -1 || MONITOR_FILES.some(f => fs.readFileSync(path.join(VENDOR, f), 'utf8').indexOf(s) !== -1));

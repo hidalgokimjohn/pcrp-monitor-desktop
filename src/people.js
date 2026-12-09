@@ -108,8 +108,5 @@ registerActions('people.js', {
 
 function personClickAction(act, v, t, ev) {
   if (t.tagName === 'SELECT') return;
-
   if (act === 'person') { ev.preventDefault(); openPerson(v); }
-
-  // Volunteers
 }

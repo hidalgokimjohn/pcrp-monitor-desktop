@@ -160,4 +160,6 @@ function renderImport() {
   }
 }
 
-function renderStatus() {}
+function renderStatus() {
+  if (typeof afterPageRender === 'function') afterPageRender('status');
+}

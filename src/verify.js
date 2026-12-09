@@ -1044,7 +1044,7 @@ function vfCsv() {
 // ---- events --------------------------------------------------------------------------------
 
 registerActions('verify.js', {
-  owns: ['vf-', 'open-verify', 'save-file', 'saved-forget'],
+  owns: ['vf-', 'open-verify'],
   click: verifyClickAction,
   change: verifyChangeAction,
   input: verifyInputAction
@@ -1116,8 +1116,6 @@ function verifyClickAction(act, v, el, ev) {
   else if (act === 'vf-csv') vfCsv();
   else if (act === 'vf-export-delta') vfExportDelta();
   else if (act === 'vf-import-delta') vfPromptImportDelta();
-  else if (act === 'save-file') savedToFile();
-  else if (act === 'saved-forget') savedForget();
   else if (act === 'open-verify') openVerify();
 }
 

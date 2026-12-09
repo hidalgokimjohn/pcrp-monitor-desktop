@@ -107,6 +107,10 @@ function profileAddReturnLink(page) {
 // is what a bundler cannot follow.
 var PROFILE_RETURN_PAGES = ['health', 'volunteers', 'mrest'];
 onAfterPageRender(function (page) {
+  if (page === 'status') {
+    if ($('profile-nav-label')) $('profile-nav-label').textContent = isMunicipalUser() ? 'My Municipality' : 'Municipality Profile';
+    return;
+  }
   if (PROFILE_RETURN_PAGES.indexOf(page) !== -1) profileAddReturnLink(page);
 });
 registerActions('municipality-profile.js', {
@@ -212,10 +216,3 @@ if (profileDialog) {
   profileDialog.addEventListener('cancel', function (event) { event.preventDefault(); profileClosePanel(false); });
   profileDialog.addEventListener('click', function (event) { if (event.target === profileDialog) { var r = profileDialog.getBoundingClientRect(); if (event.clientX < r.left || event.clientX > r.right) profileClosePanel(false); } });
 }
-// Scope changes also update the profile entry label and invalidate disallowed selections on render.
-var profileOriginalRenderStatus = renderStatus;
-renderStatus = function () {
-  var result = profileOriginalRenderStatus.apply(this, arguments);
-  if ($('profile-nav-label')) $('profile-nav-label').textContent = isMunicipalUser() ? 'My Municipality' : 'Municipality Profile';
-  return result;
-};

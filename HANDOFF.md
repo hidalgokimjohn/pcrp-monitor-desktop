@@ -21,8 +21,8 @@ Notes for picking this project up on another computer. The repository is public:
    "up to date".
 2. Run the tests:
    ```
-   node --test (Get-ChildItem tests -Filter *.test.js | % FullName)   # 162 tests: 160 pass, 2 skipped
-   node tests/test-suite.js                                           # 96 pass
+   node --test (Get-ChildItem tests -Filter *.test.js | % FullName)   # 167 tests: 165 pass, 2 skipped
+   node tests/test-suite.js                                           # 92 pass
    ```
 3. Deploy to Vercel (project `caraga-pcrp-encoding`, live at https://caraga-pcrp-encoding.vercel.app). `.vercel/` is not in git, so link once on the new device:
    ```
@@ -45,8 +45,8 @@ Notes for picking this project up on another computer. The repository is public:
 - `src/runtime.js` replaces the monitor's Apps Script functions. It writes them onto `MONITOR_SCOPE` (the global object, named once) rather than assigning to undeclared names, because `vendor/monitor/` runs in global scope and calls them bare. Add a monitor function the UI calls by name to `MONITOR_CALLS` or `call()` will reject it.
 - `src/router.js` holds the page registry. A module that draws a page claims it next to its own render function with `registerPage('<page>', { owner: '<file>', render: ... })`; `renderPageBody` only looks the page up, so adding a page no longer means editing an `if/else` in app.js. An unknown page falls back to Settings. Two modules claiming one page is a load-time error.
 - `src/actions.js` is the one `click` / `change` / `input` listener for every `data-act` control. A module declares the names it owns with `registerActions('<file>', { owns: [...], click, change, input })`; a name ending in `-` is a prefix, anything else is exact, and overlapping claims throw at load. Handlers are only called for actions the module owns, so they do not repeat the `closest()` lookup or the prefix test. A control better served by a listener on its own element (a dialog's cards, the stage switch) goes in `scoped: [...]` instead: the dispatcher leaves it alone but still counts it as accounted for.
-- The build enforces both. It **stops** if two inlined files declare the same top-level function (the later one would silently win), or if any `data-act` the app emits is claimed by no module (a control that does nothing when clicked). A new `data-act` therefore needs an `owns` or `scoped` entry.
-- - Anything that must re-apply after every render of a page registers with `onAfterPageRender(fn)`; the page calls `afterPageRender('<page>')` at the end of its own render. Do not wrap another module's render function through `window`.
+- The build enforces both. It **stops** if any `src/*.js` file is not inlined, if two inlined files declare the same top-level function (the later one would silently win), if action patterns overlap, or if any `data-act` emitted in `src/*.js`, `src/app.html`, or `JS_Health.html` is claimed by no module. A new `data-act` therefore needs an `owns` or `scoped` entry.
+- Anything that must re-apply after every render of a page (or after `renderStatus()`) registers with `onAfterPageRender(fn)`; the page calls `afterPageRender('<page>')` at the end of its own render. Do not wrap another module's render function through `window`. Startup runs via `startApp()` at the end of `src/app.html` once every module has registered.
 - Commit the rebuilt `dist/*.html` with the source change. Do not commit `dist/bettergov-editorial.css` or `PCRP-Monitor-Desktop.rar`. `.gitattributes` marks `dist/*.html` as `-diff` so review shows the source change, not a 1.6 MB line diff.
 
 ## Recent work (all committed, pushed and deployed)

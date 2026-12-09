@@ -48,18 +48,27 @@ function actionPatternsClash(a, b) {
  */
 function registerActions(owner, spec) {
   if (!owner) throw new Error('registerActions: every owner needs a name.');
-  if (!spec || !spec.owns || !spec.owns.length) throw new Error('registerActions: ' + owner + ' claims no actions.');
-  for (var i = 0; i < spec.owns.length; i++) {
+  var owns = (spec && spec.owns) ? spec.owns.slice() : [];
+  var scoped = (spec && spec.scoped) ? spec.scoped.slice() : [];
+  var allNew = owns.concat(scoped);
+  if (!allNew.length) throw new Error('registerActions: ' + owner + ' claims no actions.');
+  for (var i = 0; i < allNew.length; i++) {
+    for (var m = 0; m < i; m++) {
+      if (actionPatternsClash(allNew[i], allNew[m])) {
+        throw new Error('registerActions: ' + owner + ' claims "' + allNew[i] + '", which overlaps its own "' + allNew[m] + '".');
+      }
+    }
     for (var j = 0; j < ACTION_OWNERS.length; j++) {
-      for (var k = 0; k < ACTION_OWNERS[j].owns.length; k++) {
-        if (actionPatternsClash(spec.owns[i], ACTION_OWNERS[j].owns[k])) {
-          throw new Error('registerActions: ' + owner + ' claims "' + spec.owns[i] + '", which ' +
-            ACTION_OWNERS[j].owner + ' already covers with "' + ACTION_OWNERS[j].owns[k] + '".');
+      var existing = ACTION_OWNERS[j].owns.concat(ACTION_OWNERS[j].scoped);
+      for (var k = 0; k < existing.length; k++) {
+        if (actionPatternsClash(allNew[i], existing[k])) {
+          throw new Error('registerActions: ' + owner + ' claims "' + allNew[i] + '", which ' +
+            ACTION_OWNERS[j].owner + ' already covers with "' + existing[k] + '".');
         }
       }
     }
   }
-  ACTION_OWNERS.push({ owner: owner, owns: spec.owns.slice(), scoped: (spec.scoped || []).slice(),
+  ACTION_OWNERS.push({ owner: owner, owns: owns, scoped: scoped,
     click: spec.click, change: spec.change, input: spec.input });
 }
 

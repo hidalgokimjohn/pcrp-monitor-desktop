@@ -50,10 +50,87 @@ test('the card sits below the highlight when it fits, else above, beside, or cen
   assert.equal(c.guidePlace(box(10, 20, 300, 780), card, view).side, 'right');
   assert.equal(c.guidePlace(box(10, 800, 390, 780), card, view).side, 'left');
   assert.equal(c.guidePlace(box(10, 0, 1200, 780), card, view).side, 'over');
-  // Never off the edge of the screen.
+  // Never off the edge of the screen (horizontally or vertically, including targets scrolled off-screen).
   p = c.guidePlace(box(100, 1150, 40, 40), card, view);
   assert.equal(p.left, 1200 - 380 - 12);
   assert.equal(c.guidePlace(box(100, 0, 20, 20), card, view).left, 12);
+  p = c.guidePlace(box(-300, 500, 200, 40), card, view);
+  assert.ok(p.top >= 12 && p.top + card.h <= view.h - 12, 'scrolled above viewport stays on screen');
+  p = c.guidePlace(box(1000, 500, 200, 40), card, view);
+  assert.ok(p.top >= 12 && p.top + card.h <= view.h - 12, 'scrolled below viewport stays on screen');
+  p = c.guidePlace(box(-300, 0, 1200, 40), card, view);
+  assert.equal(p.top, 12);
+  p = c.guidePlace(box(1000, 0, 1200, 40), card, view);
+  assert.equal(p.top, view.h - card.h - 12);
+});
+
+test('guide lifecycle cleans up, updates dynamic step bodies live, and guards keyboard shortcuts', () => {
+  const created = [], removed = [];
+  let timerId = 0, clearedTimer = null, openDialog = null;
+  const makeEl = () => {
+    const el = {
+      className: '', hidden: false, innerHTML: '', style: {}, attrs: {}, offsetWidth: 380, offsetHeight: 200,
+      setAttribute(k, v) { this.attrs[k] = v; },
+      querySelector(sel) { return sel === '.guide-body' ? bodySlot : null; },
+      parentNode: { removeChild(node) { removed.push(node); } }
+    };
+    return el;
+  };
+  const bodySlot = { innerHTML: '' };
+  const btn = { attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, focus() {} };
+  const menu = { hidden: true, innerHTML: '', style: {}, getBoundingClientRect: () => ({ left: -35, right: 305, width: 340 }) };
+  const docListeners = {}, winListeners = {};
+  const c = {
+    console, preferences: {}, LOADED: {}, KIND_INFO: { activityTracker: { label: 'Activity Tracker' }, movs: { label: 'MOV attachments' } },
+    document: {
+      body: { appendChild(n) { created.push(n); } },
+      createElement: () => makeEl(),
+      addEventListener(t, fn) { (docListeners[t] = docListeners[t] || []).push(fn); },
+      removeEventListener(t, fn) { docListeners[t] = (docListeners[t] || []).filter(x => x !== fn); },
+      getElementById: id => id === 'guide-menu' ? menu : id === 'btn-guides' ? btn : null,
+      querySelector: sel => sel === 'dialog[open]' ? openDialog : null
+    },
+    window: {
+      innerWidth: 1200, innerHeight: 800,
+      addEventListener(t, fn) { (winListeners[t] = winListeners[t] || []).push(fn); },
+      removeEventListener(t, fn) { winListeners[t] = (winListeners[t] || []).filter(x => x !== fn); }
+    },
+    setInterval: () => ++timerId,
+    clearInterval: id => { clearedTimer = id; },
+    esc: s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;'),
+    attr: s => String(s == null ? '' : s),
+    today: () => '2026-12-10'
+  };
+  c.prefs = () => c.preferences; c.savePrefs = p => { c.preferences = p; };
+  vm.createContext(c);
+  ['src/router.js', 'src/actions.js', 'src/tour.js']
+    .forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), c, { filename: f }));
+
+  c.guideStart('import');
+  assert.equal(c.GUIDE_RUN.i, 0);
+  // Modified arrow keys and open modal dialogs do not hijack navigation or close the guide.
+  c.guideKey({ key: 'ArrowRight', altKey: true, preventDefault() {} });
+  assert.equal(c.GUIDE_RUN.i, 0);
+  c.guideKey({ key: 'ArrowRight', target: { tagName: 'DIV', isContentEditable: true }, preventDefault() {} });
+  assert.equal(c.GUIDE_RUN.i, 0);
+  openDialog = {};
+  c.guideKey({ key: 'Escape', preventDefault() {} });
+  assert.ok(c.GUIDE_RUN, 'Escape while a modal dialog is open leaves the guide alone');
+  openDialog = null;
+
+  // Dynamic step body (step 5: exports list) refreshes on guidePosition when files are loaded mid-step.
+  c.guideShow(4);
+  assert.doesNotMatch(c.GUIDE_RUN.bodyHtml, /✓ loaded/);
+  c.LOADED.activityTracker = { file: 'x.xlsx' };
+  c.guidePosition();
+  assert.match(bodySlot.innerHTML, /✓ loaded/);
+
+  // Opening the Guides menu closes an active guide and shifts right so it does not clip past the left edge.
+  c.guideMenuToggle(true);
+  assert.equal(c.GUIDE_RUN, null);
+  assert.equal(clearedTimer, 1);
+  assert.equal(removed.length, 3);
+  assert.equal(menu.style.right, '-47px');
 });
 
 test('finishing a guide is remembered on this PC and shown in the Guides menu', () => {

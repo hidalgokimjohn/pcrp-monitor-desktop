@@ -1597,54 +1597,47 @@ function initSettingsScrollSpy() {
 }
 
 // ---- start ----------------------------------------------------------------------
-refreshIcons(document);
-applyTheme();
-loadReferenceTables();
-applyHomeScope();
-renderSettings();
-renderStatus();
-updateTabBadges();
-initSettingsScrollSpy();
-initTooltipEngine();
-var secPrefs = typeof PCRP_CRYPTO !== 'undefined' ? PCRP_CRYPTO.getSecurityPrefs() : null;
-if (secPrefs && secPrefs.enabled && secPrefs.pinHash) {
-  PCRP_CRYPTO.lockSession('Workstation session protected by PIN.');
+// Called at the end of app.html once every module has registered its pages,
+// actions and after-render hooks.
+function startApp() {
+  refreshIcons(document);
+  applyTheme();
+  loadReferenceTables();
+  applyHomeScope();
+  renderSettings();
+  renderStatus();
+  updateTabBadges();
+  initSettingsScrollSpy();
+  initTooltipEngine();
+  var secPrefs = typeof PCRP_CRYPTO !== 'undefined' ? PCRP_CRYPTO.getSecurityPrefs() : null;
+  if (secPrefs && secPrefs.enabled && secPrefs.pinHash) {
+    PCRP_CRYPTO.lockSession('Workstation session protected by PIN.');
+  }
+  // after the computation's own 'Findings ready' message, so this one is the one left on screen
+  savedRestore().then(function (restored) {
+    if (restored === true) {
+      setTimeout(function () {
+        toast('Opened the data saved on this PC: as of ' + (SAVED.current ? SAVED.current.pullDate : '') + '. Drop newer exports to replace it.');
+      }, 800);
+    }
+  });
+
+  // Auto-flush pending data when navigating away or refreshing
+  window.addEventListener('beforeunload', function () {
+    if (typeof savedSaveCurrent === 'function') savedSaveCurrent();
+  });
+  document.addEventListener('visibilitychange', function () {
+    if (document.visibilityState === 'hidden' && typeof savedSaveCurrent === 'function') {
+      savedSaveCurrent();
+    }
+  });
+
+  // Network listeners for offline/online transitions
+  window.addEventListener('online', function () {
+    toast('Internet connection detected.');
+  });
+  window.addEventListener('offline', function () {
+    toast('Offline mode active (field ready).');
+  });
 }
-// after the computation's own 'Findings ready' message, so this one is the one left on screen
-savedRestore().then(function (restored) {
-  if (restored === true) {
-    setTimeout(function () {
-      toast('Opened the data saved on this PC: as of ' + (SAVED.current ? SAVED.current.pullDate : '') + '. Drop newer exports to replace it.');
-    }, 800);
-  }
-});
-
-// Auto-flush pending data when navigating away or refreshing
-window.addEventListener('beforeunload', function () {
-  if (typeof savedSaveCurrent === 'function') savedSaveCurrent();
-});
-document.addEventListener('visibilitychange', function () {
-  if (document.visibilityState === 'hidden' && typeof savedSaveCurrent === 'function') {
-    savedSaveCurrent();
-  }
-});
-
-// Network listeners for offline/online transitions and background update check
-window.addEventListener('online', function () {
-  toast('Internet connection detected.');
-  var badge = $('net-status-badge');
-  if (badge) {
-    badge.className = 'pill good';
-    badge.innerHTML = '<span class="status-dot" style="background:#16a34a"></span> Online';
-  }
-});
-
-window.addEventListener('offline', function () {
-  toast('Offline mode active (field ready).');
-  var badge = $('net-status-badge');
-  if (badge) {
-    badge.className = 'pill idle';
-    badge.innerHTML = '<span class="status-dot" style="background:var(--idle-text)"></span> Offline (Field Mode)';
-  }
-});
 

@@ -861,6 +861,7 @@ async function runAll() {
         renderStatus: () => {},
         renderImport: () => {},
         updateTabBadges: () => {},
+        registerActions: () => {},
         renderSavedBar: () => {},
         $: () => null,
         go: () => {},
@@ -1972,12 +1973,11 @@ async function runAll() {
   }
 
   // -----------------------------------------------------------------
-  // 22. App Version Status in Subtitle & Automated Polling Tests
+  // 22. Header Scope Cleanup Tests
   // -----------------------------------------------------------------
-  console.log('🔄 Testing Subtitle App Version Status & Automated Polling (src/app.html, src/app.css, src/app.js)...');
+  console.log('🔄 Testing Header Scope Cleanup (src/app.html, src/app.js)...');
   {
     const appHtml = fs.readFileSync(path.join(__dirname, '../src/app.html'), 'utf8');
-    const appCss = fs.readFileSync(path.join(__dirname, '../src/app.css'), 'utf8');
     const appJs = appSource();
 
     test('Header Cleanup: home-chip scope pill removed from top header in src/app.html', () => {

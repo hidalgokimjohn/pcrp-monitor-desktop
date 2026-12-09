@@ -1,6 +1,6 @@
 // ===================================================================
 // SETTINGS — the Settings & Setup page: scope, evaluation date, field
-// conduct, the PIN lock and the update feed.
+// conduct and the PIN lock.
 // ===================================================================
 
 // ---- settings ----------------------------------------------------------------

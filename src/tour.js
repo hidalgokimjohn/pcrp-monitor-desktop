@@ -37,9 +37,13 @@ var GUIDES = {
           '<p>After dropping a newer pull, click it again (it then reads <b>Recompute findings</b>).</p>' },
       { target: function () { var bar = document.querySelector('#saved-bar .saved-bar, #saved-bar .msg'); return bar || null; }, fallback: '#import-card',
         before: function () { guideOpenSettings('sec-import'); }, title: 'Your data stays on this PC',
-        body: '<p>The exports are kept in this browser, so the tool opens with them next time.</p>' +
-          '<p><b>Save to a file (.pcrp)</b> keeps a copy or moves the data to another PC: drop the .pcrp file into the import box to load it back. ' +
-          '<b>Forget saved data</b> removes it from this browser.</p>' },
+        body: function () {
+          var hasBar = !!(document.querySelector && document.querySelector('#saved-bar .saved-bar, #saved-bar .msg'));
+          return '<p>The exports are kept in this browser, so the tool opens with them next time.</p>' +
+            '<p><b>Save to a file (.pcrp)</b> keeps a copy or moves the data to another PC: drop the .pcrp file into the import box to load it back. ' +
+            '<b>Forget saved data</b> removes it from this browser.</p>' +
+            (hasBar ? '' : '<p class="guide-note">The saved-data bar appears at the top of Settings once your first export is loaded.</p>');
+        } },
       { target: '#btn-clear', before: function () { guideOpenSettings('sec-import'); }, title: 'Starting over',
         body: '<p><b>Clear loaded files</b> removes the exports from this session, for example before loading a different pull.</p>' +
           '<p>A file the tool cannot read is listed in red under the file cards, with the reason.</p>' },
@@ -80,15 +84,16 @@ function guideImportKinds() {
  * rect: the target's box; card: { w, h }; view: { w, h }. Returns { top, left, side }.
  */
 function guidePlace(rect, card, view) {
-  var gap = 14, pad = 12;
+  var gap = 14, pad = 12, maxTop = Math.max(pad, view.h - card.h - pad);
   if (!rect) return { top: Math.max(pad, (view.h - card.h) / 2), left: Math.max(pad, (view.w - card.w) / 2), side: 'center' };
-  var left = Math.min(Math.max(pad, rect.left + rect.width / 2 - card.w / 2), view.w - card.w - pad);
-  if (rect.bottom + gap + card.h <= view.h - pad) return { top: rect.bottom + gap, left: left, side: 'below' };
-  if (rect.top - gap - card.h >= pad) return { top: rect.top - gap - card.h, left: left, side: 'above' };
-  // Tall targets: beside them when there is room, else over the bottom of the screen.
-  if (rect.right + gap + card.w <= view.w - pad) return { top: Math.min(Math.max(pad, rect.top), view.h - card.h - pad), left: rect.right + gap, side: 'right' };
-  if (rect.left - gap - card.w >= pad) return { top: Math.min(Math.max(pad, rect.top), view.h - card.h - pad), left: rect.left - gap - card.w, side: 'left' };
-  return { top: Math.max(pad, view.h - card.h - pad), left: left, side: 'over' };
+  var left = Math.min(Math.max(pad, rect.left + rect.width / 2 - card.w / 2), Math.max(pad, view.w - card.w - pad));
+  if (rect.bottom + gap >= pad && rect.bottom + gap + card.h <= view.h - pad) return { top: rect.bottom + gap, left: left, side: 'below' };
+  if (rect.top - gap - card.h >= pad && rect.top - gap <= view.h - pad) return { top: rect.top - gap - card.h, left: left, side: 'above' };
+  // Tall or scrolled targets: beside them when there is room, else clamped cleanly inside the viewport.
+  var clampedTop = Math.min(Math.max(pad, rect.top), maxTop);
+  if (rect.right + gap + card.w <= view.w - pad) return { top: clampedTop, left: rect.right + gap, side: 'right' };
+  if (rect.left - gap - card.w >= pad) return { top: clampedTop, left: rect.left - gap - card.w, side: 'left' };
+  return { top: rect.bottom < pad ? pad : maxTop, left: left, side: 'over' };
 }
 function guideTarget(step) {
   if (!step) return null;
@@ -116,15 +121,17 @@ function guideShow(i) {
   var g = GUIDES[GUIDE_RUN.id], step = g.steps[i]; if (!step) return;
   GUIDE_RUN.i = i;
   if (step.before) { try { step.before(); } catch (e) {} }
-  var last = i === g.steps.length - 1, card = GUIDE_RUN.el.card;
+  var last = i === g.steps.length - 1, card = GUIDE_RUN.el.card, bodyHtml = guideText(step.body);
+  GUIDE_RUN.bodyHtml = bodyHtml;
   card.innerHTML = '<div class="guide-head"><span class="guide-eyebrow">' + esc(g.title) + ' · ' + (i + 1) + ' of ' + g.steps.length + '</span>' +
       '<button type="button" class="guide-x" data-act="guide-close" aria-label="Close the guide">×</button></div>' +
     '<div class="guide-dots" aria-hidden="true">' + g.steps.map(function (s, k) { return '<i class="' + (k === i ? 'on' : k < i ? 'past' : '') + '"></i>'; }).join('') + '</div>' +
-    '<h3 id="guide-title">' + esc(step.title) + '</h3><div class="guide-body" aria-live="polite">' + guideText(step.body) + '</div>' +
+    '<h3 id="guide-title">' + esc(step.title) + '</h3><div class="guide-body" aria-live="polite">' + bodyHtml + '</div>' +
     '<div class="guide-foot">' + (last ? '<span></span>' : '<button type="button" class="link" data-act="guide-close">Skip guide</button>') +
       '<span class="guide-nav">' + (i ? '<button type="button" class="btn ghost btn-sm" data-act="guide-back">Back</button>' : '') +
       '<button type="button" class="btn primary btn-sm" data-act="' + (last ? 'guide-finish' : 'guide-next') + '">' + (last ? 'Done' : 'Next') + '</button></span></div>';
   var target = guideTarget(step);
+  GUIDE_RUN.target = target;
   if (target && target.scrollIntoView) target.scrollIntoView({ block: 'center', inline: 'nearest' });
   guidePosition();
   var next = card.querySelector('[data-act="guide-next"], [data-act="guide-finish"]'); if (next) next.focus({ preventScroll: true });
@@ -132,6 +139,18 @@ function guideShow(i) {
 function guidePosition() {
   if (!GUIDE_RUN) return;
   var step = guideStep(GUIDE_RUN.id, GUIDE_RUN.i), el = GUIDE_RUN.el, target = guideTarget(step);
+  if (step && typeof step.body === 'function') {
+    var nextHtml = guideText(step.body);
+    if (nextHtml !== GUIDE_RUN.bodyHtml) {
+      GUIDE_RUN.bodyHtml = nextHtml;
+      var bodyEl = el.card.querySelector && el.card.querySelector('.guide-body');
+      if (bodyEl) bodyEl.innerHTML = nextHtml;
+    }
+  }
+  if (target && target !== GUIDE_RUN.target) {
+    GUIDE_RUN.target = target;
+    if (target.scrollIntoView) target.scrollIntoView({ block: 'center', inline: 'nearest' });
+  }
   var view = { w: window.innerWidth, h: window.innerHeight }, rect = null;
   if (target) {
     var r = target.getBoundingClientRect(), pad = 6;
@@ -145,9 +164,11 @@ function guidePosition() {
 }
 function guideKey(e) {
   if (!GUIDE_RUN) return;
+  if (document.querySelector && document.querySelector('dialog[open]')) return;
   var tag = (e.target && e.target.tagName || '').toLowerCase();
   if (e.key === 'Escape') { e.preventDefault(); guideClose(); }
-  else if (tag === 'input' || tag === 'select' || tag === 'textarea') return;   // typing in the page under the guide
+  else if (e.altKey || e.ctrlKey || e.metaKey) return;
+  else if (tag === 'input' || tag === 'select' || tag === 'textarea' || (e.target && e.target.isContentEditable)) return;   // typing in the page under the guide
   else if (e.key === 'ArrowRight') { e.preventDefault(); guideMove(1); }
   else if (e.key === 'ArrowLeft') { e.preventDefault(); guideMove(-1); }
 }
@@ -178,8 +199,14 @@ function renderGuideMenu() {
 function guideMenuToggle(open) {
   var menu = document.getElementById('guide-menu'), btn = document.getElementById('btn-guides'); if (!menu || !btn) return;
   var show = open === undefined ? menu.hidden : open;
+  if (show && GUIDE_RUN) guideClose(true);
   if (show) renderGuideMenu();
   menu.hidden = !show; btn.setAttribute('aria-expanded', String(show));
+  if (show && menu.style && menu.getBoundingClientRect) {
+    menu.style.right = '';
+    var r = menu.getBoundingClientRect();
+    if (r.left < 12) menu.style.right = Math.round(r.left - 12) + 'px';
+  }
 }
 registerActions('tour.js', {
   owns: ['guide-'],

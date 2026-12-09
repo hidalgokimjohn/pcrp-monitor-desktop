@@ -15,6 +15,7 @@
   --primary-500: #0b4fd9;
   --primary-600: #0b4fd9;
   --primary-700: #083cb0;
+  --accent: var(--primary-500);
   --bg-app: #f4f7fc;
   --bg-card: #ffffff;
   --bg-subtle: #edf1f7;
@@ -59,6 +60,7 @@ html.dark {
   --primary-500: #3b82f6;
   --primary-600: #60a5fa;
   --primary-700: #93c5fd;
+  --accent: var(--primary-500);
   --bg-app: #0b0f17;
   --bg-card: #111622;
   --bg-subtle: #171f2e;
@@ -4880,7 +4882,7 @@ html.dark table.grid.mrest-ck td.pdm-low { background-color:#5c2318; color:#f8d0
 .guide-shade { position:fixed; inset:0; z-index:9990; background:rgba(15,23,42,.55); }
 .guide-spot { position:fixed; z-index:9991; border-radius:10px; pointer-events:none; box-shadow:0 0 0 9999px rgba(15,23,42,.55); outline:2px solid var(--accent,#0b4fd9); outline-offset:0;
   transition:top .2s ease, left .2s ease, width .2s ease, height .2s ease; }
-.guide-card { position:fixed; z-index:9992; width:min(380px, calc(100vw - 24px)); background:var(--bg-card); color:var(--text-main); border-radius:12px;
+.guide-card { position:fixed; z-index:9992; width:min(380px, calc(100vw - 24px)); max-height:calc(100vh - 24px); overflow-y:auto; background:var(--bg-card); color:var(--text-main); border:1px solid var(--border-subtle); border-radius:12px;
   box-shadow:0 18px 48px rgba(15,23,42,.35); padding:14px 16px 12px; font-size:13.5px; line-height:1.5; transition:top .2s ease, left .2s ease; }
 .guide-card:focus { outline:none; }
 .guide-head { display:flex; align-items:flex-start; justify-content:space-between; gap:8px; }

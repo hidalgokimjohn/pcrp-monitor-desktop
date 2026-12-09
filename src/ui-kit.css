@@ -623,7 +623,6 @@ html.dark .app-footer {
 }
 .footer-credit strong,
 html.dark .footer-credit strong { color: var(--ink); border-bottom: 1px solid var(--negative); padding-bottom: 1px; }
-.brand-status-chip { border-radius: 0; text-transform: uppercase; letter-spacing: 0.06em; font-size: 10.5px; }
 
 /* ----- Responsive (the kit's breakpoints) ----- */
 @media (max-width: 1480px) {

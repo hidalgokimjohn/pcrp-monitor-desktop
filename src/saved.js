@@ -502,3 +502,11 @@ function renderSavedBar() {
     '<button type="button" class="btn ghost btn-sm" data-act="saved-forget">' + icoFn('trash-2') + ' <span>Forget saved data</span></button>' +
   '</div>';
 }
+
+registerActions('saved.js', {
+  owns: ['save-file', 'saved-forget'],
+  click: function (act) {
+    if (act === 'save-file') savedToFile();
+    else if (act === 'saved-forget') savedForget();
+  }
+});
