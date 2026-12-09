@@ -245,9 +245,9 @@ test('municipal Activity & MOV checklist: municipalities as rows, activity group
  const expected=(sum.encoded/sum.expected+sum.complete/sum.expected+sum.movSubmitted/sum.movRequired)/3;
  assert.equal(o.assessed,true);assert.ok(Math.abs(o.rate-expected)<1e-9);
  assert.equal(c.profileDirMatrixText(o,'frac'),Math.round(expected*100)+'%','Overall is a percentage in either format');
- assert.deepEqual(plain(cols.find(x=>x.act.code==='BA1').measures.map(x=>x[0])),['encoded','attendees','movs','cv']);
+ assert.deepEqual(plain(cols.find(x=>x.act.code==='BA1').measures.map(x=>x[0])),['encoded','attendees','movs','cv:BResT','cv:SFMSC']);assert.deepEqual(plain(cols.find(x=>x.act.code==='MREST').measures.map(x=>x[2])),['Enc','Att','MOV','MResT']);
  const v=c.profileDirMatrixValues(m,'BA1');
- assert.deepEqual(plain(v),{encoded:{v:1,t:2,assessed:true},attendees:{v:1,t:2,assessed:true},movs:{v:2,t:12,assessed:true},cv:{v:0,t:4,assessed:false}},"BA1 forms the BResT and SFMSC of each of its 2 barangays; not assessed without a Volunteer List");
+ assert.deepEqual(plain(v),{encoded:{v:1,t:2,assessed:true},attendees:{v:1,t:2,assessed:true},movs:{v:2,t:12,assessed:true},cv:{v:0,t:4,assessed:false},"cv:BResT":{v:0,t:2,assessed:false},"cv:SFMSC":{v:0,t:2,assessed:false}},"BA1 forms the BResT and SFMSC of each of its 2 barangays; not assessed without a Volunteer List");
  c.PROFILE_DIR.format='frac';let html=c.profileDirMatrixHtml(rows,rows);
  assert.match(html,/<th scope="col" rowspan="2" class="pdm-name">Municipality<\/th>/);assert.match(html,/class="pdm-measure pdm-first" title="Encoded"><abbr[^>]*>Enc<\/abbr><\/th><th scope="col" class="pdm-measure" title="With attendees"><abbr[^>]*>Att<\/abbr><\/th><th scope="col" class="pdm-measure" title="MOVs"><abbr[^>]*>MOV<\/abbr><\/th>/);
  assert.match(html,/<th scope="col" rowspan="2" class="pdm-act pdm-overall pdm-overall-end pdm-first"[^>]*><span class="pdm-seq">Stage 1<\/span><span class="pdm-label">Overall<\/span>/);
@@ -408,7 +408,7 @@ test('MOV checklist lists every required document, with municipal activities on 
  const a=d.lines.find(l=>l.name==='Village A'),ba1=a.groups.find(g=>g.act.code==='BA1');
  assert.equal(ba1.cells.length,m.byCode.BA1.requirements.length);assert.ok(ba1.cells.every(x=>x.status==='Submitted'));assert.equal(ba1.state.css,'ok');
  const forms=d.acts.reduce((s,x)=>s+x.requirements.length,0),rows=c.profileMapExportRows(m);
- assert.equal(rows.length,1+forms+2*c.profileMapData(m,true).acts.length);assert.equal(rows[0].length,5+3+1);assert.equal(rows[0][5],'Town (municipal level)');assert.deepEqual(plain(rows[0].slice(6,8)),['Village A','Village B']);
+ assert.equal(rows.length,1+forms+2*c.profileMapData(m,true).acts.length+3,'plus the MResT, BResT and SFMSC rows');assert.deepEqual(plain(rows.filter(r=>/ encoded$/.test(r[4])).map(r=>[r[4],r[5],r[6],r[r.length-1]])),[['MResT encoded','Not assessed','','Not assessed'],['BResT encoded','','Not assessed','Not assessed'],['SFMSC encoded','','Not assessed','Not assessed']]);assert.equal(rows[0].length,5+3+1);assert.equal(rows[0][5],'Town (municipal level)');assert.deepEqual(plain(rows[0].slice(6,8)),['Village A','Village B']);
  const ba1Row=rows.find(r=>r[3]===m.byCode.BA1.label&&r[4]===m.byCode.BA1.requirements[0].name);assert.equal(ba1Row[5],'');assert.equal(ba1Row[6],'Submitted');assert.equal(ba1Row[8],'1/2');
  const mrestRow=rows.find(r=>r[3]===m.byCode.MREST.label);assert.notEqual(mrestRow[5],'');assert.equal(mrestRow[6],'');
  assert.equal(c.profileMapLines(d,{search:'village b',show:'',sort:'name'}).length,1);

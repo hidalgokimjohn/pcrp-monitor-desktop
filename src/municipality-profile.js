@@ -435,6 +435,34 @@ function profileCheckRows(model, rows, activity) {
     return '<tr class="pcheck-row' + (kind === 'attendees' ? ' pcheck-divider' : '') + '"><th scope="row" class="pmap-form">' + check[1] + '</th>' + cells + '<td class="pmap-total">' + esc(profileCheckTotal(model, rows, kind)) + '</td></tr>';
   }).join('');
 }
+/**
+ * The volunteer teams an activity forms, one row per team group (MResT; BResT and SFMSC; the 2nd BA's CSPMC and
+ * sub-committees), one cell per location. A team counts once it has members encoded in KCIS.
+ */
+function profileCvCellState(out, group, line, row) {
+  if (!row || (!row.expected && !row.appraisal)) return { text: '—', css: 'na', label: 'Not part of this activity’s target', value: 'Not applicable' };
+  if (!out.assessed) return { text: '—', css: 'none', label: 'Import the Volunteer List', value: 'Not assessed' };
+  var x = profileCvGroupCount(out, group, line.municipal ? undefined : line.key);
+  if (!x.t) return { text: '—', css: 'na', label: 'No team expected', value: 'Not applicable' };
+  var label = x.teams.map(function (tm) { return tm.body + ': ' + (profileCvEncoded(tm.status) ? (tm.members ? n(tm.members) + ' members encoded' : 'encoded') : 'not encoded'); }).join(' · ');
+  if (x.t === 1) return { text: x.v ? '✓' : '○', css: x.v ? 'ok' : 'pending', label: label, value: x.v ? 'Encoded' : 'Not encoded', x: x };
+  return { text: x.v + '/' + x.t, css: x.v === x.t ? 'ok' : x.v ? 'review' : 'pending', label: label, value: x.v + ' of ' + x.t + ' encoded', x: x };
+}
+function profileCvRows(model, activity, rows, lines) {
+  var groups = PROFILE_CV_GROUPS[activity.code]; if (!groups) return '';
+  var out = profileCvOutput(model, activity.code);
+  return groups.map(function (g) {
+    var v = 0, t = 0;
+    var cells = lines.map(function (l, i) {
+      var s = profileCvCellState(out, g, l, rows[i]);
+      if (s.x) { v += s.x.v; t += s.x.t; }
+      var title = l.name + ' · ' + activity.label + ' · ' + g.label + ': ' + s.label;
+      return '<td><span class="pcheck-cell pt-' + s.css + '" title="' + attr(title) + '" aria-label="' + attr(title) + '">' + esc(s.text) + '</span></td>';
+    }).join('');
+    return '<tr class="pcheck-row pcheck-cv"><th scope="row" class="pmap-form" title="' + attr(g.label + ' in KCIS (Volunteer List)') + '">' + esc(g.label) + '</th>' + cells +
+      '<td class="pmap-total">' + (out.assessed ? v + '/' + t : 'Not assessed') + '</td></tr>';
+  }).join('');
+}
 // Combined checklist: activities in sequence, one column per location.
 // Municipality MOV checklist: one row per activity (sequence) and MOV form under it, one column per location.
 function profileReqTable(model, acts, lines) {
@@ -446,7 +474,7 @@ function profileReqTable(model, acts, lines) {
     lines.forEach(function (l) { var g = l.groups[i]; if (g.row) { total++; if (g.state && g.state.css === 'ok') ready++; } });
     var group = '<tr class="pmap-grouprow"><th scope="rowgroup"><button type="button" class="pmap-colhead left" data-act="profile-activity" data-v="' + attr(a.code) + '" title="Open ' + attr(a.label) + '"><span class="pmap-seq">' + (a.appraisal ? 'Follow-up' : 'Seq ' + esc(a.seq)) + '</span>' + esc(a.label) + '</button>' +
       '<span class="pmap-colstat">' + (a.requirements.length ? (model.movImported ? ready + ' of ' + total + ' MOV-ready' : 'MOVs not assessed') : 'MOVs not configured') + '</span></th><td colspan="' + (lines.length + 1) + '"></td></tr>';
-    return group + profileCheckRows(model, lines.map(function (l) { return l.groups[i].row; }), a) + a.requirements.map(function (def, j) {
+    return group + profileCheckRows(model, lines.map(function (l) { return l.groups[i].row; }), a) + profileCvRows(model, a, lines.map(function (l) { return l.groups[i].row; }), lines) + a.requirements.map(function (def, j) {
       var submitted = 0, applicable = 0;
       var cells = lines.map(function (l) {
         var g = l.groups[i], c = g.cells[j];
@@ -491,6 +519,14 @@ function profileMapExportRows(model) {
     PROFILE_CHECKS.forEach(function (check) {
       out.push([model.province, model.municipality, a.appraisal ? 'Follow-up' : a.seq, a.label, check[1]].concat(checkRows.map(function (r) { return r ? profileCheck(model, r, check[0]).value : ''; })).concat([profileCheckTotal(model, checkRows, check[0])]));
     });
+    if (PROFILE_CV_GROUPS[a.code]) {
+      var cvOut = profileCvOutput(model, a.code);
+      PROFILE_CV_GROUPS[a.code].forEach(function (g) {
+        var v = 0, t = 0;
+        var values = lines.map(function (l, i) { var s = profileCvCellState(cvOut, g, l, checkRows[i]); if (s.x) { v += s.x.v; t += s.x.t; } return checkRows[i] ? s.value : ''; });
+        out.push([model.province, model.municipality, a.seq, a.label, g.label].concat(values).concat([cvOut.assessed ? v + '/' + t : 'Not assessed']));
+      });
+    }
     a.requirements.forEach(function (def) {
       var submitted = 0, applicable = 0;
       var values = lines.map(function (l) {
@@ -976,13 +1012,14 @@ function profileDirMatrixColumns(models) {
   var stage = PROFILE_STATE.stage, acts = profileStageActivities(model, stage);
   if (!acts.length) return [];
   // [key, full label, short header label]
+  // withCv: true for Overall (one CV part), or the activity code whose team groups become columns.
   function measures(withMovs, withCv) {
     return [['encoded', 'Encoded', 'Enc'], ['attendees', 'With attendees', 'Att']].concat(withMovs ? [['movs', 'MOVs', 'MOV']] : [])
-      .concat(withCv ? [['cv', 'Volunteer teams encoded (BResT, MResT, CV committees)', 'CV']] : []);
+      .concat(withCv === true ? [['cv', 'Volunteer teams encoded', 'CV']] : withCv && PROFILE_CV_GROUPS[withCv] ? PROFILE_CV_GROUPS[withCv].map(function (g) { return [g.key, g.label, g.short]; }) : []);
   }
   var overall = { act: { code: PROFILE_DIR_OVERALL, label: 'Overall', seq: 'Stage ' + stage, level: '', overall: true, requirements: [] },
     measures: [['overall', 'Overall', '%']], parts: measures(acts.some(function (a) { return a.requirements.length; }), acts.some(function (a) { return PROFILE_CV_OUTPUT[a.code]; })) };
-  return [overall].concat(acts.map(function (a) { return { act: a, measures: measures(a.requirements.length > 0, !!PROFILE_CV_OUTPUT[a.code]) }; }));
+  return [overall].concat(acts.map(function (a) { return { act: a, measures: measures(a.requirements.length > 0, PROFILE_CV_OUTPUT[a.code] ? a.code : false) }; }));
 }
 // ---- Community volunteer outputs: the teams an activity produces, encoded in KCIS.
 // MResT at the MResT Organizational Meeting (one per municipality); BResT and SFMSC at the 1st BA; the CSPMC and
@@ -1013,10 +1050,31 @@ function profileCvOutput(model, code) {
     bodies.forEach(function (body) {
       var c = assessed ? profileCvCell(model, b, body, p, kind) : { status: 'Not assessed', reasons: [] };
       out.t++; if (profileCvEncoded(c.status)) out.v++;
-      out.teams.push({ place: b.barangay, body: body.short, status: c.status, reasons: c.reasons || [] });
+      out.teams.push({ place: b.barangay, key: profileKey(b), body: body.short, status: c.status, reasons: c.reasons || [], members: c.members || 0 });
     });
   });
   return out;
+}
+/**
+ * The volunteer-team measures each activity shows: the MResT and the 1st BA's BResT and SFMSC each get their own,
+ * the 2nd BA's CSPMC and sub-committees one together. bodies null = every team the activity forms.
+ */
+var PROFILE_CV_GROUPS = {
+  MREST: [{ key: 'cv:MResT', short: 'MResT', label: 'MResT encoded', bodies: ['MResT'] }],
+  BA1: [{ key: 'cv:BResT', short: 'BResT', label: 'BResT encoded', bodies: ['BResT'] }, { key: 'cv:SFMSC', short: 'SFMSC', label: 'SFMSC encoded', bodies: ['SFMSC'] }],
+  BA2: [{ key: 'cv', short: 'CV', label: 'CSPMC and sub-committees encoded', bodies: null }]
+};
+function profileIsCvKey(k) { return k === 'cv' || String(k).indexOf('cv:') === 0; }
+/** A group's count among an activity's teams, optionally for one place (a barangay key, or the municipality). */
+function profileCvGroupCount(out, group, placeKey) {
+  var x = { v: 0, t: 0, assessed: !!(out && out.assessed), members: 0, teams: [] };
+  if (!out) return x;
+  out.teams.forEach(function (tm) {
+    if (group.bodies && group.bodies.indexOf(tm.body) === -1) return;
+    if (placeKey !== undefined && tm.key !== undefined && tm.key !== placeKey) return;
+    x.t++; x.teams.push(tm); x.members += tm.members || 0; if (profileCvEncoded(tm.status)) x.v++;
+  });
+  return x;
 }
 /** One activity's figures, or all of the stage's activities added up: { encoded, attendees, movs, cv } as { v, t, assessed }. */
 function profileDirMatrixParts(model, code) {
@@ -1030,9 +1088,16 @@ function profileDirMatrixParts(model, code) {
   }
   if (!t) return null;
   var cvCodes = code === PROFILE_DIR_OVERALL ? acts.map(function (a) { return a.code; }) : [code], cv = { v: 0, t: 0, assessed: false };
-  cvCodes.forEach(function (c) { var o = profileCvOutput(model, c); if (o) { cv.v += o.v; cv.t += o.t; cv.assessed = cv.assessed || o.assessed; } });
-  return { encoded: { v: t.encoded, t: t.expected, assessed: tracker }, attendees: { v: t.complete, t: t.expected, assessed: tracker },
+  var groups = {};
+  cvCodes.forEach(function (c) {
+    var o = profileCvOutput(model, c); if (!o) return;
+    cv.v += o.v; cv.t += o.t; cv.assessed = cv.assessed || o.assessed;
+    if (code !== PROFILE_DIR_OVERALL) (PROFILE_CV_GROUPS[c] || []).forEach(function (g) { var x = profileCvGroupCount(o, g); groups[g.key] = { v: x.v, t: x.t, assessed: x.assessed }; });
+  });
+  var out = { encoded: { v: t.encoded, t: t.expected, assessed: tracker }, attendees: { v: t.complete, t: t.expected, assessed: tracker },
     movs: { v: t.movSubmitted || 0, t: t.movRequired || 0, assessed: movs && hasMovs }, cv: cv };
+  Object.keys(groups).forEach(function (k) { if (k !== 'cv') out[k] = groups[k]; });
+  return out;
 }
 /**
  * Overall: the Encoded, With attendees and MOVs rates averaged with equal weight, so the many MOV forms do not
@@ -1098,9 +1163,9 @@ function profileDirMatrixModel(rows, all) {
   // Without a MOV import the MOV columns would be a third of the table saying nothing, so they are left out; so are
   // the CV columns without a Volunteer List.
   var cvs = profileCvLoaded();
-  cols = cols.map(function (c) { return c.act.overall ? c : { act: c.act, measures: c.measures.filter(function (m) { return (m[0] !== 'movs' || movs) && (m[0] !== 'cv' || cvs); }) }; });
+  cols = cols.map(function (c) { return c.act.overall ? c : { act: c.act, measures: c.measures.filter(function (m) { return (m[0] !== 'movs' || movs) && (!profileIsCvKey(m[0]) || cvs); }) }; });
   var hasMovCols = cols.some(function (c) { return c.measures.some(function (m) { return m[0] === 'movs'; }); });
-  var hasCvCols = cols.some(function (c) { return c.measures.some(function (m) { return m[0] === 'cv'; }); });
+  var hasCvCols = cols.some(function (c) { return c.measures.some(function (m) { return profileIsCvKey(m[0]); }); });
   // Every municipality's figures are worked out once, then summed for the tiles and again for the rows shown.
   var lines = rows.map(function (c) {
     var vals = {}; cols.forEach(function (col) { vals[col.act.code] = profileDirMatrixValues(c.model, col.act.code); });
@@ -1178,7 +1243,7 @@ function profileDirMatrixHtml(rows, all) {
       }
       return col.measures.map(function (ms, i) {
         var x = vals && vals[ms[0]];
-        var title = m.municipality + ' · ' + col.act.label + ' · ' + ms[1] + ': ' + (x && x.assessed ? n(x.v) + ' of ' + n(x.t) + (ms[0] === 'movs' ? ' required MOV forms' : ms[0] === 'cv' ? ' required volunteer teams encoded' : '') : 'not assessed');
+        var title = m.municipality + ' · ' + col.act.label + ' · ' + ms[1] + ': ' + (x && x.assessed ? n(x.v) + ' of ' + n(x.t) + (ms[0] === 'movs' ? ' required MOV forms' : profileIsCvKey(ms[0]) ? ' required volunteer teams encoded' : '') : 'not assessed');
         return '<td class="pdm-cell ' + profileDirMatrixCss(x) + (i === 0 ? ' pdm-first' : '') + '"><button type="button" data-act="profile-dir-cell" data-v="' + attr(c.key) + '" data-code="' + attr(col.act.code) + '" title="' + attr(title) + '" aria-label="' + attr(title) + '">' + profileDirMatrixText(x, format) + '</button></td>';
       }).join('');
     }).join('') + '</tr>';
@@ -1194,7 +1259,7 @@ function profileDirMatrixHtml(rows, all) {
   }).join('') + '</tr>';
   var notes = (!tracker ? '<div class="msg info">Import Activity Tracker to assess encoding and attendance.</div>' : '') +
     (movStageAssessed(PROFILE_STATE.stage) && !movs ? '<div class="msg warn">Import KCIS MOV attachments to assess MOV submission. The MOV columns appear once they are imported.</div>' : '');
-  var help = '<details class="pdm-help"><summary>How these figures are counted</summary><p class="tiny muted"><b>Enc</b> Encoded and <b>Att</b> With attendees count against each activity\'s target (barangays, or the municipality for municipal activities).' + (hasMovCols ? ' <b>MOV</b> counts the required MOV forms submitted.' : '') + (mx.hasCvCols ? ' <b>CV</b> counts the volunteer teams the activity forms that have members encoded in KCIS (composition rules are not applied here): the MResT (activity 1), the BResT and SFMSC of each barangay (1st BA), and the CSPMC and its sub-committees of each barangay (2nd BA).' : '') +
+  var help = '<details class="pdm-help"><summary>How these figures are counted</summary><p class="tiny muted"><b>Enc</b> Encoded and <b>Att</b> With attendees count against each activity\'s target (barangays, or the municipality for municipal activities).' + (hasMovCols ? ' <b>MOV</b> counts the required MOV forms submitted.' : '') + (mx.hasCvCols ? ' <b>MResT</b> (activity 1), <b>BResT</b> and <b>SFMSC</b> (1st BA, one each per barangay) and <b>CV</b> (2nd BA: the CSPMC and its sub-committees per barangay) count the volunteer teams that have members encoded in KCIS; composition rules are not applied here.' : '') +
     ' Overall is one percentage per municipality: the average of its Encoded, With attendees, MOVs and CV rates across all of the stage\'s activities (hover it for the parts). Totals add counts and targets, so a total is the region\'s own rate. Click a figure to open that activity in the municipality profile.</p></details>';
   var title = '<h2 class="pdm-title">Activity &amp; MOV checklist <small>Conduct and outputs (MOVs, volunteer teams) · Stage ' + PROFILE_STATE.stage + '</small></h2>';
   return notes + profileFieldHtml(rows, all) + title + summary + toolbar +
@@ -1239,7 +1304,7 @@ function profileDirMatrixReportHtml(settings) {
     'Pull date ' + esc(prefs().evalDate || today()), 'Printed ' + esc(today())].filter(Boolean).join(' · ');
   var head = '<header class="prep-head"><div><p class="prep-eyebrow">PCRP · KALAHI-CIDSS · Stage ' + stage + ' activity &amp; MOV checklist</p><h1>Activity &amp; MOV checklist</h1><p class="prep-meta">' + meta + '</p></div>' +
     '<div class="prep-sources"><p' + (tracker ? '' : ' class="prep-muted"') + '>Activity Tracker · ' + (tracker ? 'imported' : 'not imported') + '</p><p' + (movsLoaded ? '' : ' class="prep-muted"') + '>MOV attachments · ' + (movsLoaded ? 'imported' : 'not imported') + '</p></div></header>';
-  var foot = '<footer class="prep-foot"><span>Enc (Encoded) and Att (With attendees) count against each activity’s target: its barangays, or the municipality for municipal activities. MOV counts the required MOV forms submitted. CV counts the volunteer teams formed at the activity (MResT, BResT, SFMSC, CSPMC committees) that have members encoded in KCIS. Overall averages a municipality’s Encoded, With attendees, MOVs and CV rates; totals add counts and targets.</span><span class="prep-foot-id">PCRP Activity &amp; MOV checklist · Stage ' + stage + '</span></footer>';
+  var foot = '<footer class="prep-foot"><span>Enc (Encoded) and Att (With attendees) count against each activity’s target: its barangays, or the municipality for municipal activities. MOV counts the required MOV forms submitted. MResT, BResT, SFMSC and CV (the 2nd BA CSPMC and sub-committees) count the volunteer teams with members encoded in KCIS. Overall averages a municipality’s Encoded, With attendees, MOVs and CV rates; totals add counts and targets.</span><span class="prep-foot-id">PCRP Activity &amp; MOV checklist · Stage ' + stage + '</span></footer>';
   if (!mx.cols.length) return '<article class="prep">' + head + '<p>No activities are configured for this stage.</p>' + foot + '</article>';
   if (mx.empty) return '<article class="prep">' + head + '<p>No municipalities match “' + esc(PROFILE_DIR.search) + '”.</p>' + foot + '</article>';
   var names = PROFILE_DIR_NAMES, noun = PROFILE_DIR_NOUN;
@@ -1306,7 +1371,7 @@ function profileDirMatrixExportRows() {
     head.push(l + ' · Encoded', l + ' · With attendees', l + ' · Target');
     var has = function (k) { return c.measures.some(function (m) { return m[0] === k; }); };
     if (has('movs')) head.push(l + ' · MOV forms submitted', l + ' · MOV forms required');
-    if (has('cv')) head.push(l + ' · Volunteer teams encoded', l + ' · Volunteer teams required');
+    c.measures.filter(function (m) { return profileIsCvKey(m[0]); }).forEach(function (m) { head.push(l + ' · ' + m[2] + ' encoded', l + ' · ' + m[2] + ' required'); });
   });
   var rows = all.slice().sort(function (a, b) { return a.model.province.localeCompare(b.model.province) || a.model.municipality.localeCompare(b.model.municipality); }).map(function (c) {
     var line = [c.model.province, c.model.municipality];
@@ -1317,7 +1382,7 @@ function profileDirMatrixExportRows() {
       line.push(val(v.encoded, 'v'), val(v.attendees, 'v'), v.encoded ? v.encoded.t : '');
       var has = function (k) { return col.measures.some(function (m) { return m[0] === k; }); };
       if (has('movs')) line.push(val(v.movs, 'v'), val(v.movs, 't'));
-      if (has('cv')) line.push(val(v.cv, 'v'), val(v.cv, 't'));
+      col.measures.filter(function (m) { return profileIsCvKey(m[0]); }).forEach(function (m) { line.push(val(v[m[0]], 'v'), val(v[m[0]], 't')); });
     });
     return line;
   });
