@@ -52,6 +52,10 @@
       </div>
     </div>
     <div class="top-actions">
+      <div class="guide-wrap">
+        <button class="btn ghost" id="btn-guides" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="guide-menu"><i data-lucide="help-circle"></i> <span>Guides</span></button>
+        <div class="guide-menu" id="guide-menu" role="menu" hidden></div>
+      </div>
       <button class="btn ghost on" id="btn-import-top" type="button"><i data-lucide="settings"></i> <span>Settings &amp; Setup</span> <span class="tab-badge" id="badge-settings" hidden></span></button>
       <button class="btn primary" id="btn-export" type="button" disabled><i data-lucide="download"></i> <span>Export to Excel</span></button>
     </div>
@@ -228,7 +232,7 @@
             <div class="card-head" style="margin-bottom:4px">
               <div>
                 <h2><span class="step-no">2</span> Import KCIS exports</h2>
-                <p class="muted" style="margin:4px 0 0">Drop files here all at once or one by one. Files are read locally on this PC; nothing is uploaded.</p>
+                <p class="muted" style="margin:4px 0 0">Drop files here all at once or one by one. Files are read locally on this PC; nothing is uploaded. <button type="button" class="link" data-act="guide-start" data-v="import">New here? Follow the import guide →</button></p>
               </div>
               <span class="pill good"><i data-lucide="lock"></i> 100% Offline &amp; Local</span>
             </div>
@@ -450,6 +454,7 @@ function $(id) { return document.getElementById(id); }
 /*@@PROFILE@@*/
 /*@@CLEARANCE@@*/
 /*@@KPIS@@*/
+/*@@TOUR@@*/
 /*@@SFM@@*/
 </script>
 </body>
