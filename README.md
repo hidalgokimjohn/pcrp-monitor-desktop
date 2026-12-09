@@ -79,8 +79,7 @@ One offline file, `dist/PCRP Encoding and Data Quality Assessment Tool.html`, th
    - **Section 3:** Baseline Reference Masterlist
    - **Section 4:** Field Conduct & Activity Requirements
    - **Section 5:** Workstation Security (PIN Lock & AES-GCM-256 Encryption)
-   - **Section 6:** Updates & Versioning (Live Feed & Release Notes)
-   - **Section 7:** About & Data Privacy Notice
+   - **Section 6:** About & Data Privacy Notice
 
 ---
 

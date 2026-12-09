@@ -10,187 +10,6 @@ var STATE = { page: 'settings', stage: 1, prov: '', muniSearch: '', muniFilter: 
 var FIELD_VALUES = ['Not started', 'On-going', 'Completed'];
 
 var APP_VERSION = '@@VERSION@@';
-var DEFAULT_UPDATE_URL = 'https://raw.githubusercontent.com/hidalgokimjohn/pcrp-monitor-desktop/main/version.json';
-var UPDATE_STATE = {
-  checking: false,
-  downloading: false,
-  downloadProgress: '',
-  result: null,
-  error: null,
-  lastChecked: null
-};
-
-function compareVersions(v1, v2) {
-  if (!v1 || !v2) return 0;
-  var parse = function (v) {
-    return String(v).replace(/^v/i, '').split('.').map(function (x) { return parseInt(x, 10) || 0; });
-  };
-  var a = parse(v1), b = parse(v2);
-  var len = Math.max(a.length, b.length);
-  for (var i = 0; i < len; i++) {
-    var p1 = a[i] || 0, p2 = b[i] || 0;
-    if (p1 > p2) return 1;
-    if (p1 < p2) return -1;
-  }
-  return 0;
-}
-
-function renderBrandUpdateStatus() {
-  var el = $('brand-update-status');
-  if (!el) return;
-
-  if (UPDATE_STATE.checking) {
-    el.innerHTML = '<span class="brand-status-chip checking" title="Checking GitHub feed for latest version…">' +
-      '<span class="status-pulse-dot spin"></span>' +
-      '<span>Checking updates…</span>' +
-    '</span>';
-    return;
-  }
-
-  if (UPDATE_STATE.result && UPDATE_STATE.result.updateAvailable) {
-    var v = UPDATE_STATE.result.remote ? UPDATE_STATE.result.remote.version : '';
-    el.innerHTML = '<button type="button" class="brand-status-chip has-update" data-act="open-updates" title="New version v' + esc(v) + ' available! Click to view release notes and download.">' +
-      '<span class="status-pulse-dot alert"></span>' +
-      '<span>🎉 Update available: <strong>v' + esc(v) + '</strong></span>' +
-      '<span class="brand-status-arrow">↗</span>' +
-    '</button>';
-    return;
-  }
-
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
-    el.innerHTML = '<span class="brand-status-chip offline" title="Working offline (100% field ready). Connect to internet to check for updates.">' +
-      '<span class="status-pulse-dot idle"></span>' +
-      '<span>Field Offline</span>' +
-    '</span>';
-    return;
-  }
-
-  // Default / up to date
-  el.innerHTML = '<span class="brand-status-chip up-to-date" data-act="update-check" title="Your app is up to date (v' + esc(APP_VERSION) + '). Click to check for updates now.">' +
-    '<span class="status-pulse-dot good"></span>' +
-    '<span>Your app is up to date!</span>' +
-  '</span>';
-}
-
-function checkForUpdates(manual) {
-  if (UPDATE_STATE.checking) return;
-
-  var p = prefs();
-  var feedUrl = (p.updateUrl || DEFAULT_UPDATE_URL).trim();
-
-  if (!navigator.onLine) {
-    UPDATE_STATE.checking = false;
-    UPDATE_STATE.error = 'You are currently offline. Connect to Wi-Fi or mobile data to check for updates.';
-    if (manual) toast(UPDATE_STATE.error);
-    renderSettings();
-    renderBrandUpdateStatus();
-    return;
-  }
-
-  UPDATE_STATE.checking = true;
-  UPDATE_STATE.error = null;
-  renderSettings();
-  renderBrandUpdateStatus();
-
-  var controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-  var timer = controller ? setTimeout(function () { controller.abort(); }, 8000) : null;
-  var opts = { cache: 'no-store' };
-  if (controller) opts.signal = controller.signal;
-
-  fetch(feedUrl, opts)
-    .then(function (res) {
-      if (timer) clearTimeout(timer);
-      if (!res.ok) {
-        if (res.status === 404) {
-          throw new Error('Update feed (version.json) was not found on GitHub (HTTP 404). It has not been committed & pushed to the main branch yet.');
-        }
-        throw new Error('Server returned HTTP ' + res.status);
-      }
-      return res.json();
-    })
-    .then(function (data) {
-      UPDATE_STATE.checking = false;
-      var now = new Date();
-      UPDATE_STATE.lastChecked = now;
-      // Re-read: settings saved while the check was in flight (e.g. a clearance staff entry) must not be overwritten.
-      var latest = prefs();
-      latest.lastUpdateCheck = now.toISOString();
-      savePrefs(latest);
-
-      if (!data || !data.version) {
-        throw new Error('Invalid update feed format (missing version).');
-      }
-
-      var isNewer = compareVersions(data.version, APP_VERSION) > 0;
-      UPDATE_STATE.result = {
-        updateAvailable: isNewer,
-        remote: data
-      };
-
-      if (isNewer) {
-        toast('Update available: v' + data.version + '! Click the update badge in the header to view.');
-      } else {
-        if (manual) toast('You are on the latest version (v' + APP_VERSION + ').');
-      }
-      renderSettings();
-      updateTabBadges();
-      renderStatus();
-      renderBrandUpdateStatus();
-    })
-    .catch(function (err) {
-      if (timer) clearTimeout(timer);
-      UPDATE_STATE.checking = false;
-      var msg = err.name === 'AbortError'
-        ? 'Connection timed out. Please check your internet connection.'
-        : ('Could not check for updates: ' + (err.message || 'Network error'));
-      UPDATE_STATE.error = msg;
-      if (manual) toast(msg);
-      renderSettings();
-      renderBrandUpdateStatus();
-    });
-}
-
-function downloadAppUpdate() {
-  if (!UPDATE_STATE.result || !UPDATE_STATE.result.remote) return;
-  var remote = UPDATE_STATE.result.remote;
-  var url = remote.downloadUrl;
-  if (!url) {
-    if (remote.releaseUrl) window.open(remote.releaseUrl, '_blank');
-    return;
-  }
-
-  if (UPDATE_STATE.downloading) return;
-  UPDATE_STATE.downloading = true;
-  UPDATE_STATE.downloadProgress = 'Downloading v' + remote.version + '…';
-  renderSettings();
-  toast('Starting download of v' + remote.version + '…');
-
-  fetch(url)
-    .then(function (res) {
-      if (!res.ok) throw new Error('HTTP ' + res.status + ' downloading update');
-      return res.blob();
-    })
-    .then(function (blob) {
-      UPDATE_STATE.downloading = false;
-      UPDATE_STATE.downloadProgress = '';
-      var filename = 'Caraga_PCRP_Progress_Tracker_Tool_v' + remote.version + '.html';
-      saveBlob(blob, filename);
-      toast('Update downloaded! Open the new file from your Downloads folder.');
-      renderSettings();
-    })
-    .catch(function (err) {
-      UPDATE_STATE.downloading = false;
-      UPDATE_STATE.downloadProgress = '';
-      toast('Direct download failed: ' + err.message + '. Opening download page…');
-      if (remote.releaseUrl) {
-        window.open(remote.releaseUrl, '_blank');
-      } else {
-        window.open(url, '_blank');
-      }
-      renderSettings();
-    });
-}
-
 // ---- small helpers ---------------------------------------------------------
 
 // Settings are remembered in browser storage when it is available; otherwise
@@ -966,14 +785,7 @@ function updateTabBadges() {
     setBadge('group-dqa', openTot ? openTot + ' to fix' : '✓', openTot ? (crit ? 'bad' : 'warn') : 'good');
   } catch (e) {}
 
-  if (UPDATE_STATE.result && UPDATE_STATE.result.updateAvailable) {
-    setBadge('settings', 'Update', 'good');
-    setBadge('sni-badge-updates', 'Update', 'good');
-  } else {
-    setBadge('settings', loadedCount ? loadedCount + '/4' : '', loadedCount === 4 ? 'good' : '');
-    setBadge('sni-badge-updates', '');
-  }
-  renderBrandUpdateStatus();
+  setBadge('settings', loadedCount ? loadedCount + '/4' : '', loadedCount === 4 ? 'good' : '');
 }
 
 function go(page) {
@@ -1379,8 +1191,8 @@ function cripMapHtml(acts) {
 // them, every page module namespaces its own (see registerActions in actions.js).
 registerActions('app.js', {
   owns: ['baseline-reset', 'dqa-jump', 'dqa-return', 'evaldate-clear', 'field', 'go', 'health-open',
-    'home-cancel', 'home-edit', 'home-save', 'im-evaldate', 'muni', 'open-lacking', 'open-updates',
-    'p-open', 'prov', 'prov-select', 'role-pick', 'sec-', 'st-reset', 'st-sort', 'stage', 'update-'],
+    'home-cancel', 'home-edit', 'home-save', 'im-evaldate', 'muni', 'open-lacking',
+    'p-open', 'prov', 'prov-select', 'role-pick', 'sec-', 'st-reset', 'st-sort', 'stage'],
   // Handled by a listener on their own container, not by the dispatcher:
   // the role cards inside the scope dialog, the stage switch in the tab band,
   // and the scope pill in the footer.
@@ -1522,60 +1334,6 @@ function appClickAction(act, v, t, ev) {
   else if (act === 'st-reset') { STATE.settingsSearch = ''; renderSettings(); }
   else if (act === 'baseline-reset') { var p = prefs(); delete p.baseline; savePrefs(p); toast('Using the built-in baseline.'); afterSettingsChange(); }
   else if (act === 'evaldate-clear') { var q = prefs(); delete q.evalDate; delete q.evalDateFromSave; savePrefs(q); afterSettingsChange(); }
-  else if (act === 'update-check') { checkForUpdates(true); }
-  else if (act === 'update-download') { downloadAppUpdate(); }
-  else if (act === 'open-updates') {
-    go('settings');
-    setTimeout(function () {
-      var sec = $('sec-updates');
-      if (sec) sec.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }, 80);
-  }
-  else if (act === 'update-feed-toggle') {
-    var cfg = $('update-feed-config');
-    if (cfg) cfg.style.display = cfg.style.display === 'none' ? 'block' : 'none';
-  }
-  else if (act === 'update-feed-save') {
-    var inp = $('st-update-url');
-    if (inp) {
-      var p = prefs();
-      p.updateUrl = inp.value.trim();
-      savePrefs(p);
-      toast('Update feed URL saved.');
-      renderSettings();
-    }
-  }
-  else if (act === 'update-feed-reset') {
-    var p = prefs();
-    delete p.updateUrl;
-    savePrefs(p);
-    toast('Reset to official update feed.');
-    renderSettings();
-  }
-  else if (act === 'update-demo') {
-    UPDATE_STATE.checking = false;
-    UPDATE_STATE.error = null;
-    UPDATE_STATE.result = {
-      updateAvailable: true,
-      remote: {
-        version: '2.17.0',
-        releaseDate: today(),
-        title: 'Caraga PCRP Progress Tracker Tool v2.17.0',
-        fileSize: '1125 KB',
-        notes: [
-          'Preview simulation: next-generation real-time multi-user telemetry and export sync',
-          'Automated data validation rules for Stage 3 community procurement sub-projects'
-        ],
-        downloadUrl: 'https://raw.githubusercontent.com/hidalgokimjohn/pcrp-monitor-desktop/main/dist/PCRP%20Encoding%20and%20Data%20Quality%20Assessment%20Tool.html',
-        releaseUrl: 'https://github.com/hidalgokimjohn/pcrp-monitor-desktop'
-      }
-    };
-    toast('Simulated v2.17.0 update available!');
-    renderSettings();
-    updateTabBadges();
-    renderStatus();
-    renderBrandUpdateStatus();
-  }
   else if (act === 'sec-lock-now') {
     if (typeof PCRP_CRYPTO !== 'undefined') PCRP_CRYPTO.lockSession('Manual lock triggered by user.');
   }
@@ -1846,7 +1604,6 @@ applyHomeScope();
 renderSettings();
 renderStatus();
 updateTabBadges();
-renderBrandUpdateStatus();
 initSettingsScrollSpy();
 initTooltipEngine();
 var secPrefs = typeof PCRP_CRYPTO !== 'undefined' ? PCRP_CRYPTO.getSecurityPrefs() : null;
@@ -1880,8 +1637,6 @@ window.addEventListener('online', function () {
     badge.className = 'pill good';
     badge.innerHTML = '<span class="status-dot" style="background:#16a34a"></span> Online';
   }
-  renderBrandUpdateStatus();
-  checkForUpdates(false);
 });
 
 window.addEventListener('offline', function () {
@@ -1891,19 +1646,5 @@ window.addEventListener('offline', function () {
     badge.className = 'pill idle';
     badge.innerHTML = '<span class="status-dot" style="background:var(--idle-text)"></span> Offline (Field Mode)';
   }
-  renderBrandUpdateStatus();
 });
 
-// Always check for updates on startup when online
-if (typeof navigator !== 'undefined' && navigator.onLine) {
-  setTimeout(function () {
-    checkForUpdates(false);
-  }, 1200);
-}
-
-// Background poll: automatically check for new modules/versions every 30 minutes when online
-setInterval(function () {
-  if (typeof navigator !== 'undefined' && navigator.onLine) {
-    checkForUpdates(false);
-  }
-}, 30 * 60 * 1000);

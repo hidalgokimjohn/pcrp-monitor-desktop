@@ -1958,10 +1958,9 @@ async function runAll() {
       assert.ok(appJs.includes('Vibe coded by: <strong>kjahidalgo</strong>'), 'app.js must include Vibe coded by: kjahidalgo in About section');
     });
 
-    test('Institutional Footer: src/app.html defines footer with version, status wrap and developer attribution', () => {
+    test('Institutional Footer: src/app.html defines footer with version and developer attribution', () => {
       assert.ok(appHtml.includes('<footer class="app-footer" id="app-footer">'), 'app.html must contain app-footer');
       assert.ok(appHtml.includes('Offline Field Console · Monitor v@@VERSION@@'), 'footer must contain Offline Field Console text');
-      assert.ok(appHtml.includes('<span id="brand-update-status" class="brand-status-wrap"></span>'), 'footer must contain brand-update-status');
       assert.ok(appHtml.includes('vided coded by <strong>kjahidalgo</strong>'), 'footer must contain vided coded by attribution');
     });
 
@@ -1986,34 +1985,6 @@ async function runAll() {
       assert.match(appJs, /var homeChip = \$\('home-chip'\);\s*if \(homeChip\)/, 'app.js must safely guard home-chip listener');
     });
 
-    test('Header Subtitle Status Element: src/app.html contains brand-update-status anchor', () => {
-      assert.ok(appHtml.includes('<span id="brand-update-status" class="brand-status-wrap"></span>'), 'app.html must contain brand-update-status wrap');
-      assert.ok(appHtml.includes('<span class="brand-sep" aria-hidden="true">·</span>'), 'app.html must contain brand separator');
-    });
-
-    test('Subtitle Status CSS: app.css defines chips, pulse dots and dark theme rules', () => {
-      assert.ok(appCss.includes('.brand-status-chip.up-to-date'), 'app.css must define .brand-status-chip.up-to-date');
-      assert.ok(appCss.includes('.brand-status-chip.has-update'), 'app.css must define .brand-status-chip.has-update');
-      assert.ok(appCss.includes('.brand-status-chip.offline'), 'app.css must define .brand-status-chip.offline');
-      assert.ok(appCss.includes('.status-pulse-dot.good'), 'app.css must define .status-pulse-dot.good');
-      assert.ok(appCss.includes('.status-pulse-dot.alert'), 'app.css must define .status-pulse-dot.alert');
-      assert.ok(appCss.includes('@keyframes pulse-update'), 'app.css must define pulse-update keyframe animation');
-    });
-
-    test('Brand Update Logic: src/app.js defines renderBrandUpdateStatus and open-updates action', () => {
-      assert.ok(appJs.includes('function renderBrandUpdateStatus()'), 'app.js must define renderBrandUpdateStatus');
-      assert.ok(appJs.includes("Your app is up to date!"), 'renderBrandUpdateStatus must render "Your app is up to date!"');
-      assert.ok(appJs.includes("Update available:"), 'renderBrandUpdateStatus must render update available text');
-      assert.ok(appJs.includes("Field Offline"), 'renderBrandUpdateStatus must render Field Offline when disconnected');
-      assert.ok(appJs.includes("else if (act === 'open-updates')"), 'app.js router must handle open-updates action');
-      assert.ok(appJs.includes("sec.scrollIntoView({ behavior: 'smooth'"), 'open-updates must scroll to sec-updates');
-    });
-
-    test('Instant & Background Polling: startup check and 30-minute interval without 24hr block', () => {
-      assert.match(appJs, /checkForUpdates\(false\);\s*\}, 1200\);/, 'app.js must trigger automated check on boot after short delay');
-      assert.ok(appJs.includes("30 * 60 * 1000"), 'app.js must configure 30-minute background poll interval');
-      assert.ok(!appJs.includes("Date.now() - last > 24 * 60 * 60 * 1000"), 'app.js must not restrict checks with 24hr limit');
-    });
   }
 
   // -----------------------------------------------------------------

@@ -12,7 +12,13 @@ Notes for picking this project up on another computer. The repository is public:
    ```
    The build writes `dist/PCRP Encoding and Data Quality Assessment Tool.html` (open it in a browser). No `npm install` is needed for the build or the tests.
 
-   Run `PCRP_RELEASE=1 node build.js` for the build you are publishing: that is the only mode that writes the new `fileSize` into `version.json`. An ordinary build just prints a note when the two disagree, so day-to-day builds leave the update feed alone.
+   Run `PCRP_RELEASE=1 node build.js` for the build you are publishing: that is the only mode that writes the new `fileSize` into `version.json`. An ordinary build just prints a note when the two disagree.
+
+   The in-app update checker was removed: the app is delivered from Vercel, so it no
+   longer polls a feed or downloads its own replacement. `version.json` stays for two
+   reasons — the build reads the version from it, and copies downloaded before the
+   removal still poll it, so deleting it would make them show an error instead of
+   "up to date".
 2. Run the tests:
    ```
    node --test (Get-ChildItem tests -Filter *.test.js | % FullName)   # 162 tests: 160 pass, 2 skipped
