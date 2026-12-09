@@ -240,12 +240,12 @@ test('municipal Activity & MOV checklist: municipalities as rows, activity group
  // Overall comes first, then the stage's activities in sequence.
  assert.deepEqual(plain(cols.map(x=>x.act.code)),['__overall'].concat(plain(c.profileStageActivities(m,1).map(a=>a.code))));
  // Overall is one column: the equal-weight average of the stage's Encoded, With attendees and MOVs rates.
- assert.deepEqual(plain(cols[0].measures.map(x=>x[0])),['overall']);assert.deepEqual(plain(cols[0].parts.map(x=>x[0])),['encoded','attendees','movs','cv']);
+ assert.deepEqual(plain(cols[0].measures.map(x=>x[0])),['overall']);assert.deepEqual(plain(cols[0].parts.map(x=>x[0])),['encoded','attendees','cv','movs']);
  const sum=c.activityProgressSum(c.profileStageActivities(m,1).map(a=>a.tally)),o=c.profileDirMatrixValues(m,'__overall').overall;
  const expected=(sum.encoded/sum.expected+sum.complete/sum.expected+sum.movSubmitted/sum.movRequired)/3;
  assert.equal(o.assessed,true);assert.ok(Math.abs(o.rate-expected)<1e-9);
  assert.equal(c.profileDirMatrixText(o,'frac'),Math.round(expected*100)+'%','Overall is a percentage in either format');
- assert.deepEqual(plain(cols.find(x=>x.act.code==='BA1').measures.map(x=>x[0])),['encoded','attendees','movs','cv:BResT','cv:SFMSC']);assert.deepEqual(plain(cols.find(x=>x.act.code==='MREST').measures.map(x=>x[2])),['Enc','Att','MOV','MResT']);
+ assert.deepEqual(plain(cols.find(x=>x.act.code==='BA1').measures.map(x=>x[0])),['encoded','attendees','cv:BResT','cv:SFMSC','movs']);assert.deepEqual(plain(cols.find(x=>x.act.code==='MREST').measures.map(x=>x[2])),['Enc','Att','MResT','MOV']);
  const v=c.profileDirMatrixValues(m,'BA1');
  assert.deepEqual(plain(v),{encoded:{v:1,t:2,assessed:true},attendees:{v:1,t:2,assessed:true},movs:{v:2,t:12,assessed:true},cv:{v:0,t:4,assessed:false},"cv:BResT":{v:0,t:2,assessed:false},"cv:SFMSC":{v:0,t:2,assessed:false}},"BA1 forms the BResT and SFMSC of each of its 2 barangays; not assessed without a Volunteer List");
  c.PROFILE_DIR.format='frac';let html=c.profileDirMatrixHtml(rows,rows);
@@ -461,12 +461,15 @@ test('printable report covers the sequence, MOV checklist and follow-ups for the
  assert.equal((html.match(/<span class="prep-vert">Village /g)||[]).length,2);assert.match(html,/Seq 2 · 1st Barangay Assembly/);
  assert.match(html,/<th class="prep-formcol">Barangay Activity Minutes Form<\/th><td class="prep-ok">✓<\/td>/);
  // Encoding and With attendees precede the MOV forms, as in the on-screen Activity & MOV checklist.
- assert.match(html,/Activity &amp; MOV checklist · encoding, attendance and each MOV form by barangay/);
+ assert.match(html,/Activity &amp; MOV checklist · encoding, attendance, volunteer teams and each MOV form by barangay/);
  const ba1=html.slice(html.indexOf('Seq 2 · 1st Barangay Assembly'));
- const enc=ba1.match(/<tr class="prep-checkrow"><th class="prep-formcol">Encoding<\/th>(.*?)<\/tr>/)[1], att=ba1.match(/<tr class="prep-checkrow prep-checklast"><th class="prep-formcol">With attendees<\/th>(.*?)<\/tr>/)[1];
+ const enc=ba1.match(/<tr class="prep-checkrow"><th class="prep-formcol">Encoding<\/th>(.*?)<\/tr>/)[1], att=ba1.match(/<tr class="prep-checkrow"><th class="prep-formcol">With attendees<\/th>(.*?)<\/tr>/)[1];
  assert.deepEqual(enc.match(/>[^<]+<\/td>/g),['>✓</td>','>✓</td>','>2/2</td>']);
  assert.deepEqual(att.match(/>[^<]+<\/td>/g),['>✓</td>','>○</td>','>1/2</td>']);
  assert.ok(ba1.indexOf('>With attendees<')<ba1.indexOf('Barangay Activity Minutes Form'));
+ // The teams the 1st BA forms print with the activity checks, before the MOV forms; the last closes the block.
+ assert.ok(ba1.indexOf('>With attendees<')<ba1.indexOf('>BResT encoded<')&&ba1.indexOf('>SFMSC encoded<')<ba1.indexOf('Barangay Activity Minutes Form'));
+ assert.match(ba1,/<tr class="prep-checkrow prep-checklast"><th class="prep-formcol">SFMSC encoded<\/th><td class="prep-none"[^>]*>—<\/td><td class="prep-none"[^>]*>—<\/td><td class="prep-sum">Not assessed<\/td><\/tr>/);
  // Without MOVs (any stage) the checklist still prints its activity checks.
  c.PROFILE_STATE.stage=3;const s2=c.profileReportHtml(m);c.PROFILE_STATE.stage=1;
  assert.match(s2,/Activity checklist · encoding and attendance by barangay/);assert.match(s2,/>Encoding<\/th>/);assert.doesNotMatch(s2,/MOV form<\/th>/);

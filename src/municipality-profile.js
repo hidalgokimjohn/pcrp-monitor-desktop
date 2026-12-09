@@ -435,7 +435,7 @@ function profileCheckRows(model, rows, activity) {
       else content = '<span class="' + css + '" title="' + attr(title) + '">' + content + '</span>';
       return '<td>' + content + '</td>';
     }).join('');
-    return '<tr class="pcheck-row' + (kind === 'attendees' ? ' pcheck-divider' : '') + '"><th scope="row" class="pmap-form">' + check[1] + '</th>' + cells + '<td class="pmap-total">' + esc(profileCheckTotal(model, rows, kind)) + '</td></tr>';
+    return '<tr class="pcheck-row' + (kind === 'attendees' && !PROFILE_CV_GROUPS[activity.code] ? ' pcheck-divider' : '') + '"><th scope="row" class="pmap-form">' + check[1] + '</th>' + cells + '<td class="pmap-total">' + esc(profileCheckTotal(model, rows, kind)) + '</td></tr>';
   }).join('');
 }
 /**
@@ -463,15 +463,15 @@ function profileCvStatusCell(out, group, activity, r) {
 function profileCvRows(model, activity, rows, lines) {
   var groups = PROFILE_CV_GROUPS[activity.code]; if (!groups) return '';
   var out = profileCvOutput(model, activity.code);
-  return groups.map(function (g) {
-    var v = 0, t = 0;
+  return groups.map(function (g, gi) {
+    var v = 0, t = 0, last = gi === groups.length - 1;
     var cells = lines.map(function (l, i) {
       var s = profileCvCellState(out, g, l, rows[i]);
       if (s.x) { v += s.x.v; t += s.x.t; }
       var title = l.name + ' · ' + activity.label + ' · ' + g.label + ': ' + s.label;
       return '<td><span class="pcheck-cell pt-' + s.css + '" title="' + attr(title) + '" aria-label="' + attr(title) + '">' + esc(s.text) + '</span></td>';
     }).join('');
-    return '<tr class="pcheck-row pcheck-cv"><th scope="row" class="pmap-form" title="' + attr(g.label + ' in KCIS (Volunteer List)') + '">' + esc(g.label) + '</th>' + cells +
+    return '<tr class="pcheck-row pcheck-cv' + (last ? ' pcheck-divider' : '') + '"><th scope="row" class="pmap-form" title="' + attr(g.label + ' in KCIS (Volunteer List)') + '">' + esc(g.label) + '</th>' + cells +
       '<td class="pmap-total">' + (out.assessed ? v + '/' + t : 'Not assessed') + '</td></tr>';
   }).join('');
 }
@@ -1026,8 +1026,10 @@ function profileDirMatrixColumns(models) {
   // [key, full label, short header label]
   // withCv: true for Overall (one CV part), or the activity code whose team groups become columns.
   function measures(withMovs, withCv) {
-    return [['encoded', 'Encoded', 'Enc'], ['attendees', 'With attendees', 'Att']].concat(withMovs ? [['movs', 'MOVs', 'MOV']] : [])
-      .concat(withCv === true ? [['cv', 'Volunteer teams encoded', 'CV']] : withCv && PROFILE_CV_GROUPS[withCv] ? PROFILE_CV_GROUPS[withCv].map(function (g) { return [g.key, g.label, g.short]; }) : []);
+    // Activity checks first (encoding, attendees, the volunteer teams the activity forms), then the MOVs.
+    return [['encoded', 'Encoded', 'Enc'], ['attendees', 'With attendees', 'Att']]
+      .concat(withCv === true ? [['cv', 'Volunteer teams encoded', 'CV']] : withCv && PROFILE_CV_GROUPS[withCv] ? PROFILE_CV_GROUPS[withCv].map(function (g) { return [g.key, g.label, g.short]; }) : [])
+      .concat(withMovs ? [['movs', 'MOVs', 'MOV']] : []);
   }
   var overall = { act: { code: PROFILE_DIR_OVERALL, label: 'Overall', seq: 'Stage ' + stage, level: '', overall: true, requirements: [] },
     measures: [['overall', 'Overall', '%']], parts: measures(acts.some(function (a) { return a.requirements.length; }), acts.some(function (a) { return PROFILE_CV_OUTPUT[a.code]; })) };
@@ -1106,8 +1108,8 @@ function profileDirMatrixParts(model, code) {
     cv.v += o.v; cv.t += o.t; cv.assessed = cv.assessed || o.assessed;
     if (code !== PROFILE_DIR_OVERALL) (PROFILE_CV_GROUPS[c] || []).forEach(function (g) { var x = profileCvGroupCount(o, g); groups[g.key] = { v: x.v, t: x.t, assessed: x.assessed }; });
   });
-  var out = { encoded: { v: t.encoded, t: t.expected, assessed: tracker }, attendees: { v: t.complete, t: t.expected, assessed: tracker },
-    movs: { v: t.movSubmitted || 0, t: t.movRequired || 0, assessed: movs && hasMovs }, cv: cv };
+  var out = { encoded: { v: t.encoded, t: t.expected, assessed: tracker }, attendees: { v: t.complete, t: t.expected, assessed: tracker }, cv: cv,
+    movs: { v: t.movSubmitted || 0, t: t.movRequired || 0, assessed: movs && hasMovs } };
   Object.keys(groups).forEach(function (k) { if (k !== 'cv') out[k] = groups[k]; });
   return out;
 }
@@ -1736,7 +1738,18 @@ function profileReportChecklist(model, perBlock) {
         return '<td class="prep-' + item.css + (r && !r.expected && !r.appraisal ? ' prep-outside' : '') + '" title="' + attr(l.name + ' · ' + check[1] + ': ' + item.label) + '">' + esc(item.text) + '</td>';
       }).join('');
       var total = profileCheckTotal(model, all.map(function (l) { var g = groupOf(l, a); return g && g.row; }), check[0]);
-      return '<tr class="prep-checkrow' + (check[0] === 'attendees' ? ' prep-checklast' : '') + '"><th class="prep-formcol">' + check[1] + '</th>' + cells + '<td class="prep-sum">' + esc(total) + '</td></tr>';
+      return '<tr class="prep-checkrow' + (check[0] === 'attendees' && !PROFILE_CV_GROUPS[a.code] ? ' prep-checklast' : '') + '"><th class="prep-formcol">' + check[1] + '</th>' + cells + '<td class="prep-sum">' + esc(total) + '</td></tr>';
+    }).join('') + cvRows(a, cols, all);
+  }
+  // The volunteer teams the activity forms (MResT; BResT and SFMSC; CSPMC & committees), as on screen (profileCvRows).
+  function cvRows(a, cols, all) {
+    var groups = PROFILE_CV_GROUPS[a.code]; if (!groups) return '';
+    var out = profileCvOutput(model, a.code);
+    function state(l, g) { var gr = groupOf(l, a); return profileCvCellState(out, g, l, gr && gr.row); }
+    return groups.map(function (g, gi) {
+      var cells = cols.map(function (l) { var s = state(l, g); return '<td class="prep-' + s.css + '" title="' + attr(l.name + ' · ' + g.label + ': ' + s.label) + '">' + esc(s.text) + '</td>'; }).join('');
+      var v = 0, t = 0; all.forEach(function (l) { var s = state(l, g); if (s.x) { v += s.x.v; t += s.x.t; } });
+      return '<tr class="prep-checkrow' + (gi === groups.length - 1 ? ' prep-checklast' : '') + '"><th class="prep-formcol">' + esc(g.label) + '</th>' + cells + '<td class="prep-sum">' + (out.assessed ? v + '/' + t : 'Not assessed') + '</td></tr>';
     }).join('');
   }
   function table(acts, cols, all, label) {
@@ -1762,12 +1775,12 @@ function profileReportChecklist(model, perBlock) {
   var label = hasMovs ? 'Sequence · check / MOV form' : 'Sequence · check';
   var blocks = [];
   for (var k = 0; k < lines.length; k += per) blocks.push(lines.slice(k, k + per));
-  var html = '<section class="prep-section prep-checklist-sec"><h2>' + (hasMovs ? 'Activity &amp; MOV checklist · encoding, attendance and each MOV form by barangay' : 'Activity checklist · encoding and attendance by barangay') + '</h2>';
+  var html = '<section class="prep-section prep-checklist-sec"><h2>' + (hasMovs ? 'Activity &amp; MOV checklist · encoding, attendance, volunteer teams and each MOV form by barangay' : 'Activity checklist · encoding and attendance by barangay') + '</h2>';
   if (data.brgyActs.length) html += blocks.map(function (cols, b) {
     return (blocks.length > 1 ? '<p class="prep-block">Barangays ' + (b * per + 1) + '–' + (b * per + cols.length) + ' of ' + lines.length + ' (Total counts all barangays)</p>' : '') + table(data.brgyActs, cols, lines, label);
   }).join('');
   if (data.muniActs.length) html += '<h2 class="prep-sub">Municipal activities' + (hasMovs ? ' &amp; MOVs' : '') + '</h2>' + table(data.muniActs, [data.muni], [data.muni], label);
-  return html + '<p class="prep-legend"><b>Key —</b> Encoding and With attendees: <i class="prep-key prep-ok">✓</i> yes · <i class="prep-key prep-pending">○</i> no · <i class="prep-key prep-none">—</i> not assessed or not encoded · <i class="prep-key prep-na">N/A</i> not an attendance activity; totals count the barangays each activity expects (dashed: outside the target).' +
+  return html + '<p class="prep-legend"><b>Key —</b> Encoding, With attendees and volunteer teams (MResT, BResT, SFMSC, CSPMC &amp; committees encoded): <i class="prep-key prep-ok">✓</i> yes · <i class="prep-key prep-pending">○</i> no · <i class="prep-key prep-none">—</i> not assessed or not encoded · <i class="prep-key prep-na">N/A</i> not an attendance activity; totals count the barangays each activity expects (dashed: outside the target).' +
     (hasMovs ? ' MOV forms: <i class="prep-key prep-ok">✓</i> submitted · <i class="prep-key prep-due">✗</i> lacking and due · <i class="prep-key prep-pending">○</i> not yet due · <i class="prep-key prep-na">–</i> not applicable.' : '') + '</p></section>';
 }
 function profileReportHtml(model, settings) {
