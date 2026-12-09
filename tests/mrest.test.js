@@ -13,7 +13,7 @@ function context() {
     $: () => null, toast() {}, go() {}, loadReferenceTables() {}, setTabsEnabled() {}, renderStatus() {}, renderImport() {}, updateTabBadges() {},
     BUILT_IN: { monitorVersion: 'test' }, PEOPLE: null };
   c.window = c; vm.createContext(c);
-  ['src/router.js', 'src/actions.js', 'vendor/monitor/Code.js', 'vendor/monitor/Store.js', 'vendor/monitor/WebApp.js', 'src/runtime.js', 'src/activity-tracker.js', 'src/mov-core.js', 'src/people.js', 'src/verify.js', 'src/saved.js']
+  ['src/router.js', 'src/actions.js', 'vendor/monitor/Code.js', 'vendor/monitor/Store.js', 'vendor/monitor/WebApp.js', 'src/runtime.js', 'src/activity-tracker.js', 'src/mov-core.js', 'src/people-core.js', 'src/volunteers.js', 'src/brest.js', 'src/cspmc.js', 'src/mrest.js', 'src/people.js', 'src/verify.js', 'src/saved.js']
     .forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), c, { filename: f }));
   c.attr = c.esc = s => String(s == null ? '' : s);
   c.TABS.Baseline = { headers: ['Province', 'Municipality', 'Barangay', 'Monitored'],
@@ -167,7 +167,7 @@ test('KPI 1.10 counts women and SM7 leaders, assessed whatever the composition',
   const c = context();
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'src/kpis.js'), 'utf8'), c, { filename: 'src/kpis.js' });
   assert.equal(c.MRT_STATE.showOrgChart, false);
-  const src = fs.readFileSync(path.join(ROOT, 'src/people.js'), 'utf8');
+  const src = fs.readFileSync(path.join(ROOT, 'src/mrest.js'), 'utf8');
   assert.match(src, /data-act="mrt-cluster-select"/);
   assert.doesNotMatch(src, /Co-Governance Presets|Filter by Functional Cluster/, 'the duplicate chip and card rows are gone');
   assert.doesNotMatch(src.slice(src.indexOf('function renderMrest()')), /mrestChecklistCard\(|mrestChecklistView\(/, 'the MResT page points to the KPI page instead');

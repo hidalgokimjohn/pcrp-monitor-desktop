@@ -13,7 +13,7 @@ function context() {
     $: () => null, toast() {}, go() {}, loadReferenceTables() {}, setTabsEnabled() {}, renderStatus() {}, renderImport() {}, updateTabBadges() {},
     BUILT_IN: { monitorVersion: 'test' }, PEOPLE: null };
   c.window = c; vm.createContext(c);
-  ['src/router.js','src/actions.js','vendor/monitor/Code.js', 'vendor/monitor/Store.js', 'vendor/monitor/WebApp.js', 'src/runtime.js', 'src/activity-tracker.js', 'src/mov-core.js', 'src/people.js', 'src/verify.js', 'src/saved.js', 'src/mov-ui.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), c, { filename: f }));
+  ['src/router.js','src/actions.js','vendor/monitor/Code.js', 'vendor/monitor/Store.js', 'vendor/monitor/WebApp.js', 'src/runtime.js', 'src/activity-tracker.js', 'src/mov-core.js', 'src/people-core.js', 'src/volunteers.js', 'src/brest.js', 'src/cspmc.js', 'src/mrest.js', 'src/people.js', 'src/verify.js', 'src/saved.js', 'src/mov-ui.js'].forEach(f => vm.runInContext(fs.readFileSync(path.join(ROOT, f), 'utf8'), c, { filename: f }));
   c.zipText = async e => !e ? null : (e.method === 0 ? Buffer.from(e.data) : zlib.inflateRawSync(e.data)).toString('utf8');
   c.TABS.Baseline = { headers: ['Province', 'Municipality', 'Barangay', 'Monitored', 'Stage 2 Prioritized', 'lib_city.code_correspondence', 'lib_brgy.code_correspondence'],
     rows: [['Province A', 'Town A', 'Village A', 'Yes', 'Yes', '1000', '1001'], ['Province A', 'Town A', 'Village B', 'Yes', 'No', '1000', '1002'], ['Province B', 'Town B', 'Village C', 'Yes', 'Yes', '2000', '2001']] };
@@ -320,7 +320,7 @@ test('CRIP activity map follows the KCIS prerequisites and shows field conduct',
   const c = context(), app = fs.readFileSync(path.join(ROOT,'src/app.js'),'utf8');
   c.esc = s => String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   c.attr = c.esc;
-  vm.runInContext(app.slice(app.indexOf('// ---- CRIP activity map'), app.indexOf('// ---- settings ----')), c);
+  vm.runInContext(app.slice(app.indexOf('// ---- CRIP activity map'), app.indexOf('// ---- events ----')), c);
   const K = c.CRIP_KCIS, order = [];
   c.CRIP_STAGES.forEach(s => order.push(...s.chain, ...(s.fork || []), ...(s.side || [])));
   assert.deepEqual([...order].sort((a,b)=>a-b), Object.keys(K).map(Number).sort((a,b)=>a-b), 'every KCIS activity appears once');

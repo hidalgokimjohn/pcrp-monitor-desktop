@@ -1,0 +1,485 @@
+// ===================================================================
+// PROFILE — what goes on paper: the printed regional checklist and the
+// printable municipality report.
+// ===================================================================
+
+// ---- Printed Activity & MOV checklist: the region table as shown (search, Below 100% filter, order, x/y or %).
+var PROFILE_MATRIX_ORDERS = { high: 'Highest Overall first', low: 'Lowest Overall first', province: 'By province' };
+var PROFILE_MATRIX_PRINT = { prefKey: 'checklistPrint', orient: 'landscape' };
+/** The municipalities the checklist starts from: the directory search applied, by province then municipality. */
+function profileDirMatrixRows() {
+  var q = normSearch(PROFILE_DIR.search), all = profileDirectoryRows();
+  var rows = all.filter(function (c) { return !q || normSearch(c.model.municipality + ' ' + c.model.province).indexOf(q) !== -1; })
+    .sort(function (a, b) { return a.model.province.localeCompare(b.model.province) || a.model.municipality.localeCompare(b.model.municipality); });
+  return { rows: rows, all: all };
+}
+/**
+ * Activity columns split into blocks that fit the printable width (in mm, at the chosen scale); the municipality
+ * and Overall columns repeat in every block, as the barangays do in the municipality report.
+ */
+function profileDirMatrixBlocks(cols, settings, format) {
+  var s = settings || profilePrintSettings(PROFILE_MATRIX_PRINT), width = profilePrintGeometry(s).contentW * 100 / s.scale;
+  var per = format === 'pct' ? 8.5 : 10, room = width - 34 - 11, blocks = [[]], used = 0;
+  cols.filter(function (c) { return !c.act.overall; }).forEach(function (c) {
+    var w = c.measures.length * per;
+    if (used + w > room && blocks[blocks.length - 1].length) { blocks.push([]); used = 0; }
+    blocks[blocks.length - 1].push(c); used += w;
+  });
+  return blocks;
+}
+function profileDirMatrixReportHtml(settings) {
+  var src = profileDirMatrixRows(), mx = profileDirMatrixModel(src.rows, src.all), stage = PROFILE_STATE.stage, format = PROFILE_DIR.format === 'pct' ? 'pct' : 'frac';
+  var tracker = !!LOADED.activityTracker, movsLoaded = !!LOADED.movs;
+  function pct(x) { return x && x.assessed && (x.rate !== undefined ? x.rate !== null : x.t > 0) ? Math.round((x.rate !== undefined ? x.rate : x.v / x.t) * 100) + '%' : '—'; }
+  function tone(x) { var c = profileDirMatrixCss(x); return c === 'pdm-low' ? 'prep-neg' : c === 'pdm-mid' ? 'prep-warn' : ''; }
+  var filtered = src.rows.length !== src.all.length;
+  var meta = ['Stage ' + stage,
+    filtered ? n(src.rows.length) + ' of ' + n(src.all.length) + ' municipalities matching “' + esc(PROFILE_DIR.search) + '”' : n(src.all.length) + ' municipalities',
+    mx.show === 'behind' && !mx.empty ? 'Below 100% only: ' + n(mx.shown.length) : '',
+    esc(PROFILE_MATRIX_ORDERS[mx.sort || 'high']),
+    format === 'pct' ? 'Values as percentages' : 'Values as done/target',
+    'Pull date ' + esc(prefs().evalDate || today()), 'Printed ' + esc(today())].filter(Boolean).join(' · ');
+  var head = '<header class="prep-head"><div><p class="prep-eyebrow">PCRP · KALAHI-CIDSS · Stage ' + stage + ' activity &amp; MOV checklist</p><h1>Activity &amp; MOV checklist</h1><p class="prep-meta">' + meta + '</p></div>' +
+    '<div class="prep-sources"><p' + (tracker ? '' : ' class="prep-muted"') + '>Activity Tracker · ' + (tracker ? 'imported' : 'not imported') + '</p><p' + (movsLoaded ? '' : ' class="prep-muted"') + '>MOV attachments · ' + (movsLoaded ? 'imported' : 'not imported') + '</p></div></header>';
+  var foot = '<footer class="prep-foot"><span>Enc (Encoded) and Att (With attendees) count against each activity’s target: its barangays, or the municipality for municipal activities. MOV counts the required MOV forms submitted. MResT, BResT, SFMSC and CV (the 2nd BA CSPMC and sub-committees) count the volunteer teams with members encoded in KCIS. Overall averages a municipality’s Encoded, With attendees, MOVs and CV rates; totals add counts and targets.</span><span class="prep-foot-id">PCRP Activity &amp; MOV checklist · Stage ' + stage + '</span></footer>';
+  if (!mx.cols.length) return '<article class="prep">' + head + '<p>No activities are configured for this stage.</p>' + foot + '</article>';
+  if (mx.empty) return '<article class="prep">' + head + '<p>No municipalities match “' + esc(PROFILE_DIR.search) + '”.</p>' + foot + '</article>';
+  var names = PROFILE_DIR_NAMES, noun = PROFILE_DIR_NOUN;
+  var strip = '<section class="prep-strip">' + profileReportCell((mx.whole ? 'Region' : 'Shown') + ' overall (average)', pct(mx.regionOverall), profileDirAvgNote(mx.regionOverall) + ' · ' + n(mx.full) + ' of ' + n(mx.lines.length) + ' municipalities at 100%', tone(mx.regionOverall)) +
+    mx.cols[0].parts.filter(function (p) { return (p[0] !== 'movs' || mx.movs) && (p[0] !== 'cv' || mx.cvs); }).map(function (p) {
+      var x = mx.region[PROFILE_DIR_OVERALL + '|' + p[0]];
+      return profileReportCell(names[p[0]], pct(x), x ? n(x.v) + ' of ' + n(x.t) + ' ' + noun[p[0]] : 'Not assessed', tone(x));
+    }).join('') + '</section>';
+  var legend = '<p class="prep-legend"><b>Key</b> <span class="prep-pdm-key pdm-ok">100%</span> <span class="prep-pdm-key pdm-mid">50–99%</span> <span class="prep-pdm-key pdm-low">below 50%</span> <span class="prep-pdm-key pdm-na">—</span> not assessed or no target.' +
+    (mx.movs ? '' : movStageAssessed(stage) ? ' MOV columns are left out: MOV attachments are not imported.' : '') + '</p>';
+  var blocks = profileDirMatrixBlocks(mx.cols, settings, format);
+  function cell(x, extra) { return '<td class="' + profileDirMatrixCss(x) + (extra || '') + '">' + profileDirMatrixText(x, format) + '</td>'; }
+  var sections = blocks.map(function (block, b) {
+    var span = 2 + block.reduce(function (t, c) { return t + c.measures.length; }, 0);
+    var head1 = '<tr><th rowspan="2" class="prep-pdm-name">Municipality</th><th rowspan="2" class="prep-pdm-overall">Overall</th>' + block.map(function (c) {
+      return '<th colspan="' + c.measures.length + '" class="prep-pdm-act prep-pdm-first"><span>Activity ' + esc(c.act.seq) + (c.act.level === 'Municipal' ? ' · Municipal' : '') + '</span>' + esc(c.act.label) + '</th>';
+    }).join('') + '</tr>';
+    var head2 = '<tr>' + block.map(function (c) { return c.measures.map(function (m, i) { return '<th class="prep-pdm-measure' + (i === 0 ? ' prep-pdm-first' : '') + '">' + esc(m[2]) + '</th>'; }).join(''); }).join('') + '</tr>';
+    var province = null;
+    var body = mx.shown.map(function (l) {
+      var m = l.c.model, out = '';
+      if (mx.sort === 'province' && m.province !== province) { province = m.province; out += '<tr class="prep-group"><th colspan="' + span + '">' + esc(province) + '</th></tr>'; }
+      return out + '<tr><th scope="row">' + esc(m.municipality) + (mx.ranked ? '<small>' + esc(m.province) + '</small>' : '') + '</th>' + cell(l.overall, ' prep-pdm-overall') +
+        block.map(function (c) { var v = l.vals[c.act.code]; return c.measures.map(function (ms, i) { return cell(v && v[ms[0]], i === 0 ? ' prep-pdm-first' : ''); }).join(''); }).join('') + '</tr>';
+    }).join('');
+    var total = '<tr class="prep-pdm-total"><th scope="row">' + (mx.shown.length === mx.allCount ? 'Region total' : 'Total shown') + '</th>' + cell(mx.totalsOverall, ' prep-pdm-overall') +
+      block.map(function (c) { return c.measures.map(function (ms, i) { return cell(mx.totals[c.act.code + '|' + ms[0]], i === 0 ? ' prep-pdm-first' : ''); }).join(''); }).join('') + '</tr>';
+    var title = blocks.length === 1 ? 'Stage ' + stage + ' activities' : 'Activities ' + esc(block[0].act.seq) + '–' + esc(block[block.length - 1].act.seq) + ' · part ' + (b + 1) + ' of ' + blocks.length;
+    return '<section class="prep-section prep-pdm-sec' + (b ? ' prep-checklist-sec' : '') + '"><h2>' + title + '</h2>' +
+      (mx.shown.length ? '<table class="prep-table prep-pdm"><thead>' + head1 + head2 + '</thead><tbody>' + body + total + '</tbody></table>' : '<p>Every municipality shown is at 100%.</p>') + (b === 0 ? legend : '') + '</section>';
+  }).join('');
+  return '<article class="prep">' + head + strip + sections + foot + '</article>';
+}
+/** The checklist's headline figures for the email message. */
+function profileDirMatrixEmailSummary() {
+  if (!LOADED.activityTracker) return ['Activity Tracker not imported: the checklist is not assessed.'];
+  var src = profileDirMatrixRows(), mx = profileDirMatrixModel(src.rows, src.all);
+  if (mx.empty) return [];
+  function pct(x) { return x && x.assessed && (x.rate !== undefined ? x.rate !== null : x.t > 0) ? Math.round((x.rate !== undefined ? x.rate : x.v / x.t) * 100) + '%' : 'not assessed'; }
+  var lines = ['- ' + (mx.whole ? 'Region' : 'Shown') + ' overall: ' + pct(mx.regionOverall) + ' (' + n(mx.full) + ' of ' + n(mx.lines.length) + ' municipalities at 100%)'];
+  var names = PROFILE_DIR_NAMES;
+  mx.cols[0].parts.filter(function (p) { return (p[0] !== 'movs' || mx.movs) && (p[0] !== 'cv' || mx.cvs); }).forEach(function (p) {
+    var x = mx.region[PROFILE_DIR_OVERALL + '|' + p[0]];
+    lines.push('- ' + names[p[0]] + ': ' + pct(x) + (x ? ' (' + n(x.v) + ' of ' + n(x.t) + ')' : ''));
+  });
+  if (src.rows.length !== src.all.length) lines.push('Municipalities matching “' + PROFILE_DIR.search + '”: ' + n(src.rows.length) + ' of ' + n(src.all.length) + '.');
+  if (mx.show === 'behind') lines.push('Only municipalities below 100% are listed (' + n(mx.shown.length) + ').');
+  return lines;
+}
+function profileDirMatrixPrint() {
+  var stage = PROFILE_STATE.stage, filtered = !!normSearch(PROFILE_DIR.search);
+  profileOpenPreview({ label: 'Activity & MOV checklist · Stage ' + stage + (filtered ? ' · “' + PROFILE_DIR.search + '”' : ' · Region'), prefKey: PROFILE_MATRIX_PRINT.prefKey, orient: PROFILE_MATRIX_PRINT.orient,
+    render: function (s) { return profileDirMatrixReportHtml(s); },
+    title: 'PCRP Activity and MOV Checklist - ' + (filtered ? PROFILE_DIR.search : 'Region') + ' - Stage ' + stage + ' - ' + (prefs().evalDate || today()),
+    summary: profileDirMatrixEmailSummary });
+}
+/** CSV of the matrix: Overall as a percentage, then counts and targets in their own columns, whatever the on-screen format. */
+function profileDirMatrixExportRows() {
+  var all = profileDirectoryRows(), cols = profileDirMatrixColumns(all.map(function (c) { return c.model; }));
+  var head = ['Province', 'Municipality'];
+  cols.forEach(function (c) {
+    if (c.act.overall) { head.push('Overall (Stage ' + PROFILE_STATE.stage + ') %'); return; }
+    var l = c.act.seq + ' ' + c.act.label;
+    head.push(l + ' · Encoded', l + ' · With attendees', l + ' · Target');
+    var has = function (k) { return c.measures.some(function (m) { return m[0] === k; }); };
+    if (has('movs')) head.push(l + ' · MOV forms submitted', l + ' · MOV forms required');
+    c.measures.filter(function (m) { return profileIsCvKey(m[0]); }).forEach(function (m) { head.push(l + ' · ' + m[2] + ' encoded', l + ' · ' + m[2] + ' required'); });
+  });
+  var rows = all.slice().sort(function (a, b) { return a.model.province.localeCompare(b.model.province) || a.model.municipality.localeCompare(b.model.municipality); }).map(function (c) {
+    var line = [c.model.province, c.model.municipality];
+    cols.forEach(function (col) {
+      var v = profileDirMatrixValues(c.model, col.act.code) || {};
+      if (col.act.overall) { line.push(v.overall && v.overall.assessed ? Math.round(v.overall.rate * 1000) / 10 : 'Not assessed'); return; }
+      function val(x, key) { return x && x.assessed ? x[key] : 'Not assessed'; }
+      line.push(val(v.encoded, 'v'), val(v.attendees, 'v'), v.encoded ? v.encoded.t : '');
+      var has = function (k) { return col.measures.some(function (m) { return m[0] === k; }); };
+      if (has('movs')) line.push(val(v.movs, 'v'), val(v.movs, 't'));
+      col.measures.filter(function (m) { return profileIsCvKey(m[0]); }).forEach(function (m) { line.push(val(v[m[0]], 'v'), val(v[m[0]], 't')); });
+    });
+    return line;
+  });
+  return [head].concat(rows);
+}
+
+
+// ---- Printable municipality report (A4 landscape): summary, activity table, MOV checklist and follow-ups.
+// One cell of a printed metric strip. Only values that need attention get a colour (prep-warn / prep-neg).
+function profileReportCell(label, value, sub, tone) {
+  return '<div class="prep-cell"><span>' + label + '</span><strong' + (tone ? ' class="' + tone + '"' : '') + '>' + value + '</strong>' + (sub ? '<small>' + sub + '</small>' : '') + '</div>';
+}
+function profileReportKpis(model) {
+  var k = profileKpis(model), cells = k.quorums.map(function (q) {
+    var off = !k.assessed || q.rate === null;
+    return profileReportCell(esc(q.label.replace('Barangay Assembly', 'BA')) + ' household quorum', off ? '—' : pctText(q.rate),
+      q.listed ? n(q.present) + ' of ' + n(q.listed) + ' households · ' + n(q.met) + '/' + n(q.barangays) + ' barangays ≥70%' : 'No household counts', !off && q.rate < 0.7 ? 'prep-warn' : '');
+  });
+  var vols = k.volunteersLoaded;
+  cells.push(profileReportCell('Volunteer inclusion', vols && k.inclusion.total ? pctText(k.inclusion.rate) : '—',
+    vols ? n(k.inclusion.total) + ' volunteers · ' + n(k.inclusion.women) + ' women' : 'Volunteer List not imported', vols && k.inclusion.total && k.inclusion.rate < 0.5 ? 'prep-warn' : ''));
+  cells.push(profileReportCell('BResT formation', vols ? pctText(k.brest.rate) : '—',
+    vols ? n(k.brest.encoded) + ' of ' + n(k.brest.total) + ' compliant' : 'Volunteer List not imported', vols && k.brest.total && k.brest.rate < 1 ? 'prep-warn' : ''));
+  var mrestTone = !vols || !k.mrest || k.mrest.status === 'complete' ? '' : k.mrest.status === 'incomplete' ? 'prep-warn' : 'prep-neg';
+  cells.push(profileReportCell('MResT', esc(profileMrestLabel(k)), k.mrest && k.mrest.status === 'incomplete' ? 'Missing: ' + esc(k.mrest.gaps.join('; ')) : '', 'prep-text ' + mrestTone));
+  return '<section class="prep-strip">' + cells.join('') + '</section>';
+}
+// Report Activity & MOV checklist in the on-screen orientation: each activity's Encoding and With attendees
+// checks, then its MOV forms, as rows; barangays as columns. Barangays are split into blocks so a large
+// municipality still fits the A4 landscape width. Without a MOV import only the two activity checks print.
+var PROFILE_REPORT_COLUMNS = 30;
+function profileReportChecklist(model, perBlock) {
+  var per = perBlock || PROFILE_REPORT_COLUMNS;
+  var data = profileMapData(model, true), lines = data.lines.slice().sort(function (x, y) { return x.name.localeCompare(y.name); });
+  var movs = !!model.movImported, hasMovs = movs && data.acts.some(function (a) { return a.requirements.length; });
+  function groupOf(l, a) { return l.groups.filter(function (x) { return x.act === a; })[0]; }
+  function mark(g, j) {
+    if (!g.row) return '<td class="prep-void"></td>';
+    var css = profileReqCss(g.cells[j].status);
+    return '<td class="prep-' + css + '">' + PROFILE_GLYPH[css] + '</td>';
+  }
+  // The same Encoding / With attendees marks and totals as the on-screen checklist (profileCheck, profileCheckTotal).
+  function checkRows(a, cols, all) {
+    return PROFILE_CHECKS.map(function (check) {
+      var cells = cols.map(function (l) {
+        var g = groupOf(l, a), r = g && g.row, item = profileCheck(model, r, check[0]);
+        return '<td class="prep-' + item.css + (r && !r.expected && !r.appraisal ? ' prep-outside' : '') + '" title="' + attr(l.name + ' · ' + check[1] + ': ' + item.label) + '">' + esc(item.text) + '</td>';
+      }).join('');
+      var total = profileCheckTotal(model, all.map(function (l) { var g = groupOf(l, a); return g && g.row; }), check[0]);
+      return '<tr class="prep-checkrow' + (check[0] === 'attendees' && !PROFILE_CV_GROUPS[a.code] ? ' prep-checklast' : '') + '"><th class="prep-formcol">' + check[1] + '</th>' + cells + '<td class="prep-sum">' + esc(total) + '</td></tr>';
+    }).join('') + cvRows(a, cols, all);
+  }
+  // The volunteer teams the activity forms (MResT; BResT and SFMSC; CSPMC & committees), as on screen (profileCvRows).
+  function cvRows(a, cols, all) {
+    var groups = PROFILE_CV_GROUPS[a.code]; if (!groups) return '';
+    var out = profileCvOutput(model, a.code);
+    function state(l, g) { var gr = groupOf(l, a); return profileCvCellState(out, g, l, gr && gr.row); }
+    return groups.map(function (g, gi) {
+      var cells = cols.map(function (l) { var s = state(l, g); return '<td class="prep-' + s.css + '" title="' + attr(l.name + ' · ' + g.label + ': ' + s.label) + '">' + esc(s.text) + '</td>'; }).join('');
+      var v = 0, t = 0; all.forEach(function (l) { var s = state(l, g); if (s.x) { v += s.x.v; t += s.x.t; } });
+      return '<tr class="prep-checkrow' + (gi === groups.length - 1 ? ' prep-checklast' : '') + '"><th class="prep-formcol">' + esc(g.label) + '</th>' + cells + '<td class="prep-sum">' + (out.assessed ? v + '/' + t : 'Not assessed') + '</td></tr>';
+    }).join('');
+  }
+  function table(acts, cols, all, label) {
+    var head = '<tr><th class="prep-formcol">' + label + '</th>' + cols.map(function (l) { return '<th class="prep-bcol"><span class="prep-vert">' + esc(l.name) + '</span></th>'; }).join('') + '<th class="prep-sum">Total</th></tr>';
+    var body = acts.map(function (a) {
+      var ready = 0, total = 0;
+      all.forEach(function (l) { var g = groupOf(l, a); if (g && g.row) { total++; if (g.state && g.state.css === 'ok') ready++; } });
+      var status = a.requirements.length && movs ? ' <span class="prep-group-stat">' + ready + ' of ' + total + ' MOV-ready</span>' : '';
+      return '<tr class="prep-group"><th colspan="' + (cols.length + 2) + '">' + esc(a.appraisal ? 'Follow-up' : 'Seq ' + a.seq) + ' · ' + esc(a.label) + status + '</th></tr>' +
+        checkRows(a, cols, all) +
+        (movs ? a.requirements : []).map(function (def, j) {
+          var submitted = 0, applicable = 0;
+          all.forEach(function (l) {
+            var g = groupOf(l, a);
+            if (!g || !g.row) return;
+            var st = g.cells[j].status; if (st !== 'Not applicable') { applicable++; if (st === 'Submitted') submitted++; }
+          });
+          return '<tr class="prep-movrow"><th class="prep-formcol">' + esc(def.name) + '</th>' + cols.map(function (l) { return mark(groupOf(l, a), j); }).join('') + '<td class="prep-sum">' + submitted + '/' + applicable + '</td></tr>';
+        }).join('');
+    }).join('');
+    return '<table class="prep-table prep-check prep-flip' + (cols.length < 4 ? ' prep-narrow' : '') + '"><thead>' + head + '</thead><tbody>' + body + '</tbody></table>';
+  }
+  var label = hasMovs ? 'Sequence · check / MOV form' : 'Sequence · check';
+  var blocks = [];
+  for (var k = 0; k < lines.length; k += per) blocks.push(lines.slice(k, k + per));
+  var html = '<section class="prep-section prep-checklist-sec"><h2>' + (hasMovs ? 'Activity &amp; MOV checklist · encoding, attendance, volunteer teams and each MOV form by barangay' : 'Activity checklist · encoding and attendance by barangay') + '</h2>';
+  if (data.brgyActs.length) html += blocks.map(function (cols, b) {
+    return (blocks.length > 1 ? '<p class="prep-block">Barangays ' + (b * per + 1) + '–' + (b * per + cols.length) + ' of ' + lines.length + ' (Total counts all barangays)</p>' : '') + table(data.brgyActs, cols, lines, label);
+  }).join('');
+  if (data.muniActs.length) html += '<h2 class="prep-sub">Municipal activities' + (hasMovs ? ' &amp; MOVs' : '') + '</h2>' + table(data.muniActs, [data.muni], [data.muni], label);
+  return html + '<p class="prep-legend"><b>Key —</b> Encoding, With attendees and volunteer teams (MResT, BResT, SFMSC, CSPMC &amp; committees encoded): <i class="prep-key prep-ok">✓</i> yes · <i class="prep-key prep-pending">○</i> no · <i class="prep-key prep-none">—</i> not assessed or not encoded · <i class="prep-key prep-na">N/A</i> not an attendance activity; totals count the barangays each activity expects (dashed: outside the target).' +
+    (hasMovs ? ' MOV forms: <i class="prep-key prep-ok">✓</i> submitted · <i class="prep-key prep-due">✗</i> lacking and due · <i class="prep-key prep-pending">○</i> not yet due · <i class="prep-key prep-na">–</i> not applicable.' : '') + '</p></section>';
+}
+function profileReportHtml(model, settings) {
+  var stage = PROFILE_STATE.stage, acts = profileStageActivities(model), seq = profileSequenceActivities(model), movs = model.movImported && movStageAssessed(stage), tracker = model.trackerImported;
+  var totals = activityProgressSum(acts.map(function (a) { return a.tally; })), mix = profileMixSum(acts.map(function (a) { return profileMix(model, a); })), b = profileBacklogs(model);
+  function frac(v, t, ok) { return ok ? n(v || 0) + '/' + n(t || 0) : '—'; }
+  function dueCell(v, ok) {
+    if (!ok) return '<td class="prep-num prep-muted">—</td>';
+    return v > 0 ? '<td class="prep-num prep-neg">' + n(v) + '</td>' : '<td class="prep-num prep-muted">0</td>';
+  }
+  function dueStat(label, v, unit) {
+    return profileReportCell(label, v === null ? '—' : n(v), v === null ? 'Not assessed' : v ? unit : 'no backlog', v > 0 ? 'prep-neg' : '');
+  }
+  function src(label, loaded) {
+    return '<p' + (loaded ? '' : ' class="prep-muted"') + '>' + label + ' · ' + (loaded ? 'imported' : 'not imported') + '</p>';
+  }
+  var activityRows = seq.map(function (a) {
+    var m = profileMix(model, a), t = a.tally;
+    if (a.appraisal) {
+      var gs = profileGroupState(model, a.rows[0]);
+      return '<tr class="prep-appraisal-row"><td class="prep-seq">Follow-up</td><td class="prep-act-name">' + esc(a.label) + '</td><td>Municipal</td><td class="prep-num prep-muted">—</td><td class="prep-num prep-muted">—</td><td class="prep-num prep-muted">—</td><td class="prep-num">' + esc(gs ? gs.text || gs.label : '—') + '</td><td class="prep-bar prep-muted">' + esc(gs ? gs.label : '—') + '</td><td class="prep-num prep-muted">—</td>' + dueCell(profileMovDue(a), movs && tracker) + '</tr>';
+    }
+    return '<tr><td class="prep-seq">' + esc(a.seq) + '</td><td class="prep-act-name">' + esc(a.label) + '</td><td>' + esc(a.level) + '</td><td class="prep-num">' + n(t.expected) + '</td><td class="prep-num">' + frac(t.encoded, t.expected, tracker) + '</td><td class="prep-num">' + frac(t.complete, t.expected, tracker) + '</td><td class="prep-num">' + frac(t.movsReady, t.expected, movs) + '</td>' +
+      '<td class="prep-bar"><div class="prep-bar-wrap">' + profileStack(m, { tracker: tracker, size: 'sm' }) + '<span class="prep-bar-pct">' + (tracker ? profilePct(m.complete, m.total) : '—') + '</span></div></td>' + dueCell(t.backlog, tracker) + dueCell(profileMovDue(a), movs && tracker) + '</tr>';
+  }).join('');
+  var checklist = tracker || movs ? profileReportChecklist(model, profileReportColumns(settings)) : '';
+  var follow = model.barangays.slice().sort(function (x, y) { return x.barangay.localeCompare(y.barangay); }).map(function (p) {
+    var bm = profileBarangayModel(model, profileKey(p)), parts = [];
+    if (tracker && bm.attendanceDue.length) parts.push('<b class="prep-neg">Attendance due:</b> ' + bm.attendanceDue.map(function (r) { return esc(model.byCode[r.code].label); }).join(', '));
+    if (tracker && movs && bm.movDue.length) parts.push('<b class="prep-neg">MOV due:</b> ' + bm.movDue.map(function (r) { return esc(model.byCode[r.code].label); }).join(', '));
+    var low = bm.items.filter(function (i) { return tracker && i.row && i.row.hh && i.row.hh.status === 'below'; });
+    if (low.length) parts.push('<b class="prep-warn">Quorum &lt;70%:</b> ' + low.map(function (i) { return esc(i.act.label) + ' (' + pctText(i.row.hh.rate) + ')'; }).join(', '));
+    return parts.length ? '<li><strong>' + esc(p.barangay) + '</strong> — ' + parts.join('; ') + '</li>' : '';
+  }).join('');
+  var metaBits = [
+    model.barangays.length + ' monitored barangays',
+    model.batch ? esc(/^batch/i.test(model.batch) ? model.batch : 'Batch ' + model.batch) : '',
+    model.focalArea ? 'Focal area: ' + esc(model.focalArea) : '',
+    'Pull date ' + esc(prefs().evalDate || today()),
+    'Printed ' + esc(today())
+  ].filter(Boolean).join(' · ');
+  return '<article class="prep">' +
+    '<header class="prep-head">' +
+      '<div>' +
+        '<p class="prep-eyebrow">PCRP · KALAHI-CIDSS · Stage ' + stage + ' monitoring report</p>' +
+        '<h1>' + esc(model.municipality) + ', ' + esc(model.province) + '</h1>' +
+        '<p class="prep-meta">' + metaBits + '</p>' +
+      '</div>' +
+      '<div class="prep-sources">' + src('Activity Tracker', tracker) + src('MOV attachments', model.movImported) + src('Volunteer List', !!LOADED.volunteers) + '</div>' +
+    '</header>' +
+    '<div class="prep-progress">' + profileStack(mix, { tracker: tracker, legend: true }) + '</div>' +
+    '<section class="prep-strip">' +
+      profileReportCell('Complete', tracker ? profilePct(mix.complete, mix.total) : '—', tracker ? n(mix.complete) + ' of ' + n(mix.total) : 'Not assessed') +
+      profileReportCell('Encoded', frac(totals.encoded, totals.expected, tracker), 'activities') +
+      profileReportCell('With attendees', frac(totals.complete, totals.expected, tracker), 'activities') +
+      profileReportCell('MOVs submitted', frac(totals.movSubmitted, totals.movRequired, movs), 'forms') +
+      profileReportCell('MOVs ready', frac(totals.movsReady, totals.expected, movs), 'activities') +
+      dueStat('Attendance due', b.attendance, 'backlog items') +
+      dueStat('MOV due', b.movDue, 'lacking forms') +
+    '</section>' +
+    profileReportKpis(model) +
+    '<section class="prep-section"><h2>Activities in sequence</h2>' +
+      '<table class="prep-table prep-seq-table"><thead><tr><th class="prep-seq">Seq</th><th>Activity</th><th>Level</th><th class="prep-num">Target</th><th class="prep-num">Encoded</th><th class="prep-num">With attendees</th><th class="prep-num">MOVs ready</th><th>Complete</th><th class="prep-num">Attendance due</th><th class="prep-num">MOV due</th></tr></thead><tbody>' + activityRows + '</tbody></table>' +
+    '</section>' +
+    checklist +
+    '<section class="prep-section prep-follow-sec"><h2>Barangays needing follow-up</h2>' + (follow ? '<ul class="prep-follow">' + follow + '</ul>' : '<p>No attendance, MOV, or quorum follow-up is due.</p>') + '</section>' +
+    '<footer class="prep-foot"><span>Reported attendance totals include repeated source records and are not unique-person totals. MOV submission records establish attachment presence; document contents and signatures remain unverified.</span><span class="prep-foot-id">PCRP Monitoring Report · ' + esc(model.municipality) + ' · Stage ' + stage + '</span></footer>' +
+  '</article>';
+}
+// Print preview: the report on paper-sized sheets, with paper, orientation, margins and scale chosen before
+// printing. The choices are saved and reach the printed page through a generated @page rule.
+var PROFILE_PAPERS = {
+  a4: { label: 'A4 (210 × 297 mm)', w: 210, h: 297 },
+  letter: { label: 'Letter (8.5 × 11 in)', w: 215.9, h: 279.4 },
+  long: { label: 'Long (8.5 × 13 in)', w: 215.9, h: 330.2 },
+  legal: { label: 'Legal (8.5 × 14 in)', w: 215.9, h: 355.6 }
+};
+var PROFILE_MARGINS = { normal: { label: 'Normal', mm: [10, 11, 13, 11] }, narrow: { label: 'Narrow', mm: [6, 6, 10, 6] }, wide: { label: 'Wide', mm: [16, 16, 18, 16] } };
+var PROFILE_SCALES = [70, 80, 90, 100, 110, 120];
+var PROFILE_PREVIEW = null;   // { doc, settings, opener, onKey, onResize } while the preview is open
+// A printable document: { label, render(settings) → article HTML, prefKey (saved settings), orient (default) }.
+// Each document keeps its own saved paper settings; the municipality report is the default.
+function profilePrintSettings(doc) {
+  var d = doc || {}, s = prefs()[d.prefKey || 'profilePrint'] || {}, orient = d.orient || 'landscape';
+  return {
+    paper: PROFILE_PAPERS.hasOwnProperty(s.paper) ? s.paper : 'a4',
+    orient: s.orient === 'portrait' || s.orient === 'landscape' ? s.orient : orient,
+    margin: PROFILE_MARGINS.hasOwnProperty(s.margin) ? s.margin : 'normal',
+    scale: PROFILE_SCALES.indexOf(Number(s.scale)) !== -1 ? Number(s.scale) : 100
+  };
+}
+function profileSavePrintSettings(s, doc) { var p = prefs(); p[(doc && doc.prefKey) || 'profilePrint'] = { paper: s.paper, orient: s.orient, margin: s.margin, scale: s.scale }; savePrefs(p); }
+/** Page and printable-area size in mm; margins run top, right, bottom, left. */
+function profilePrintGeometry(s) {
+  var paper = PROFILE_PAPERS[s.paper], land = s.orient === 'landscape', m = PROFILE_MARGINS[s.margin].mm;
+  var w = land ? paper.h : paper.w, h = land ? paper.w : paper.h;
+  return { w: w, h: h, margin: m, contentW: w - m[1] - m[3], contentH: h - m[0] - m[2] };
+}
+/** Barangay columns per checklist block that fit the printable width: 5.4 mm each beside the form and total columns. */
+function profileReportColumns(settings) {
+  var s = settings || profilePrintSettings(), fit = Math.floor((profilePrintGeometry(s).contentW * 100 / s.scale - 70) / 5.4);
+  return Math.max(1, Math.min(PROFILE_REPORT_COLUMNS, Math.max(5, fit)));
+}
+function profilePageCss(s) {
+  var g = profilePrintGeometry(s), mm = function (v) { return v + 'mm'; };
+  return '@page profile-report { size:' + mm(g.w) + ' ' + mm(g.h) + '; margin:' + g.margin.map(mm).join(' ') + '; }' +
+    '@media print { html.profile-printing #profile-print { zoom:' + (s.scale / 100) + '; } }';
+}
+function profilePrintReport() {
+  var model = profileValidate(); if (!model) return;
+  profileClosePanel(true);
+  var stage = PROFILE_STATE.stage;
+  profileOpenPreview({ label: model.municipality + ', ' + model.province + ' · Stage ' + stage, render: function (s) { return profileReportHtml(model, s); },
+    title: 'PCRP Monitoring Report - ' + model.municipality + ', ' + model.province + ' - Stage ' + stage + ' - ' + (prefs().evalDate || today()),
+    summary: function () { return profileEmailSummary(model, stage); } });
+}
+/** The headline figures for the email message: progress, backlogs and household participation. */
+function profileEmailSummary(model, stage) {
+  if (!model.trackerImported) return ['Activity Tracker not imported: progress is not assessed.'];
+  var acts = profileStageActivities(model, stage), mix = profileMixSum(acts.map(function (a) { return profileMix(model, a); })), b = profileBacklogs(model);
+  var lines = ['- Stage ' + stage + ' activities complete: ' + profilePct(mix.complete, mix.total) + ' (' + n(mix.complete) + ' of ' + n(mix.total) + ')'];
+  if (b.attendance !== null) lines.push('- Attendance due: ' + n(b.attendance));
+  if (b.movDue !== null) lines.push('- MOV due: ' + n(b.movDue));
+  profileKpis(model, stage).quorums.forEach(function (q) {
+    lines.push('- ' + q.label + ' household participation: ' + (q.rate === null ? 'no household counts' : pctText(q.rate) + ' (' + n(q.present) + ' of ' + n(q.listed) + ' households)'));
+  });
+  return lines;
+}
+// Email: browsers cannot attach a file to an email, so the report is saved as a PDF first (the print dialog,
+// with the file already named), then the email opens with the subject and message filled in.
+function profileFileName(title) { return String(title || 'PCRP report').replace(/[\\/:*?"<>|]+/g, '-').replace(/\s+/g, ' ').trim().slice(0, 150); }
+function profileEmailParts(doc) {
+  var title = profileFileName(doc.title || doc.label), lines = doc.summary ? doc.summary() : [];
+  var body = 'Good day,\n\nPlease find attached the ' + title + '.' + (lines.length ? '\n\n' + lines.join('\n') : '') +
+    '\n\nPull date: ' + (prefs().evalDate || today()) + '. Prepared with the PCRP Monitor.\n\nThank you.';
+  return { subject: title, body: body, file: title + '.pdf',
+    mailto: 'mailto:?subject=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(body),
+    gmail: 'https://mail.google.com/mail/?view=cm&fs=1&su=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(body) };
+}
+function profileShowEmail(doc) {
+  var host = $('profile-preview'), box = host && host.querySelector('.ppv-mail'); if (!box) return;
+  var e = profileEmailParts(doc);
+  box.hidden = false;
+  box.innerHTML = '<p><b>1.</b> In the print dialog, set the destination to <b>Save as PDF</b> and save “' + esc(e.file) + '”. <b>2.</b> Open your email and attach that file; the subject and message are filled in.</p>' +
+    '<div class="ppv-mail-actions"><a class="btn primary btn-sm" href="' + attr(e.mailto) + '">Open email app</a>' +
+    '<a class="btn ghost btn-sm" href="' + attr(e.gmail) + '" target="_blank" rel="noopener">Open Gmail</a>' +
+    '<button type="button" class="btn ghost btn-sm" data-ppv-act="copy">Copy message</button>' +
+    '<button type="button" class="btn ghost btn-sm" data-ppv-act="save">Save PDF again</button></div>';
+}
+function profileOpenPreview(doc) {
+  profileClosePreview();
+  var s = profilePrintSettings(doc), host = document.createElement('div');
+  function select(key, label, options) {
+    return '<label class="field"><span>' + label + '</span><select data-ppv="' + key + '">' + options.map(function (o) {
+      return '<option value="' + attr(o[0]) + '"' + (String(s[key]) === String(o[0]) ? ' selected' : '') + '>' + esc(o[1]) + '</option>';
+    }).join('') + '</select></label>';
+  }
+  function choices(table) { return Object.keys(table).map(function (k) { return [k, table[k].label]; }); }
+  host.id = 'profile-preview'; host.className = 'ppv';
+  host.setAttribute('role', 'dialog'); host.setAttribute('aria-modal', 'true'); host.setAttribute('aria-label', 'Print preview');
+  host.innerHTML = '<div class="ppv-bar">' +
+      '<div class="ppv-title"><strong>Print preview</strong><span>' + esc(doc.label) + '</span></div>' +
+      '<div class="ppv-controls">' +
+        select('paper', 'Paper', choices(PROFILE_PAPERS)) +
+        select('orient', 'Orientation', [['landscape', 'Landscape'], ['portrait', 'Portrait']]) +
+        select('margin', 'Margins', choices(PROFILE_MARGINS)) +
+        select('scale', 'Scale', PROFILE_SCALES.map(function (v) { return [v, v + '%']; })) +
+      '</div>' +
+      '<div class="ppv-actions"><button type="button" class="btn ghost" data-ppv-act="close">Close</button><button type="button" class="btn ghost" data-ppv-act="email" title="Save as PDF, then email it">Email</button><button type="button" class="btn primary" data-ppv-act="print">Print</button></div>' +
+    '</div>' +
+    '<p class="ppv-note" aria-live="polite"></p>' +
+    '<div class="ppv-mail" role="region" aria-label="Email this report" aria-live="polite" hidden></div>' +
+    '<div class="ppv-stage"><div class="ppv-sheets"></div></div>';
+  document.body.appendChild(host);
+  PROFILE_PREVIEW = { doc: doc, settings: s, opener: document.activeElement };
+  host.addEventListener('change', function (e) {
+    var key = e.target.getAttribute('data-ppv'); if (!key) return;
+    s[key] = key === 'scale' ? Number(e.target.value) : e.target.value;
+    profileSavePrintSettings(s, doc); profileRenderPreview();
+  });
+  host.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-ppv-act]'); if (!b) return;
+    var act = b.getAttribute('data-ppv-act');
+    if (act === 'print' || act === 'save') profilePrintNow(doc, s);
+    // The steps show first, then the print dialog opens over them; they stay for after the PDF is saved.
+    else if (act === 'email') { profileShowEmail(doc); setTimeout(function () { profilePrintNow(doc, s); }, 120); }
+    else if (act === 'copy') {
+      var m = profileEmailParts(doc), text = 'Subject: ' + m.subject + '\n\n' + m.body;
+      if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { toast('Email subject and message copied.'); }, function () { toast('Could not copy; select the text in your email instead.'); });
+    }
+    else profileClosePreview();
+  });
+  // Esc closes; Tab stays inside the preview.
+  PROFILE_PREVIEW.onKey = function (e) {
+    if (e.key === 'Escape') { e.preventDefault(); profileClosePreview(); return; }
+    if (e.key !== 'Tab') return;
+    var items = host.querySelectorAll('select, button, a[href]'), first = items[0], last = items[items.length - 1];
+    if (!host.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+    else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  };
+  PROFILE_PREVIEW.onResize = profileFitPreview;
+  document.addEventListener('keydown', PROFILE_PREVIEW.onKey);
+  window.addEventListener('resize', PROFILE_PREVIEW.onResize);
+  document.documentElement.classList.add('ppv-open');
+  profileRenderPreview();
+  host.querySelector('[data-ppv-act="print"]').focus();
+}
+// Sheets at real paper size. As in print, the checklist starts a new sheet; the blue rules inside a sheet mark
+// where each page would end (approximate: the browser makes the final page breaks).
+function profileRenderPreview() {
+  var p = PROFILE_PREVIEW, host = $('profile-preview'); if (!p || !host) return;
+  var s = p.settings, g = profilePrintGeometry(s), wrap = document.createElement('div'), groups = [[]];
+  wrap.innerHTML = p.doc.render(s);
+  Array.prototype.slice.call(wrap.firstChild.children).forEach(function (el) {
+    if (el.classList.contains('prep-checklist-sec') && groups[groups.length - 1].length) groups.push([]);
+    groups[groups.length - 1].push(el);
+  });
+  var sheets = host.querySelector('.ppv-sheets'); sheets.innerHTML = '';
+  groups.forEach(function (els) {
+    var sheet = document.createElement('div'), body = document.createElement('article');
+    sheet.className = 'ppv-sheet';
+    sheet.style.width = g.w + 'mm'; sheet.style.minHeight = g.h + 'mm';
+    sheet.style.padding = g.margin.map(function (v) { return v + 'mm'; }).join(' ');
+    sheet.style.setProperty('--ppv-page', g.contentH + 'mm');
+    body.className = 'prep'; body.style.zoom = s.scale / 100;
+    els.forEach(function (el) { body.appendChild(el); });
+    sheet.appendChild(body); sheets.appendChild(sheet);
+  });
+  profileFitPreview();
+  var pages = 0;
+  Array.prototype.forEach.call(sheets.children, function (sheet) {
+    var width = sheet.getBoundingClientRect().width, height = sheet.firstChild.getBoundingClientRect().height;
+    pages += width ? Math.max(1, Math.ceil(height / (width * g.contentH / g.w) - 0.01)) : 1;
+  });
+  host.querySelector('.ppv-note').textContent = 'About ' + pages + ' page' + (pages === 1 ? '' : 's') + ' on ' + PROFILE_PAPERS[s.paper].label + ', ' + s.orient +
+    '. Blue lines mark approximate page ends; page numbers print in the footer.';
+}
+function profileFitPreview() {
+  var p = PROFILE_PREVIEW, host = $('profile-preview'); if (!p || !host) return;
+  var stage = host.querySelector('.ppv-stage'), sheetPx = profilePrintGeometry(p.settings).w * 96 / 25.4;
+  host.querySelector('.ppv-sheets').style.zoom = Math.min(1, Math.max(0.3, (stage.clientWidth - 48) / sheetPx));
+}
+function profileClosePreview() {
+  var p = PROFILE_PREVIEW, host = $('profile-preview');
+  if (host) host.remove();
+  document.documentElement.classList.remove('ppv-open');
+  if (!p) return;
+  document.removeEventListener('keydown', p.onKey);
+  window.removeEventListener('resize', p.onResize);
+  PROFILE_PREVIEW = null;
+  if (p.opener && p.opener.focus && document.contains(p.opener)) p.opener.focus();
+}
+function profilePrintNow(doc, settings) {
+  var host = $('profile-print'), page = $('profile-print-page');
+  if (!host) { host = document.createElement('div'); host.id = 'profile-print'; document.body.appendChild(host); }
+  if (!page) { page = document.createElement('style'); page.id = 'profile-print-page'; document.head.appendChild(page); }
+  host.innerHTML = doc.render(settings);
+  page.textContent = profilePageCss(settings);
+  // The page title becomes the suggested PDF file name.
+  var root = document.documentElement, title = document.title;
+  var done = function () { root.classList.remove('profile-printing'); document.title = title; window.removeEventListener('afterprint', done); };
+  root.classList.add('profile-printing'); window.addEventListener('afterprint', done);
+  if (doc.title) document.title = profileFileName(doc.title);
+  window.print();
+}
+function profileRestoreScroll(body, position) {
+  var step = body.querySelector('.pstepper-scroll'); if (step) step.scrollLeft = position.side;
+  var grid = body.querySelector('.profile-grid-wrap'); if (grid) { grid.scrollLeft = position.left; grid.scrollTop = position.top; }
+  requestAnimationFrame(function () { if (STATE.page === 'profile') window.scrollTo(0, position.page); });
+}

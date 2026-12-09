@@ -139,7 +139,7 @@ node build.js
 
 | Path | What it is |
 |---|---|
-| `src/` | The desktop app: `app.html` (shell), `app.css`, `runtime.js` (in-memory Sheet, file reading, Excel writer), `router.js` (page registry), `actions.js` (one `data-act` dispatcher), `app.js` (app shell), `people.js` (People page and profiles), `verify.js` (Verify page), `saved.js` (saved data and .pcrp files) |
+| `src/` | The desktop app: `app.html` (shell), `app.css`, `runtime.js` (in-memory Sheet, file reading, Excel writer), `router.js` (page registry), `actions.js` (one `data-act` dispatcher), `app.js` (app shell) with `motion.js` / `import.js` / `settings.js` / `export-excel.js`, `people-core.js` + `volunteers.js` / `brest.js` / `cspmc.js` / `mrest.js` (a module per People page) and `people.js` (what they share), `profile-core.js` + `profile-checklists.js` / `profile-directory.js` / `profile-views.js` / `profile-print.js` and `municipality-profile.js` (the Municipality Profile by view), `verify.js` (Verify page), `saved.js` (saved data and .pcrp files) |
 | `vendor/monitor/` | The Encoding Monitor files the app runs, copied by the build with the web app's passkey and Sheet ID removed |
 | `data/reference.json` | Built-in Baseline and Activities (barangay names and PSGC codes, no personal data) |
 | `dist/PCRP Encoding and Data Quality Assessment Tool.html` | The built app, the single offline file to share |

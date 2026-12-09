@@ -10,6 +10,21 @@ const vm = require('vm');
 const assert = require('assert');
 
 const ROOT = path.join(__dirname, '..');
+
+// The People feature is split across one core plus a module per page. These
+// tests assert that its code exists and behaves, not which file holds it, so
+// they read the family as one text.
+const PEOPLE_FILES = ['people-core.js', 'volunteers.js', 'brest.js', 'cspmc.js', 'mrest.js', 'people.js'];
+// The app shell is split too: the motion layer, import, settings and the Excel
+// export each have their own file. These tests assert the shell's code exists
+// and behaves, not which file holds it.
+const APP_FILES = ['motion.js', 'app.js', 'import.js', 'settings.js', 'export-excel.js'];
+function appSource() {
+  return APP_FILES.map(f => fs.readFileSync(path.join(ROOT, 'src', f), 'utf8')).join('\n');
+}
+function peopleSource() {
+  return PEOPLE_FILES.map(f => fs.readFileSync(path.join(ROOT, 'src', f), 'utf8')).join('\n');
+}
 let passed = 0;
 let failed = 0;
 const results = [];
@@ -472,7 +487,7 @@ async function runAll() {
   // -----------------------------------------------------------------
   console.log('🏛️ Testing Stage 2 CSPMC & 8 Sub-Committees (src/people.js)...');
   {
-    const peopleCode = fs.readFileSync(path.join(ROOT, 'src', 'people.js'), 'utf8');
+    const peopleCode = peopleSource();
     const sandbox = {
       console,
       normAlpha: (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, '')
@@ -635,7 +650,7 @@ async function runAll() {
   // -----------------------------------------------------------------
   console.log('🏛️ Testing MResT Co-Governance, Barangay Captains & 50% Quota (src/people.js)...');
   {
-    const peopleCode = fs.readFileSync(path.join(ROOT, 'src', 'people.js'), 'utf8');
+    const peopleCode = peopleSource();
     const sandbox = {
       console,
       normAlpha: (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]/g, ''),
@@ -710,7 +725,7 @@ async function runAll() {
   console.log('🛡️ Testing Data Quality Assessment (DQA) Architecture & Navigation...');
   {
     const appHtml = fs.readFileSync(path.join(ROOT, 'src', 'app.html'), 'utf8');
-    const appJs = fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8');
+    const appJs = appSource();
     const healthHtml = fs.readFileSync(path.join(ROOT, 'vendor', 'monitor', 'JS_Health.html'), 'utf8');
     const verifyJs = fs.readFileSync(path.join(ROOT, 'src', 'verify.js'), 'utf8');
 
@@ -780,7 +795,7 @@ async function runAll() {
   console.log('🔄 Testing Persistent Storage & Refresh Data Preservation (src/saved.js & src/app.js)...');
   {
     const savedCode = fs.readFileSync(path.join(ROOT, 'src', 'saved.js'), 'utf8');
-    const appCode = fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8');
+    const appCode = appSource();
 
     test('Storage: src/saved.js implements persistent IDB connection caching and batch writing', () => {
       assert.strictEqual(savedCode.includes('var _dbPromise = null;'), true);
@@ -893,7 +908,7 @@ async function runAll() {
   // -----------------------------------------------------------------
   console.log('💡 Testing Floating Helper Tooltip Popover System & PCRP Glossary...');
   {
-    const appJs = fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8');
+    const appJs = appSource();
     const appCss = fs.readFileSync(path.join(ROOT, 'src', 'app.css'), 'utf8');
     const appHtml = fs.readFileSync(path.join(ROOT, 'src', 'app.html'), 'utf8');
 
@@ -968,7 +983,7 @@ async function runAll() {
   // -----------------------------------------------------------------
   console.log('🚀 Testing Operational Dashboard, Triage Tray & Milestone Stepper (src/app.js & src/app.css)...');
   {
-    const appJs = fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8');
+    const appJs = appSource();
     const appCss = fs.readFileSync(path.join(ROOT, 'src', 'app.css'), 'utf8');
 
 
@@ -989,7 +1004,7 @@ async function runAll() {
   // -----------------------------------------------------------------
   console.log('🏛️ Testing Municipalities View Enhancements, Triage Tray & Quick Presets (src/app.js)...');
   {
-    const appJs = fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8');
+    const appJs = appSource();
 
 
 
@@ -1091,7 +1106,7 @@ async function runAll() {
   // -----------------------------------------------------------------
   console.log('🏘️ Testing Barangay Operations Triage, Quick Presets & Progress (src/app.js)...');
   {
-    const appJs = fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8');
+    const appJs = appSource();
 
 
 
@@ -1219,7 +1234,7 @@ async function runAll() {
   // -----------------------------------------------------------------
   console.log('👥 Testing Attendees Directory & Household Quorum (src/people.js & src/app.css)...');
   {
-    const peopleCode = fs.readFileSync(path.join(ROOT, 'src', 'people.js'), 'utf8');
+    const peopleCode = peopleSource();
     const cssCode = fs.readFileSync(path.join(ROOT, 'src', 'app.css'), 'utf8');
 
     test('Syntax Integrity: all JS files in src/ parse without syntax errors', () => {
@@ -1291,7 +1306,7 @@ async function runAll() {
   // -----------------------------------------------------------------
   console.log('🤝 Testing Community Volunteers & BResT Formation (src/people.js & src/app.css)...');
   {
-    const peopleJs = fs.readFileSync(path.join(__dirname, '..', 'src', 'people.js'), 'utf8');
+    const peopleJs = peopleSource();
     const appCss = fs.readFileSync(path.join(__dirname, '..', 'src', 'app.css'), 'utf8');
 
     test('Volunteers & BResT: Function definitions and handlers exist in src/people.js', () => {
@@ -1510,7 +1525,7 @@ async function runAll() {
   // -----------------------------------------------------------------
   console.log('🏛️ Testing Stage 2 CSPMC & MResT Modernization (src/people.js)...');
   {
-    const peopleCode = fs.readFileSync(path.join(ROOT, 'src', 'people.js'), 'utf8');
+    const peopleCode = peopleSource();
 
     test('CSPMC & MResT: Function definitions and handlers exist in src/people.js', () => {
       assert.ok(peopleCode.includes('function getCspmcTriageSummary('), 'getCspmcTriageSummary must be defined');
@@ -1650,7 +1665,7 @@ async function runAll() {
   {
     const verifyJs = fs.readFileSync(path.join(ROOT, 'src', 'verify.js'), 'utf8');
     const healthHtml = fs.readFileSync(path.join(ROOT, 'vendor', 'monitor', 'JS_Health.html'), 'utf8');
-    const appJs = fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8');
+    const appJs = appSource();
 
     test('Verify helpers remain available while aggregate cards move to the KPI page', () => {
       assert.strictEqual(verifyJs.includes('function getVerifyTriageSummary(recs)'), true);
@@ -1758,7 +1773,7 @@ async function runAll() {
   console.log('🛡️ Testing DQA Field Form Verification Split-Pane Workbench & Executive Memo (src/verify.js, src/app.js, src/app.css, src/app.html)...');
   {
     const verifyJs = fs.readFileSync(path.join(__dirname, '..', 'src', 'verify.js'), 'utf8');
-    const appJs = fs.readFileSync(path.join(__dirname, '..', 'src', 'app.js'), 'utf8');
+    const appJs = appSource();
     const appCss = fs.readFileSync(path.join(__dirname, '..', 'src', 'app.css'), 'utf8');
     const appHtml = fs.readFileSync(path.join(__dirname, '..', 'src', 'app.html'), 'utf8');
     const jsHealthHtml = fs.readFileSync(path.join(__dirname, '..', 'vendor', 'monitor', 'JS_Health.html'), 'utf8');
@@ -1845,8 +1860,8 @@ async function runAll() {
   console.log('🔗 Testing Universal DQA Findings Deep-Linking & Action Routing (vendor/monitor/JS_Health.html, src/app.js, src/people.js, src/app.css)...');
   {
     const jsHealth = fs.readFileSync(path.join(ROOT, 'vendor', 'monitor', 'JS_Health.html'), 'utf8');
-    const appJs = fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8');
-    const peopleJs = fs.readFileSync(path.join(ROOT, 'src', 'people.js'), 'utf8');
+    const appJs = appSource();
+    const peopleJs = peopleSource();
     const appCss = fs.readFileSync(path.join(ROOT, 'src', 'app.css'), 'utf8');
 
     test('DQA Findings Helper: dhFindingLink is defined and generates data-act="dqa-jump"', () => {
@@ -1889,8 +1904,8 @@ async function runAll() {
   // -----------------------------------------------------------------
   console.log('👥 Testing Duplicate Record Highlighting & Triage (src/people.js, src/app.js, src/app.css)...');
   {
-    const peopleJs = fs.readFileSync(path.join(__dirname, '../src/people.js'), 'utf8');
-    const appJs = fs.readFileSync(path.join(__dirname, '../src/app.js'), 'utf8');
+    const peopleJs = peopleSource();
+    const appJs = appSource();
     const appCss = fs.readFileSync(path.join(__dirname, '../src/app.css'), 'utf8');
 
     test('Attendance Summary replaces named attendance indexing', () => {
@@ -1925,7 +1940,7 @@ async function runAll() {
   {
     const appHtml = fs.readFileSync(path.join(__dirname, '../src/app.html'), 'utf8');
     const appCss = fs.readFileSync(path.join(__dirname, '../src/app.css'), 'utf8');
-    const appJs = fs.readFileSync(path.join(__dirname, '../src/app.js'), 'utf8');
+    const appJs = appSource();
 
     test('Header Subtitle: src/app.html contains KALAHI-CIDSS PCRP and Caraga Region tags', () => {
       assert.ok(appHtml.includes('<span class="brand-tag">KALAHI-CIDSS PCRP</span>'), 'app.html must contain KALAHI-CIDSS PCRP tag');
@@ -1964,7 +1979,7 @@ async function runAll() {
   {
     const appHtml = fs.readFileSync(path.join(__dirname, '../src/app.html'), 'utf8');
     const appCss = fs.readFileSync(path.join(__dirname, '../src/app.css'), 'utf8');
-    const appJs = fs.readFileSync(path.join(__dirname, '../src/app.js'), 'utf8');
+    const appJs = appSource();
 
     test('Header Cleanup: home-chip scope pill removed from top header in src/app.html', () => {
       assert.ok(!appHtml.includes('id="home-chip"'), 'app.html top header must not contain home-chip');
@@ -2030,7 +2045,7 @@ async function runAll() {
     });
 
     test('MResT composition: members in KCIS are not "formed" until the SM1 Section 3.1 composition is complete', () => {
-      const peopleCode = fs.readFileSync(path.join(ROOT, 'src', 'people.js'), 'utf8');
+      const peopleCode = peopleSource();
       const sb = { console };
       vm.createContext(sb);
       vm.runInContext(extractFn(peopleCode, 'mrestComposition'), sb);
@@ -2117,7 +2132,7 @@ async function runAll() {
   // -----------------------------------------------------------------
   console.log('\n🏛️ Testing Stage 1 vs Stage 2 Overview Cards & 2nd BA Quorum (src/app.js)...');
   {
-    const appJs = fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8');
+    const appJs = appSource();
 
 
   }
