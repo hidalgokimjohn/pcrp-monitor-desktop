@@ -275,7 +275,7 @@ test('printed Activity & MOV checklist: the table as shown, split into blocks th
  const a4={paper:'a4',orient:'landscape',margin:'normal',scale:100};
  const html=c.profileDirMatrixReportHtml(a4);
  assert.match(html,/<h1>Activity &amp; MOV checklist<\/h1>/);assert.match(html,/Stage 1 · \d+ municipalities · Highest Overall first · Values as done\/target/);
- assert.match(html,/<span>Region overall<\/span><strong[^>]*>\d+%<\/strong><small>\d+ of \d+ municipalities at 100%<\/small>/,'the strip carries the region figures');
+ assert.match(html,/<span>Region overall \(average\)<\/span><strong[^>]*>\d+%<\/strong><small>Average of Encoded, With attendees and MOVs submitted · \d+ of \d+ municipalities at 100%<\/small>/,'the strip carries the region figures');
  assert.match(html,/<table class="prep-table prep-pdm">/);assert.match(html,/<th rowspan="2" class="prep-pdm-overall">Overall<\/th>/);
  assert.match(html,/<tr><th scope="row">Town<small>Province A<\/small><\/th>/,'ranked rows name the province');
  assert.match(html,/<td class="pdm-[a-z]+ prep-pdm-first">1\/2<\/td>/);assert.match(html,/>2\/12<\/td>/);assert.match(html,/<tr class="prep-pdm-total"><th scope="row">Region total<\/th>/);
@@ -302,7 +302,7 @@ test('checklist summary, below-100% filter and the row orders work on the same f
  load(c,[tracker(c)],[attachment(c,'29')]);
  const all=c.profileDirectoryRows().sort((a,b)=>a.model.province.localeCompare(b.model.province));
  let html=c.profileDirMatrixHtml(all,all);
- assert.match(html,/class="pdm-summary" aria-label="Region summary, Stage 1"/);assert.match(html,/Region overall · Stage 1<\/span><strong>\d+%<\/strong>/);assert.match(html,/0 of 2 municipalities at 100%/);
+ assert.match(html,/class="pdm-summary" aria-label="Region summary, Stage 1"/);assert.match(html,/Region overall \(average\) · Stage 1<\/span><strong>\d+%<\/strong>/);assert.match(html,/0 of 2 municipalities at 100%/);
  assert.match(html,/>Encoded<\/span><strong>\d+%<\/strong>[\s\S]*?<small>1 of \d+ activity targets<\/small>/);assert.match(html,/MOVs submitted<\/span>[\s\S]*?<small>1 of \d+ required MOV forms<\/small>/);
  assert.match(html,/data-act="profile-dir-matrix-show" data-v="behind" aria-pressed="false">Below 100% <b>2<\/b>/);
  assert.match(html,/<i class="pdm-bar" aria-hidden="true"><b style="width:\d+%">/);

@@ -278,7 +278,10 @@ function profileStack(m, opts) {
   var summary = segs.map(function (s) { return s.label + ' ' + m[s.key]; }).join(', ');
   var bar = '<div class="pstack-bar' + (total ? '' : ' empty') + '" role="img" aria-label="' + attr(total ? pct + ' ' + segs[0].label.toLowerCase() + '. ' + summary + ', of ' + total + ' target' : 'No target for this stage') + '">' +
     segs.map(function (s) { return m[s.key] ? '<i class="seg-' + s.key + '" style="flex-grow:' + m[s.key] + '" title="' + attr(s.label + ': ' + m[s.key] + ' of ' + total + ' (' + s.hint + ')') + '"></i>' : ''; }).join('') + '</div>';
-  var head = opts.head ? '<div class="pstack-head"><strong>' + pct + '</strong><span>' + (total ? esc(segs[0].label.toLowerCase()) + ' · ' + n(m.complete) + ' of ' + n(total) : 'No target') + '</span></div>' : '';
+  // Strict measure: a target counts only when everything is done. The checklist's Overall (an average of rates) differs.
+  var head = opts.head ? '<div class="pstack-head"><strong>' + pct + '</strong><span>' + (!total ? 'No target' : m.movs
+    ? 'fully complete · ' + n(m.complete) + ' of ' + n(total) + ' targets encoded, with attendees and every required MOV'
+    : 'with attendees · ' + n(m.complete) + ' of ' + n(total) + ' targets (MOVs not assessed)') + '</span></div>' : '';
   var legend = opts.legend ? '<div class="pstack-legend">' + segs.map(function (s) { return '<span><i class="seg-' + s.key + '"></i>' + esc(s.label) + ' <b>' + n(m[s.key]) + '</b></span>'; }).join('') + '</div>' : '';
   return '<div class="' + cls + '">' + head + bar + legend + '</div>';
 }
@@ -700,7 +703,7 @@ function profileOpenVolunteers(place, body, position) {
 }
 // ---- Municipality directory (RPMO): a sortable table, one row per municipality.
 var PROFILE_DIR = { search: '', sort: 'province', dir: 1, view: 'matrix', format: 'frac', order: 'rank', scope: 'all', mshow: 'all', msort: 'high', animate: true, viewLoaded: false };
-var PROFILE_DIR_COLUMNS = [['name', 'Municipality'], ['province', 'Province'], ['barangays', 'Barangays'], ['progress', 'Progress'], ['encoded', 'Encoded'], ['attendees', 'With attendees'], ['movs', 'MOVs submitted'], ['quorum', 'HH quorum'], ['brest', 'BResT'], ['mrest', 'MResT'], ['backlog', 'Attendance due'], ['movDue', 'MOV due']];
+var PROFILE_DIR_COLUMNS = [['name', 'Municipality'], ['province', 'Province'], ['barangays', 'Barangays'], ['progress', 'Fully complete'], ['encoded', 'Encoded'], ['attendees', 'With attendees'], ['movs', 'MOVs submitted'], ['quorum', 'HH quorum'], ['brest', 'BResT'], ['mrest', 'MResT'], ['backlog', 'Attendance due'], ['movDue', 'MOV due']];
 function profileDirectoryRows() {
   var ix = profileIndex(), stage = PROFILE_STATE.stage;
   return ix.base.muniList.map(function (m) {
@@ -1030,6 +1033,12 @@ function profileDirOverallTitle(x) {
   }).join(', ');
 }
 /** One summary tile: a rate with its counts and a meter, coloured like the cells below it. */
+/** "Average of Encoded, With attendees and MOVs submitted": what an Overall figure is made of. */
+function profileDirAvgNote(x) {
+  var labels = { encoded: 'Encoded', attendees: 'With attendees', movs: 'MOVs submitted' };
+  var used = x && x.keys ? x.keys.filter(function (k) { var p = x.parts[k]; return p && p.assessed && p.t; }).map(function (k) { return labels[k]; }) : [];
+  return used.length ? 'Average of ' + (used.length > 1 ? used.slice(0, -1).join(', ') + ' and ' + used[used.length - 1] : used[0]) : '';
+}
 function profileDirTile(label, x, note, main) {
   var assessed = x && x.assessed && (x.rate !== undefined ? x.rate !== null : x.t > 0), rate = !assessed ? 0 : x.rate !== undefined ? x.rate : x.v / x.t;
   return '<div class="pdm-tile' + (main ? ' pdm-tile-main' : '') + ' ' + profileDirMatrixCss(assessed ? x : null) + '"><span class="pdm-tile-label">' + esc(label) + '</span>' +
@@ -1099,7 +1108,7 @@ function profileDirMatrixHtml(rows, all) {
   var lines = mx.lines, whole = mx.whole, region = mx.region, regionOverall = mx.regionOverall, behind = mx.behind, full = mx.full;
   var noun = { encoded: 'activity targets', attendees: 'activity targets', movs: 'required MOV forms' }, names = { encoded: 'Encoded', attendees: 'With attendees', movs: 'MOVs submitted' };
   var summary = '<div class="pdm-summary" aria-label="' + (whole ? 'Region' : 'Shown municipalities') + ' summary, Stage ' + PROFILE_STATE.stage + '">' +
-    profileDirTile((whole ? 'Region' : 'Shown') + ' overall · Stage ' + PROFILE_STATE.stage, regionOverall, n(full) + ' of ' + n(lines.length) + ' municipalities at 100%', true) +
+    profileDirTile((whole ? 'Region' : 'Shown') + ' overall (average) · Stage ' + PROFILE_STATE.stage, regionOverall, profileDirAvgNote(regionOverall) + ' · ' + n(full) + ' of ' + n(lines.length) + ' municipalities at 100%', true) +
     cols[0].parts.filter(function (p) { return p[0] !== 'movs' || movs; }).map(function (p) {
       var x = region[PROFILE_DIR_OVERALL + '|' + p[0]];
       return profileDirTile(names[p[0]], x, x ? n(x.v) + ' of ' + n(x.t) + ' ' + noun[p[0]] : '');
@@ -1190,7 +1199,7 @@ function profileDirMatrixReportHtml(settings) {
   if (!mx.cols.length) return '<article class="prep">' + head + '<p>No activities are configured for this stage.</p>' + foot + '</article>';
   if (mx.empty) return '<article class="prep">' + head + '<p>No municipalities match “' + esc(PROFILE_DIR.search) + '”.</p>' + foot + '</article>';
   var names = { encoded: 'Encoded', attendees: 'With attendees', movs: 'MOVs submitted' }, noun = { encoded: 'activity targets', attendees: 'activity targets', movs: 'required MOV forms' };
-  var strip = '<section class="prep-strip">' + profileReportCell((mx.whole ? 'Region' : 'Shown') + ' overall', pct(mx.regionOverall), n(mx.full) + ' of ' + n(mx.lines.length) + ' municipalities at 100%', tone(mx.regionOverall)) +
+  var strip = '<section class="prep-strip">' + profileReportCell((mx.whole ? 'Region' : 'Shown') + ' overall (average)', pct(mx.regionOverall), profileDirAvgNote(mx.regionOverall) + ' · ' + n(mx.full) + ' of ' + n(mx.lines.length) + ' municipalities at 100%', tone(mx.regionOverall)) +
     mx.cols[0].parts.filter(function (p) { return p[0] !== 'movs' || mx.movs; }).map(function (p) {
       var x = mx.region[PROFILE_DIR_OVERALL + '|' + p[0]];
       return profileReportCell(names[p[0]], pct(x), x ? n(x.v) + ' of ' + n(x.t) + ' ' + noun[p[0]] : 'Not assessed', tone(x));
