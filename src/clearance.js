@@ -82,8 +82,47 @@ function clearanceEvaluate(model, person, rules, asOf) {
   return res;
 }
 
+// ---------------- Promissory note ----------------
+// When a clearance cannot be signed yet, the staff member may commit to complete the lacking items by a date.
+var CLEARANCE_PN_DAYS = 7;
+function clearanceRoleTitle(role) { return role === 'AC' ? 'Area Coordinator' : 'Community Empowerment Facilitator'; }
+function clearanceAddDays(iso, days) {
+  var d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10);
+}
+function clearanceNiceDate(iso) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return iso || '';
+  var m = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  var p = iso.split('-'); return m[Number(p[1]) - 1] + ' ' + Number(p[2]) + ', ' + p[0];
+}
+/** The undertaking, as plain text: who, where, how many items, by when. Pure, so it can be tested. */
+function clearancePromissoryText(res, due) {
+  var p = res.person, area = p.role === 'AC' ? 'the Municipality of ' + res.municipality + ', ' + res.province
+    : (p.barangays.length === 1 ? 'Barangay ' : 'Barangays ') + p.barangays.join(', ') + ', ' + res.municipality + ', ' + res.province;
+  var count = res.failed.length, kinds = {};
+  res.failed.forEach(function (f) { f.gaps.forEach(function (g) { kinds[g.kind] = true; }); });
+  var todo = [kinds.encoding ? 'encode the basic details' : '', kinds.attendees ? 'encode the attendees' : '', kinds.movs ? 'upload the required MOVs' : ''].filter(Boolean);
+  todo = todo.length > 1 ? todo.slice(0, -1).join(', ') + ' and ' + todo[todo.length - 1] : todo[0] || 'complete them';
+  return 'I, ' + p.name + ', ' + clearanceRoleTitle(p.role) + ' assigned to ' + area + ', acknowledge that the ' + (count === 1 ? 'item' : count + ' items') +
+    ' listed below, required for my ACT clearance, ' + (count === 1 ? 'is' : 'are') + ' not yet complete in KCIS as of ' + clearanceNiceDate(res.asOf) + '. ' +
+    'I promise to ' + todo + ' in KCIS on or before ' + clearanceNiceDate(due) + '. I understand that my clearance will be signed only once these items are complete in KCIS.';
+}
+function clearancePromissoryHtml(res, pn) {
+  var p = res.person;
+  var head = '<header class="prep-head"><div><p class="prep-eyebrow">PCRP · KALAHI-CIDSS · Caraga · ACT clearance</p><h1>Promissory Note</h1><p class="prep-meta">' +
+    esc(p.name) + ' · ' + esc(clearanceRoleTitle(p.role)) + ' · ' + esc(res.municipality) + ', ' + esc(res.province) + '</p></div>' +
+    '<div class="prep-sources"><p>Date: ' + esc(clearanceNiceDate(pn.issued)) + '</p><p>Complete by: ' + esc(clearanceNiceDate(pn.due)) + '</p></div></header>';
+  var body = '<section class="clr-pn-body"><p>' + esc(clearancePromissoryText(res, pn.due)) + '</p></section>';
+  var gaps = '<h2>Items to complete</h2><table class="prep-table"><thead><tr><th>Barangay</th><th>Seq</th><th>Activity</th><th>What is lacking</th></tr></thead><tbody>' +
+    res.failed.map(function (it) { return '<tr><td>' + esc(it.place) + '</td><td>' + esc(it.seq) + '</td><td>' + esc(it.label) + '</td><td>' + it.gaps.map(function (g) { return esc(g.text); }).join('<br>') + '</td></tr>'; }).join('') + '</tbody></table>';
+  var remarks = pn.remarks ? '<section class="clr-pn-remarks"><b>Remarks:</b> ' + esc(pn.remarks) + '</section>' : '';
+  var sign = '<section class="clr-p-sign">' + [['Promisor', p.name], ['Noted by', ''], ['Approved by', '']].map(function (s) {
+    return '<div><span>' + s[0] + ':</span><i></i>' + (s[1] ? '<b class="clr-pn-name">' + esc(s[1]) + '</b>' : '') + '<small>Signature over printed name · Date</small></div>';
+  }).join('') + '</section>';
+  return '<article class="prep clr-print">' + head + body + gaps + remarks + sign + '<footer class="prep-foot"><span>Items read from the KCIS exports of ' + esc(res.asOf) + ' by the PCRP Monitor.</span><span class="prep-foot-id">ACT Promissory Note</span></footer></article>';
+}
+
 // ---------------- Page ----------------
-var CLEARANCE_UI = { name: '', role: 'CEF', muni: '', brgys: [], brgyQ: '', result: null, rulesOpen: false };
+var CLEARANCE_UI = { name: '', role: 'CEF', muni: '', brgys: [], brgyQ: '', result: null, rulesOpen: false, pnOpen: false, pn: { due: '', remarks: '' } };
 
 function clearanceStore() {
   var p = prefs(), c = p.clearance || {};
@@ -163,9 +202,17 @@ function clearanceResultCard() {
   var unknown = r.unknownBarangays.length ? '<div class="msg warn">Not found in ' + esc(r.municipality) + ': ' + esc(r.unknownBarangays.join(', ')) + '</div>' : '';
   var table = function (items) { return '<div class="table-wrap"><table class="grid clr-table"><thead><tr><th>Barangay</th><th class="num">Seq</th><th>Activity</th><th>What is lacking</th></tr></thead><tbody>' + clearanceGapRows(items) + '</tbody></table></div>'; };
   return '<div class="card" id="clr-result"><div class="card-head"><h2>Result</h2><div class="row-actions" style="margin:0">' +
+    (r.verdict === 'do-not-sign' ? '<button type="button" class="btn ghost btn-sm" data-act="clr-pn-open" aria-expanded="' + !!CLEARANCE_UI.pnOpen + '">' + icon('file-text') + ' <span>Promissory note</span></button>' : '') +
     (r.verdict !== 'cannot-assess' ? '<button type="button" class="btn ghost btn-sm" data-act="clr-print">' + icon('file-text') + ' <span>Print clearance</span></button>' : '') + '</div></div>' +
-    head + summary + unknown + (r.failed.length ? '<h3 class="clr-h3">Lacking (' + n(r.failed.length) + ')</h3>' + table(r.failed) : '') +
+    head + summary + unknown + (r.verdict === 'do-not-sign' && CLEARANCE_UI.pnOpen ? clearancePnPanel() : '') + (r.failed.length ? '<h3 class="clr-h3">Lacking (' + n(r.failed.length) + ')</h3>' + table(r.failed) : '') +
     (r.passed.length ? '<details class="clr-passed"><summary>Complete (' + n(r.passed.length) + ')</summary>' + table(r.passed) + '</details>' : '') + '</div>';
+}
+function clearancePnPanel() {
+  var pn = CLEARANCE_UI.pn;
+  return '<div class="clr-pn" id="clr-pn"><div class="clr-pn-head"><strong>Promissory note</strong><span class="tiny muted">The ' + n(CLEARANCE_UI.result.failed.length) + ' lacking items below go into the note. Print it for signing.</span></div>' +
+    '<div class="clr-pn-fields"><label class="field"><span>Complete by</span><input type="date" id="clr-pn-due" value="' + attr(pn.due) + '" min="' + attr(today()) + '"></label>' +
+    '<label class="field clr-pn-remarks-field"><span>Remarks (optional)</span><input type="text" id="clr-pn-remarks" value="' + attr(pn.remarks) + '" placeholder="e.g. MOVs to follow after the 3rd BA"></label>' +
+    '<button type="button" class="btn primary" data-act="clr-pn-print">' + icon('file-text') + ' <span>Preview &amp; print note</span></button></div></div>';
 }
 function clearanceRulesCard() {
   var saved = clearanceStore().rules, rules = clearanceRules(saved);
@@ -185,7 +232,9 @@ function clearanceStaffCard() {
   var rows = staff.slice().sort(function (a, b) { return a.municipality.localeCompare(b.municipality) || a.name.localeCompare(b.name); }).map(function (s) {
     var v = CLEARANCE_VERDICT[s.verdict] || null;
     return '<tr><td>' + esc(s.name) + '</td><td>' + esc(s.role) + '</td><td>' + esc(s.municipality) + '</td><td>' + esc(s.role === 'AC' ? 'Whole municipality' : s.barangays.join(', ')) + '</td>' +
-      '<td>' + (v ? '<span class="pill ' + v.css + '">' + v.label + '</span>' : '—') + '</td><td>' + esc(s.checkedOn || '') + '</td>' +
+      '<td>' + (v ? '<span class="pill ' + v.css + '">' + v.label + '</span>' : '—') +
+        (s.pn && s.verdict === 'do-not-sign' ? '<div class="tiny ' + (s.pn.due < today() ? 'clr-pn-late' : 'muted') + '">Promissory note · complete by ' + esc(s.pn.due) + (s.pn.due < today() ? ' (overdue)' : '') + '</div>' : '') + '</td>' +
+        '<td>' + esc(s.checkedOn || '') + '</td>' +
       '<td class="clr-actions"><button type="button" class="btn ghost btn-sm" data-act="clr-staff-run" data-v="' + attr(s.id) + '">' + icon('rotate-ccw') + ' <span>Run again</span></button>' +
       '<button type="button" class="btn ghost btn-sm icon-btn" data-act="clr-staff-del" data-v="' + attr(s.id) + '" aria-label="' + attr('Remove ' + s.name) + '" title="Remove">' + icon('trash-2') + '</button></td></tr>';
   }).join('');
@@ -203,8 +252,12 @@ function clearanceGenerate() {
   var res = clearanceEvaluate(model, person, clearanceRules(clearanceStore().rules), clearanceAsOf());
   u.result = res;
   var c = clearanceStore(), id = [normKey(name), u.role, normKey(model.province), normKey(model.municipality)].join('|');
+  var prev = c.staff.filter(function (s) { return s.id === id; })[0];
+  // A promissory note stays on record while the clearance is still lacking; it opens with its earlier date.
+  var pn = prev && prev.pn && res.verdict === 'do-not-sign' ? prev.pn : null;
+  u.pnOpen = false; u.pn = { due: pn ? pn.due : clearanceAddDays(today(), CLEARANCE_PN_DAYS), remarks: pn ? pn.remarks || '' : '' };
   c.staff = c.staff.filter(function (s) { return s.id !== id; });
-  c.staff.push({ id: id, name: name, role: u.role, province: model.province, municipality: model.municipality, barangays: person.barangays, verdict: res.verdict, checkedOn: res.asOf });
+  c.staff.push({ id: id, name: name, role: u.role, province: model.province, municipality: model.municipality, barangays: person.barangays, verdict: res.verdict, checkedOn: res.asOf, pn: pn });
   clearanceSaveStore(c);
   renderClearance();
   var card = $('clr-result'); if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -244,6 +297,20 @@ function clearancePrintHtml() {
   var sign = '<section class="clr-p-sign">' + ['Prepared by', 'Reviewed by', 'Approved by'].map(function (t) { return '<div><span>' + t + ':</span><i></i><small>Signature over printed name · Date</small></div>'; }).join('') + '</section>';
   return '<article class="prep clr-print">' + head + verdict + scope + gaps + sign + '<footer class="prep-foot"><span>Generated by the PCRP Monitor from KCIS exports. Prioritized-only activities count only in Stage 2 prioritized barangays.</span><span class="prep-foot-id">ACT Clearance</span></footer></article>';
 }
+function clearancePnPrint() {
+  var r = CLEARANCE_UI.result, pn = CLEARANCE_UI.pn; if (!r || r.verdict !== 'do-not-sign') return;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(pn.due || '')) { toast('Choose the date the items will be complete by.'); var f = $('clr-pn-due'); if (f) f.focus(); return; }
+  if (pn.due < today()) { toast('The complete-by date cannot be in the past.'); return; }
+  var note = { due: pn.due, remarks: String(pn.remarks || '').trim(), issued: today() };
+  var c = clearanceStore(), id = [normKey(r.person.name), r.person.role, normKey(r.province), normKey(r.municipality)].join('|');
+  c.staff.forEach(function (s) { if (s.id === id) s.pn = note; });
+  clearanceSaveStore(c);
+  profileOpenPreview({ label: 'Promissory note · ' + r.person.name, prefKey: 'clearancePrint', orient: 'portrait',
+    render: function () { return clearancePromissoryHtml(r, note); },
+    title: 'ACT Promissory Note - ' + r.person.name + ' - ' + r.municipality + ' - ' + note.due,
+    summary: function () { return [r.person.name + ' commits to complete ' + n(r.failed.length) + ' lacking items by ' + clearanceNiceDate(note.due) + '.']; } });
+  renderClearance();
+}
 function clearancePrint() {
   var r = CLEARANCE_UI.result; if (!r) return;
   profileOpenPreview({ label: 'ACT Clearance · ' + r.person.name, prefKey: 'clearancePrint', orient: 'portrait',
@@ -260,6 +327,8 @@ if (typeof document !== 'undefined' && document.addEventListener) {
     if (act === 'clr-generate') clearanceGenerate();
     else if (act === 'clr-role') { if (CLEARANCE_UI.role !== v) { CLEARANCE_UI.role = v; renderClearance(); var b = document.querySelector('[data-act="clr-role"][data-v="' + v + '"]'); if (b) b.focus(); } }
     else if (act === 'clr-print') clearancePrint();
+    else if (act === 'clr-pn-open') { CLEARANCE_UI.pnOpen = !CLEARANCE_UI.pnOpen; renderClearance(); var due = $('clr-pn-due'); if (due) due.focus(); }
+    else if (act === 'clr-pn-print') clearancePnPrint();
     else if (act === 'clr-goto-rules') { CLEARANCE_UI.rulesOpen = true; var d = $('clr-rules'); if (d) { d.open = true; d.scrollIntoView({ behavior: 'smooth' }); } }
     else if (act === 'clr-brgy-all' || act === 'clr-brgy-none') {
       var model = profileModel(CLEARANCE_UI.muni); if (!model) return;
@@ -289,6 +358,8 @@ if (typeof document !== 'undefined' && document.addEventListener) {
   document.addEventListener('input', function (event) {
     var el = event.target;
     if (el.id === 'clr-name') CLEARANCE_UI.name = el.value;
+    else if (el.id === 'clr-pn-due') CLEARANCE_UI.pn.due = el.value;
+    else if (el.id === 'clr-pn-remarks') CLEARANCE_UI.pn.remarks = el.value;
     else if (el.id === 'clr-brgy-q') {
       CLEARANCE_UI.brgyQ = el.value; var q = normSearch(el.value);
       Array.prototype.forEach.call(document.querySelectorAll('.clr-brgy'), function (l) { l.hidden = !!q && l.getAttribute('data-name').indexOf(q) === -1; });

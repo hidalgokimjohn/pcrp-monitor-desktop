@@ -140,3 +140,19 @@ test('the build inlines the clearance module and the app routes its page', () =>
   assert.ok(build.includes("'clearance.js'"));
   assert.ok(fs.readFileSync(path.join(ROOT, 'src', 'app.js'), 'utf8').includes("STATE.page === 'clearance') renderClearance()"));
 });
+
+test('the promissory note names the person, area, items and date, and asks only for what is lacking', () => {
+  const c = context();
+  const res = c.clearanceEvaluate(model(c, { 'FGD|Alpha': { group: { ready: false, requirements: [{ name: 'Consolidated FGD output', status: 'Lacking' }] } } }), CEF, c.clearanceRules({}), '2026-12-09');
+  const text = c.clearancePromissoryText(res, '2026-12-16');
+  assert.match(text, /^I, A\. Facilitator, Community Empowerment Facilitator assigned to Barangay Alpha, Town, Prov,/);
+  assert.match(text, /the item listed below, required for my ACT clearance, is not yet complete in KCIS as of December 9, 2026\./);
+  assert.match(text, /I promise to upload the required MOVs in KCIS on or before December 16, 2026\./);
+  const many = c.clearanceEvaluate(model(c, { 'MRP|M': { encoded: false }, 'BA1|Alpha': { withAttendees: false } }), AC, c.clearanceRules({}), '2026-12-09');
+  const t2 = c.clearancePromissoryText(many, '2027-01-05');
+  assert.match(t2, /Area Coordinator assigned to the Municipality of Town, Prov/);
+  assert.match(t2, /the 2 items listed below, .* are not yet complete/);
+  assert.match(t2, /promise to encode the basic details, encode the attendees and upload the required MOVs|promise to encode the basic details and encode the attendees/);
+  assert.equal(c.clearanceAddDays('2026-12-28', 7), '2027-01-04');
+  assert.equal(c.clearanceNiceDate('2027-01-04'), 'January 4, 2027');
+});

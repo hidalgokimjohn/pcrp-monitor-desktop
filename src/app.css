@@ -4955,3 +4955,12 @@ html.dark table.grid.mrest-ck td.pdm-low { background-color:#5c2318; color:#f8d0
 .prep .clr-p-sign div { display:flex; flex-direction:column; font-size:8pt; }
 .prep .clr-p-sign i { display:block; border-bottom:1px solid #11151c; height:34px; }
 .prep .clr-p-sign small { color:#5b6373; font-size:6.8pt; margin-top:3px; }
+/* Promissory note */
+.clr-pn { margin:4px 0 12px; padding:12px 14px; border:1px solid var(--border-subtle); border-radius:10px; background:var(--bg-subtle); }
+.clr-pn-head { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 10px; margin-bottom:10px; }
+.clr-pn-fields { display:flex; flex-wrap:wrap; align-items:flex-end; gap:10px 14px; }
+.clr-pn-remarks-field { flex:1; min-width:220px; }
+.clr-pn-late { color:var(--bad-text); font-weight:600; }
+.prep .clr-pn-body p { font-size:10pt; line-height:1.55; margin:14px 0 10px; text-align:justify; }
+.prep .clr-pn-remarks { font-size:9pt; margin:10px 0 0; }
+.prep .clr-pn-name { font-size:8.4pt; margin-top:3px; }
