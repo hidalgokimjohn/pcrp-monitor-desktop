@@ -2438,9 +2438,8 @@ function buildMrestOrgChartHtml(muniName, provName, muniVols, totalBarangays, eo
     ? renderMemberStack(actVols)
     : '<div class="tiny muted" style="margin-top:4px">DSWD Kalahi-CIDSS Area Coordinating Team (ACT) &amp; Municipal Coordinating Team (MCT) Operations Support</div>';
 
-  var communityQuotaBadge = isQuorumMet
-    ? '<span class="pill good">✓ 50% Quota Met (' + communityPct + '% Community Voice)</span>'
-    : '<span class="pill warn">⚠ Below 50% Quota (' + communityPct + '% Community Voice)</span>';
+  // The community share is shown for information: it does not decide whether the MResT is formed.
+  var communityQuotaBadge = '<span class="pill idle" title="PBs, IPMR and CSOs among members with an office">' + communityPct + '% community share</span>';
 
   return '<div class="cspmc-org-wrap">' +
     '<div class="cspmc-org-legend">' +
@@ -2636,7 +2635,6 @@ function mrestComposition(summary) {
   if (!s.hasLce) gaps.push('Mayor as chair');
   if (!s.leadsCount) gaps.push('MPDC / MDRRMO co-lead');
   if (s.totalBrgys > 0 && !s.captainsQuotaMet) gaps.push((s.totalBrgys - s.captainsCount) + ' of ' + s.totalBrgys + ' Punong Barangays');
-  if (!s.isQuorumMet) gaps.push('community wing at ' + s.communityPct + '% (needs at least 50%)');
   if (s.keyOfficesCount < 4) gaps.push((4 - s.keyOfficesCount) + ' of 4 core LGU offices');
   // Members with no office in KCIS do not block it: they are an encoding gap, named in the note.
   return { status: gaps.length ? 'incomplete' : 'complete', gaps: gaps, members: s.totalMembers, unset: s.unsetCount || 0,
@@ -2651,6 +2649,26 @@ function mrestAltNote(orphans) {
 }
 
 /** mrestComposition() of one municipality, from the MResT rows of the people index. */
+/**
+ * Whether the Executive Order is attached in KCIS as the MResT organisational meeting's MOV
+ * ("Executive Order expanding the MResT members, including all PBs"): true, false, or null when MOVs are not imported.
+ */
+function mrestEoAttached(province, municipality) {
+  if (typeof profileModel !== 'function') return null;
+  var model = profileModel(province + '|' + municipality);
+  if (!model || !model.movImported) return null;
+  var a = model.byCode && model.byCode.MREST, r = a && a.rows[0];
+  return r ? profileRequirementStatus(model, r, 'eo') === 'Submitted' : null;
+}
+/** The EO for one municipality: checked against the members on this PC, and/or attached in KCIS. */
+function mrestEoState(province, municipality) {
+  var tag = typeof vfTag === 'function' ? vfTag('mrest|' + province + '|' + municipality + '||MREST') : null;
+  var verified = !!(tag && tag.rows && Object.keys(tag.rows).length), attached = mrestEoAttached(province, municipality);
+  return { verified: verified, attached: attached, ok: verified || attached === true, count: tag && typeof tag.formCount === 'number' ? tag.formCount : null };
+}
+function mrestEoPill(e) {
+  return e.verified ? '<span class="pill good">✓ EO verified</span>' : e.attached ? '<span class="pill good" title="Attached in KCIS as the MResT organisational meeting MOV">✓ EO attached</span>' : '<span class="pill idle">Pending EO</span>';
+}
 function mrestStatusOf(province, municipality) {
   var vols = (people().mrest || []).filter(function (r) { return r.province === province && r.municipality === municipality; });
   var m = baselineMunis().filter(function (x) { return x.province === province && x.municipality === municipality; })[0];
@@ -2674,33 +2692,30 @@ var MREST_CK_ITEMS = [
   ['chair', 'Mayor', 'Municipal Mayor as chair'],
   ['lead', 'Co-lead', 'MPDC or MDRRMO as co-lead'],
   ['pbs', 'PBs', 'All Punong Barangays are members'],
-  ['community', 'Comm. ≥50%', 'Community wing (PBs, IPMR, CSOs) at least 50% of members with an office'],
   ['offices', '4 offices', 'The 4 core LGU offices: engineering, social welfare or health, environment or agriculture, finance'],
   ['positions', 'Positions', 'Every member has an MResT position in KCIS'],
   ['alternates', 'Alternates', 'Every alternate has its principal encoded'],
-  ['sex', 'Sex', 'Sex recorded for every member'],
+  ['sex', 'Sex', 'Sex recorded for every member (a warning only: update it in KCIS)'],
   ['women', 'Women ≥40%', 'KPI 1.10 test 1: women are at least 40% of the members'],
   ['leaders', 'Leaders ≥30%', 'KPI 1.10 test 2: at least 30% of the women are leaders'],
-  ['eo', 'EO', 'Members checked against the Executive Order']
+  ['eo', 'EO', 'Executive Order attached in KCIS (MResT organisational meeting MOV), or the members checked against it']
 ];
 
 /** One municipality's checklist: { m, vols, summary, comp, women, alts, items: { id: { s, v, why } }, gaps } */
 function mrestChecklist(m, allMrest) {
   var vols = (allMrest || people().mrest || []).filter(function (r) { return r.province === m.province && r.municipality === m.municipality; });
   var s = getMrestTriageSummary(vols, m.barangays), comp = mrestComposition(s), w = mrestWomenKpi(vols), alts = mrestAlternates(vols);
-  var tag = typeof vfTag === 'function' ? vfTag('mrest|' + m.province + '|' + m.municipality + '||MREST') : null;
-  var verified = !!(tag && tag.rows && Object.keys(tag.rows).length);
+  var eo = mrestEoState(m.province, m.municipality), verified = eo.verified;
   var none = !vols.length, allUnset = s.unsetCount && s.unsetCount === s.totalMembers, it = {};
   function set(id, ok, v, why) { it[id] = none ? { s: 'na', v: '—', why: 'No MResT member in KCIS' } : { s: ok ? 'ok' : 'gap', v: v, why: why || '' }; }
   function pct(x) { return x === null ? '—' : Math.round(x * 100) + '%'; }
   set('members', true, n(vols.length), n(vols.length) + ' members');
   // With no office encoded for anyone, the composition items cannot be read: they show the encoding gap instead.
-  if (allUnset) ['chair', 'lead', 'pbs', 'community', 'offices'].forEach(function (id) { it[id] = { s: 'na', v: '?', why: 'No MResT position encoded in KCIS' }; });
+  if (allUnset) ['chair', 'lead', 'pbs', 'offices'].forEach(function (id) { it[id] = { s: 'na', v: '?', why: 'No MResT position encoded in KCIS' }; });
   else {
     set('chair', s.hasLce, s.hasLce ? '✓' : '✗', s.hasLce ? s.lceName : 'No Municipal Mayor encoded');
     set('lead', s.leadsCount > 0, s.leadsCount ? '✓' : '✗', s.leadsCount ? s.leadsCount + ' MPDC / MDRRMO' : 'No MPDC or MDRRMO encoded');
     set('pbs', s.totalBrgys > 0 && s.captainsQuotaMet, s.captainsCount + '/' + s.totalBrgys, s.captainsCount + ' of ' + s.totalBrgys + ' Punong Barangays');
-    set('community', s.isQuorumMet, s.communityPct + '%', s.communityCount + ' of ' + s.internalTotal + ' members with an office');
     set('offices', s.keyOfficesCount === 4, s.keyOfficesCount + '/4', [['engineering', s.infraCount], ['social welfare / health', s.socialCount], ['environment / agriculture', s.climateCount], ['finance', s.financeCount]]
       .filter(function (x) { return !x[1]; }).map(function (x) { return 'no ' + x[0]; }).join(', ') || 'All 4 offices');
   }
@@ -2708,13 +2723,16 @@ function mrestChecklist(m, allMrest) {
   var orphans = alts.filter(function (a) { return !a.hasPrincipal; });
   it.alternates = none ? { s: 'na', v: '—', why: 'No MResT member in KCIS' } : !alts.length ? { s: 'ok', v: '0', why: 'No alternates' }
     : { s: orphans.length ? 'gap' : 'ok', v: orphans.length ? orphans.length + '/' + alts.length : alts.length + ' ✓', why: orphans.length ? 'No principal for: ' + mrestOrphanText(orphans) : alts.length + ' alternates, each with its principal' };
-  set('sex', !w.noSex, w.noSex ? w.noSex + ' missing' : '✓', w.noSex ? w.noSex + ' with no sex in KCIS' : 'All recorded');
+  // Blank sex is an encoding warning, not a gap: the members count, and KCIS should be updated.
+  it.sex = none ? { s: 'na', v: '—', why: 'No MResT member in KCIS' } : w.noSex ? { s: 'warn', v: w.noSex + ' blank', why: w.noSex + ' with no sex in KCIS: update it in KCIS' } : { s: 'ok', v: '✓', why: 'All recorded' };
   set('women', w.shareMet, pct(w.share), w.women + ' women of ' + w.members + ' members' + (w.noSex ? ' (' + w.noSex + ' with no sex in KCIS not counted)' : ''));
   set('leaders', w.leadersMet, pct(w.leaderShare), w.women ? w.leaders + ' of ' + w.women + ' women are leaders' + (w.altLeaders ? ' (' + w.altLeaders + (w.altLeaders === 1 ? ' alternate' : ' alternates') + ' of a leader principal)' : '') : 'No women members');
-  it.eo = none ? { s: 'na', v: '—', why: 'No MResT member in KCIS' } : { s: verified ? 'ok' : 'pending', v: verified ? '✓' : 'Pending', why: verified ? 'Checked against the EO' : 'Not yet checked against the EO' };
+  it.eo = eo.ok ? { s: 'ok', v: '✓', why: [eo.attached ? 'EO attached in KCIS (MResT organisational meeting MOV)' : '', verified ? 'members checked against the EO' : ''].filter(Boolean).join('; ') }
+    : none ? { s: 'na', v: '—', why: 'No MResT member in KCIS' }
+    : { s: 'pending', v: 'Pending', why: eo.attached === null ? 'Import the MOV attachments to see whether the EO is attached in KCIS' : 'EO not yet attached in KCIS (MResT organisational meeting MOV)' };
   // With no position for anyone, the positions gap stands for the composition items it hides.
   var gaps = MREST_CK_ITEMS.filter(function (x) { return it[x[0]].s === 'gap'; }).map(function (x) { return x[2] + ': ' + it[x[0]].why; });
-  return { m: m, vols: vols, summary: s, comp: comp, women: w, alts: alts, items: it, gaps: gaps, verified: verified };
+  return { m: m, vols: vols, summary: s, comp: comp, women: w, alts: alts, items: it, gaps: gaps, verified: verified, eo: eo };
 }
 /** The checklists for an area of the KPI page ('' region, 'p:' province, 'm:' municipality), narrowed by a municipality search. */
 function mrestChecklistRows(scope, search) {
@@ -2737,7 +2755,17 @@ function mrestChecklistTotals(rows) {
   t.target = mrestWomenTarget(prefs().evalDate || today());
   return t;
 }
-function mrestCkCss(x) { return x.s === 'ok' ? 'pdm-ok' : x.s === 'gap' ? 'pdm-low' : x.s === 'pending' ? 'pdm-mid' : 'pdm-na'; }
+function mrestCkCss(x) { return x.s === 'ok' ? 'pdm-ok' : x.s === 'gap' ? 'pdm-low' : x.s === 'pending' || x.s === 'warn' ? 'pdm-mid' : 'pdm-na'; }
+/** Warning, not a gap: MResTs with members whose sex is blank in KCIS. They count as members but not as women. */
+function mrestNoSexWarning(rows, print) {
+  var hit = rows.filter(function (r) { return r.women.noSex; });
+  if (!hit.length) return '';
+  var total = hit.reduce(function (t, r) { return t + r.women.noSex; }, 0);
+  var list = hit.map(function (r) { return esc(r.m.municipality) + ' (' + n(r.women.noSex) + ')'; }).join(', ');
+  var text = '<b>Sex is blank in KCIS for ' + n(total) + (total === 1 ? ' member' : ' members') + '</b> in ' + n(hit.length) + (hit.length === 1 ? ' MResT' : ' MResTs') + ': ' + list +
+    '. Update their sex in KCIS. This does not change whether an MResT is formed; until it is updated they count as members but not as women, so KPI 1.10 may be understated.';
+  return print ? '<p class="prep-note prep-warn">⚠ ' + text + '</p>' : '<div class="msg warn mrest-nosex"><span>⚠ ' + text + '</span></div>';
+}
 function mrestCkStatusText(r) {
   return r.comp.status === 'complete' ? 'Formed' : r.comp.status === 'incomplete' ? 'Incomplete' : 'Not in KCIS';
 }
@@ -2785,7 +2813,7 @@ function mrestChecklistView(scope, search) {
       '<div><span>KPI 1.10 · Women’s representation &amp; leadership</span><strong>' + (t.rate === null ? 'Not assessed' : pctText(t.rate)) + '</strong><small>' + esc(mrestWomenKpiText(t)) + '</small></div>' +
       '<div><span>Women members</span><strong>' + (t.members ? pctText(t.women / t.members) : '—') + '</strong><small>' + n(t.women) + ' of ' + n(t.members) + ' members · ' + n(t.leaders) + ' women leaders' + (t.altLeaders ? ' (' + n(t.altLeaders) + ' alternates)' : '') + (t.noSex ? ' · ' + n(t.noSex) + ' with no sex in KCIS' : '') + '</small></div>' +
     '</div>' +
-    tools + '<div class="table-wrap"><table class="grid mrest-ck">' + (rows.length ? mrestChecklistTable(rows, false) : '<tbody><tr><td class="empty-state">No municipality matches “' + esc(search || '') + '”.</td></tr></tbody>') + '</table></div>' +
+    mrestNoSexWarning(rows, false) + tools + '<div class="table-wrap"><table class="grid mrest-ck">' + (rows.length ? mrestChecklistTable(rows, false) : '<tbody><tr><td class="empty-state">No municipality matches “' + esc(search || '') + '”.</td></tr></tbody>') + '</table></div>' +
     '<p class="tiny muted" style="margin-top:8px"><span class="mrest-ck-key pdm-ok">✓ ok</span> <span class="mrest-ck-key pdm-low">gap</span> <span class="mrest-ck-key pdm-mid">pending</span> <span class="mrest-ck-key pdm-na">— not assessed</span> ' +
       'Leaders per SM7 (Indicator Documentation, p. 76): Mayor, Vice Mayor, SB members and the IPMR, Punong Barangays and the Liga president, LGU department heads, and CSO representatives (as CSO officers). MLGOO, nurses, staff and members with no position are not counted as leaders. ' + esc(mrestAltLeaderText(mrestAltLeaderOn())) + '. Members with no sex in KCIS are not counted as women.</p>' +
   '</section>';
@@ -2799,8 +2827,9 @@ function mrestChecklistReportHtml(area, search) {
     profileReportCell('MResTs formed', n(t.formed) + ' of ' + n(t.munis), n(t.inKcis) + ' with members in KCIS', '') +
     profileReportCell('Women members', t.members ? pctText(t.women / t.members) : '—', n(t.women) + ' of ' + n(t.members) + ' members · ' + n(t.leaders) + ' women leaders' + (t.altLeaders ? ' (' + n(t.altLeaders) + ' alternates)' : ''), '') +
     profileReportCell('Formed and meeting KPI 1.10', n(t.formedMet) + ' of ' + n(t.formed), 'Official denominator: organized MResTs', '') + '</section>';
-  var followups = rows.filter(function (r) { return r.vols.length && r.gaps.length; }).map(function (r) {
-    return '<li><b>' + esc(r.m.municipality) + '</b> <small>' + esc(r.m.province) + '</small><ul>' + r.gaps.map(function (g) { return '<li>' + esc(g) + '</li>'; }).join('') + '</ul></li>';
+  var followups = rows.filter(function (r) { return r.vols.length && (r.gaps.length || r.women.noSex); }).map(function (r) {
+    return '<li><b>' + esc(r.m.municipality) + '</b> <small>' + esc(r.m.province) + '</small><ul>' + r.gaps.map(function (g) { return '<li>' + esc(g) + '</li>'; }).join('') +
+      (r.women.noSex ? '<li class="prep-warn">Warning: sex is blank in KCIS for ' + n(r.women.noSex) + (r.women.noSex === 1 ? ' member' : ' members') + ': update it in KCIS</li>' : '') + '</ul></li>';
   }).join('');
   var missing = rows.filter(function (r) { return !r.vols.length; }).map(function (r) { return esc(r.m.municipality); });
   return '<article class="prep">' +
@@ -2808,7 +2837,7 @@ function mrestChecklistReportHtml(area, search) {
       '<p class="prep-meta">' + scope + ' · ' + n(rows.length) + ' municipalities · Pull date ' + esc(prefs().evalDate || today()) + ' · Printed ' + esc(today()) + '</p></div>' +
       '<div class="prep-sources"><p' + (LOADED.mrest || LOADED.volunteers ? '' : ' class="prep-muted"') + '>' + src + '</p></div></header>' +
     strip +
-    '<section class="prep-section"><h2>Checklist per municipality</h2><table class="prep-table prep-pdm mrest-ck-print">' + mrestChecklistTable(rows, true) + '</table>' +
+    '<section class="prep-section"><h2>Checklist per municipality</h2><table class="prep-table prep-pdm mrest-ck-print">' + mrestChecklistTable(rows, true) + '</table>' + mrestNoSexWarning(rows, true) +
       '<p class="prep-legend"><b>Key</b> <span class="prep-pdm-key pdm-ok">ok</span> <span class="prep-pdm-key pdm-low">gap</span> <span class="prep-pdm-key pdm-mid">pending</span> <span class="prep-pdm-key pdm-na">—</span> no MResT member in KCIS; ? no MResT position encoded. ' +
       MREST_CK_ITEMS.map(function (x) { return '<b>' + esc(x[1]) + '</b> ' + esc(x[2]); }).join(' · ') + '.</p></section>' +
     '<section class="prep-section prep-checklist-sec"><h2>What to complete, per municipality</h2>' +
@@ -2949,6 +2978,7 @@ function renderMrest() {
   var eoTag = (typeof vfTag === 'function') ? vfTag(recKey) : null;
   var isVerified = eoTag && eoTag.rows && Object.keys(eoTag.rows).length > 0;
   var eoCount = eoTag && typeof eoTag.formCount === 'number' ? eoTag.formCount : null;
+  var eoAttached = mrestEoAttached(provName, muniName), noSex = mrestWomenKpi(muniVols).noSex;
 
   // Triage & summary metrics
   var summary = getMrestTriageSummary(muniVols, totalBarangays, allMrest, munis, isMuni, eoTag);
@@ -2987,18 +3017,16 @@ function renderMrest() {
     baseMunis.forEach(function (m) { compOf[m.province + '|' + m.municipality] = mrestStatusOf(m.province, m.municipality); });
     var cMuniFormed = baseMunis.filter(function (m) { return compOf[m.province + '|' + m.municipality].status === 'complete'; }).length;
     var cMuniIncomplete = baseMunis.filter(function (m) { return compOf[m.province + '|' + m.municipality].status === 'incomplete'; }).length;
-    var cMuniVer = baseMunis.filter(function (m) {
-      var mRecKey = 'mrest|' + m.province + '|' + m.municipality + '||MREST';
-      var mTag = (typeof vfTag === 'function') ? vfTag(mRecKey) : null;
-      return mTag && mTag.rows && Object.keys(mTag.rows).length > 0;
-    }).length;
+    var eoOf = {};   // municipality -> mrestEoState(): checked against the EO, or the EO attached in KCIS
+    baseMunis.forEach(function (m) { eoOf[m.province + '|' + m.municipality] = mrestEoState(m.province, m.municipality); });
+    var cMuniVer = baseMunis.filter(function (m) { return eoOf[m.province + '|' + m.municipality].ok; }).length;
     var cMuniPend = cMuniAll - cMuniVer;
 
     var matrixCards = [
       ['all', 'All Municipalities', cMuniAll, ''],
       ['formed', 'Formed (composition complete)', cMuniFormed, 'fc-good'],
       ['incomplete', 'Composition incomplete', cMuniIncomplete, 'fc-warn'],
-      ['verified', 'EO Verified', cMuniVer, 'fc-good'],
+      ['verified', 'EO attached or verified', cMuniVer, 'fc-good'],
       ['pending', 'Pending EO', cMuniPend, 'fc-warn']
     ].map(function (x) {
       return '<button type="button" class="filter-card' + (x[3] ? ' ' + x[3] : '') + (mFilter === x[0] ? ' active' : '') + '" data-act="mrt-matrix-filter" data-v="' + x[0] + '">' +
@@ -3011,7 +3039,7 @@ function renderMrest() {
       var mVols = allMrest.filter(function (r) { return r.province === m.province && r.municipality === m.municipality; });
       var mRecKey = 'mrest|' + m.province + '|' + m.municipality + '||MREST';
       var mTag = (typeof vfTag === 'function') ? vfTag(mRecKey) : null;
-      var mVer = mTag && mTag.rows && Object.keys(mTag.rows).length > 0;
+      var mVer = eoOf[m.province + '|' + m.municipality].ok;
       var mStatus = compOf[m.province + '|' + m.municipality].status;
       if (mFilter === 'formed' && mStatus !== 'complete') return false;
       if (mFilter === 'incomplete' && mStatus !== 'incomplete') return false;
@@ -3036,7 +3064,7 @@ function renderMrest() {
         '<td>' + mrestStatusPill(compOf[mKey]) + '</td>' +
         '<td>' + (mChair ? esc(mChair.name) : '<span class="tiny text-dim">No lead tagged</span>') + '</td>' +
         '<td>' + mPbBar + '</td>' +
-        '<td>' + (mVer ? '<span class="pill good">✓ EO Verified</span>' : '<span class="pill idle">Pending EO</span>') + '</td>' +
+        '<td>' + mrestEoPill(eoOf[mKey]) + '</td>' +
         '<td><button type="button" class="btn ghost btn-sm" data-act="mrt-pick-muni" data-v="' + attr(mKey) + '">' + icon('award') + ' <span>View MResT ›</span></button></td>' +
       '</tr>';
     }).join('');
@@ -3045,7 +3073,7 @@ function renderMrest() {
       '<div class="card-head"><div><h3>Regional MResT Compliance Matrix</h3><div class="tiny">Cross-municipality comparison of Executive Order &amp; MResT formation across Caraga Region</div></div></div>' +
       '<div class="filter-cards" style="margin-bottom:12px">' + matrixCards + '</div>' +
       '<div class="table-wrap"><table class="grid"><thead><tr>' +
-        '<th>Municipality</th><th>Province</th><th>MResT Status</th><th>Designated Lead</th><th>Barangay Captains</th><th>EO Verification</th><th>Action</th>' +
+        '<th>Municipality</th><th>Province</th><th>MResT Status</th><th>Designated Lead</th><th>Barangay Captains</th><th>Executive Order</th><th>Action</th>' +
       '</tr></thead><tbody>' + (matrixRowsHtml || '<tr><td colspan="7" class="empty-state">No municipalities match these filters.</td></tr>') + '</tbody></table></div></div>';
   }
 
@@ -3183,10 +3211,13 @@ function renderMrest() {
           (comp.status === 'complete' ? '<span class="pill good" style="font-size:13px;padding:4px 10px">✓ Formed · ' + n(muniVols.length) + ' Members</span>'
             : (comp.status === 'incomplete' ? '<span class="pill warn" style="font-size:13px;padding:4px 10px" title="' + attr('Missing: ' + comp.gaps.join('; ')) + '">⚠ Composition Incomplete · ' + n(muniVols.length) + ' in KCIS</span>'
             : '<span class="pill bad" style="font-size:13px;padding:4px 10px">○ Not Encoded in KCIS</span>')) +
-          (isQuorumMet ? '<span class="pill good" style="font-size:13px;padding:4px 10px">✓ ' + communityPct + '% Community Quota</span>' : '<span class="pill warn" style="font-size:13px;padding:4px 10px">⚠ ' + communityPct + '% Community Voice (&lt;50%)</span>') +
-          (isVerified ? '<span class="pill good" style="font-size:13px;padding:4px 10px">✓ EO Verified (' + (eoCount !== null ? eoCount + ' on paper' : 'verified') + ')</span>' : '<span class="pill idle" style="font-size:13px;padding:4px 10px">Pending EO Verification</span>') +
+          '<span class="pill idle" style="font-size:13px;padding:4px 10px" title="PBs, IPMR and CSOs among members with an office; for information, not a formation condition">' + communityPct + '% community share</span>' +
+          (isVerified ? '<span class="pill good" style="font-size:13px;padding:4px 10px">✓ EO Verified (' + (eoCount !== null ? eoCount + ' on paper' : 'verified') + ')</span>'
+            : eoAttached ? '<span class="pill good" style="font-size:13px;padding:4px 10px" title="Attached in KCIS as the MResT organisational meeting MOV">✓ EO attached in KCIS</span>'
+            : '<span class="pill idle" style="font-size:13px;padding:4px 10px">Pending EO</span>') +
         '</div>' +
       '</div>' +
+      (noSex ? '<div class="msg warn mrest-nosex" style="margin:8px 0"><span>⚠ Sex is blank in KCIS for ' + n(noSex) + (noSex === 1 ? ' member' : ' members') + '. Update it in KCIS. This does not change whether the MResT is formed; until then they count as members but not as women for KPI 1.10.</span></div>' : '') +
       (comp.status === 'incomplete' || comp.note || comp.altNote ? '<p class="tiny" style="margin:6px 0 10px">' +
         (comp.status === 'incomplete' ? '<strong>Missing:</strong> ' + esc(comp.gaps.join('; ')) + '. ' : '') +
         (comp.note ? '<strong>Encoding:</strong> ' + esc(comp.note) + ', so ' + (comp.note.indexOf('1 member has') === 0 ? 'that office is' : 'their offices are') + ' not counted. Ask the municipality to encode the Mrest Position in KCIS. ' : '') +

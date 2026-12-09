@@ -84,9 +84,11 @@ test('the community share counts members with an office, alternates included; no
   assert.equal(s.communityCount, 5);       // two PBs, the CSO, the IPMR and the IPMR alternate
   assert.equal(s.unsetCount, 1);
   assert.equal(s.alternateCount, 2);
+  assert.equal(s.communityPct, 42);
+  // The community share is information: below 50% the MResT is still formed when the composition is there.
   let comp = c.mrestComposition(s);
-  assert.equal(comp.status, 'incomplete');
-  assert.match(comp.gaps.join(';'), /community wing at 42%/);
+  assert.equal(comp.status, 'complete');
+  assert.doesNotMatch(comp.gaps.join(';'), /community wing/);
   assert.equal(comp.note, '1 member has no MResT position in KCIS');
   team.push(m('Punong Barangay'), m('NGO/CSO Representative'));
   comp = c.mrestComposition(c.getMrestTriageSummary(team, 2));
@@ -155,7 +157,9 @@ test('KPI 1.10 counts women and SM7 leaders, assessed whatever the composition',
   const ck = c.mrestChecklist({ province: 'P', municipality: 'T', barangays: 3 }, team.map(v => Object.assign({ province: 'P', municipality: 'T' }, v)));
   assert.equal(ck.comp.status, 'incomplete');
   assert.equal(ck.items.women.s, 'gap'); assert.equal(ck.items.leaders.s, 'ok');
-  assert.equal(ck.items.pbs.v, '2/3'); assert.equal(ck.items.sex.v, '1 missing'); assert.equal(ck.items.eo.s, 'pending');
+  assert.equal(ck.items.pbs.v, '2/3'); assert.equal(ck.items.sex.v, '1 blank'); assert.equal(ck.items.sex.s, 'warn'); assert.equal(ck.items.eo.s, 'pending');
+  assert.ok(!ck.gaps.some(g => /Sex/.test(g)), 'blank sex is a warning, not a gap'); assert.equal(ck.items.community, undefined, 'no 50% item');
+  assert.match(c.mrestNoSexWarning([ck]), /Sex is blank in KCIS for 1 member<\/b> in 1 MResT: T \(1\)\. Update their sex in KCIS\. This does not change whether an MResT is formed/);
   assert.ok(ck.gaps.some(g => /women are at least 40%/.test(g)));
   const t = c.mrestChecklistTotals([ck, c.mrestChecklist({ province: 'P', municipality: 'U', barangays: 2 }, [])]);
   assert.deepEqual([t.munis, t.inKcis, t.met, t.rate], [2, 1, 0, 0]);
@@ -185,4 +189,21 @@ test('KPI 1.10 counts women and SM7 leaders, assessed whatever the composition',
   assert.match(c.mrestChecklistView('', 'nowhere'), /No municipality matches “nowhere”/);
   c.profileReportCell = (l, v, s) => l + ' ' + v + ' ' + s; c.homeLabel = () => '';
   assert.match(c.mrestChecklistReportHtml('p:Province B', ''), /All of Province B · 1 municipalities/);
+});
+test('the EO column is ok once the EO is attached as the MResT organisational meeting MOV', () => {
+  const c = context();
+  const muni = { province: 'P', municipality: 'T', barangays: 1 }, vols = [{ province: 'P', municipality: 'T', key: 'a', position: 'Municipal Mayor', sex: 'female', committee: 'MResT' }];
+  assert.equal(c.mrestChecklist(muni, vols).items.eo.s, 'pending', 'without the MOV import');
+  assert.match(c.mrestChecklist(muni, vols).items.eo.why, /Import the MOV attachments/);
+  let status = 'Lacking';
+  c.profileModel = key => key === 'P|T' ? { movImported: true, byCode: { MREST: { rows: [{ group: {} }] } } } : null;
+  c.profileRequirementStatus = (model, r, id) => id === 'eo' ? status : 'Submitted';
+  assert.equal(c.mrestChecklist(muni, vols).items.eo.s, 'pending');
+  assert.match(c.mrestChecklist(muni, vols).items.eo.why, /EO not yet attached in KCIS/);
+  status = 'Submitted';
+  const eo = c.mrestChecklist(muni, vols).items.eo;
+  assert.deepEqual([eo.s, eo.v], ['ok', '✓']); assert.match(eo.why, /EO attached in KCIS \(MResT organisational meeting MOV\)/);
+  assert.match(c.mrestEoPill(c.mrestEoState('P', 'T')), /EO attached/);
+  // Attached even before any member is encoded.
+  assert.equal(c.mrestChecklist(muni, []).items.eo.s, 'ok');
 });

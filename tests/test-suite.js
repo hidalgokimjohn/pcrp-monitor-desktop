@@ -871,7 +871,8 @@ async function runAll() {
       assert.strictEqual(html.includes('ALL BARANGAY CAPTAINS (PUNONG BARANGAYS)'), true);
       assert.strictEqual(html.includes('3 / 3 Barangays'), true);
       assert.strictEqual(html.includes('MLGU Technical &amp; Sectoral Wing'), true);
-      assert.strictEqual(html.includes('50% Quota Met'), true);
+      assert.strictEqual(html.includes('% community share'), true, 'the community share is shown for information');
+      assert.strictEqual(html.includes('50% Quota'), false, 'the 50% is not a formation condition');
     });
   }
 
@@ -2211,7 +2212,9 @@ async function runAll() {
       assert.strictEqual(sb.mrestComposition(full).status, 'complete');
       const part = sb.mrestComposition(Object.assign({}, full, { hasLce: false, captainsCount: 10, captainsQuotaMet: false, communityPct: 40, isQuorumMet: false, keyOfficesCount: 2 }));
       assert.strictEqual(part.status, 'incomplete');
-      assert.deepStrictEqual(JSON.parse(JSON.stringify(part.gaps)), ['Mayor as chair', '3 of 13 Punong Barangays', 'community wing at 40% (needs at least 50%)', '2 of 4 core LGU offices']);
+      assert.deepStrictEqual(JSON.parse(JSON.stringify(part.gaps)), ['Mayor as chair', '3 of 13 Punong Barangays', '2 of 4 core LGU offices']);
+      // The 50% community share (SM1 para. 13, tied to clustering) does not decide whether the MResT is formed.
+      assert.strictEqual(sb.mrestComposition(Object.assign({}, full, { communityPct: 8, isQuorumMet: false })).status, 'complete');
     });
 
     test('Household breakdown: the record used supplies the 4Ps / IP / SLP and individual counts', () => {
