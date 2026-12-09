@@ -40,13 +40,16 @@ function clearanceRuleSummary(rules, acts) {
 
 /**
  * Pure check of one staff member against a municipality model (profileModel shape).
- * person: { name, role: 'CEF'|'AC', barangays: [names] }. Returns the verdict, every gap and every row passed.
+ * person: { name, role: 'CEF'|'AC'|'PEA', barangays: [names] }. Returns the verdict, every gap and every row passed.
+ * cv (PEA only): { assessed, byCode: { MREST|BA1|BA2: [{ place, body, status, reasons }] } }, the volunteer teams each
+ * activity forms, as profileCvOutput gives them. A PEA (encoder) also answers for those teams being encoded: a team
+ * with members in KCIS counts whatever its composition ('Encoded' or 'Needs fixing'); only 'Not encoded' is lacking.
  */
-function clearanceEvaluate(model, person, rules, asOf) {
-  var cef = person.role !== 'AC', pick = Object.create(null), found = Object.create(null);
+function clearanceEvaluate(model, person, rules, asOf, cv) {
+  var cef = person.role === 'CEF', pea = person.role === 'PEA', pick = Object.create(null), found = Object.create(null);
   (person.barangays || []).forEach(function (b) { pick[normKey(b)] = true; });
   var res = { person: person, municipality: model.municipality, province: model.province, asOf: asOf || '', verdict: '', reason: '',
-    checked: 0, passedCount: 0, notApplicable: 0, failed: [], passed: [], activities: [], unknownBarangays: [], usesFull: false, usesBasic: false };
+    checked: 0, passedCount: 0, notApplicable: 0, failed: [], passed: [], activities: [], unknownBarangays: [], usesFull: false, usesBasic: false, usesVolunteers: false };
   (model.activities || []).forEach(function (a) {
     if (a.appraisal || a.code === 'APPRAISAL') return;
     var mode = rules[a.code];
@@ -68,6 +71,12 @@ function clearanceEvaluate(model, person, rules, asOf) {
           gaps.push({ kind: 'movs', text: 'Missing MOVs: ' + (forms.length ? forms.join('; ') : 'not all attached'), forms: forms });
         }
       }
+      var teams = pea && cv && cv.assessed && cv.byCode && cv.byCode[a.code];
+      if (teams) {
+        res.usesVolunteers = true;
+        var lacking = teams.filter(function (t) { return (municipal || normKey(t.place) === normKey(brgy)) && t.status === 'Not encoded'; });
+        if (lacking.length) gaps.push({ kind: 'volunteers', text: 'Volunteer teams not encoded: ' + lacking.map(function (t) { return t.body; }).join(', '), teams: lacking.map(function (t) { return t.body; }) });
+      }
       var item = { code: a.code, seq: a.seq, label: a.label, mode: mode, municipal: municipal, place: municipal ? model.municipality + ' (municipal)' : brgy, gaps: gaps };
       tally.checked++; res.checked++;
       if (gaps.length) res.failed.push(item); else { tally.passed++; res.passedCount++; res.passed.push(item); }
@@ -76,6 +85,7 @@ function clearanceEvaluate(model, person, rules, asOf) {
   });
   if (cef) res.unknownBarangays = (person.barangays || []).filter(function (b) { return !found[normKey(b)]; });
   if (!model.trackerImported) { res.verdict = 'cannot-assess'; res.reason = 'Import the KCIS Activity Tracker export first: encoding and attendees come from it.'; }
+  else if (pea && !(cv && cv.assessed)) { res.verdict = 'cannot-assess'; res.reason = 'Import the KCIS Volunteer List export first: the BResT, SFMSC, MResT and CSPMC committees come from it.'; }
   else if (res.usesFull && !model.movImported) { res.verdict = 'cannot-assess'; res.reason = 'Import the KCIS MOVs attachment export first: the covered activities need their MOVs checked.'; }
   else if (!res.checked) { res.verdict = 'cannot-assess'; res.reason = cef && !(person.barangays || []).length ? 'Choose the barangays assigned to this CEF.' : 'No covered activity applies to this assignment.'; }
   else res.verdict = res.failed.length ? 'do-not-sign' : 'sign';
@@ -85,7 +95,7 @@ function clearanceEvaluate(model, person, rules, asOf) {
 // ---------------- Promissory note ----------------
 // When a clearance cannot be signed yet, the staff member may commit to complete the lacking items by a date.
 var CLEARANCE_PN_DAYS = 7;
-function clearanceRoleTitle(role) { return role === 'AC' ? 'Area Coordinator' : 'Community Empowerment Facilitator'; }
+function clearanceRoleTitle(role) { return role === 'AC' ? 'Area Coordinator' : role === 'PEA' ? 'PEA (Encoder)' : 'Community Empowerment Facilitator'; }
 function clearanceAddDays(iso, days) {
   var d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + days); return d.toISOString().slice(0, 10);
 }
@@ -96,16 +106,17 @@ function clearanceNiceDate(iso) {
 }
 /** The undertaking, as plain text: who, where, how many items, by when. Pure, so it can be tested. */
 function clearancePromissoryText(res, due) {
-  var p = res.person, area = p.role === 'AC' ? 'the Municipality of ' + res.municipality + ', ' + res.province
+  var p = res.person, area = p.role !== 'CEF' ? 'the Municipality of ' + res.municipality + ', ' + res.province
     : (p.barangays.length === 1 ? 'Barangay ' : 'Barangays ') + p.barangays.join(', ') + ', ' + res.municipality + ', ' + res.province;
   var count = res.failed.length, kinds = {};
   res.failed.forEach(function (f) { f.gaps.forEach(function (g) { kinds[g.kind] = true; }); });
-  var todo = [kinds.encoding ? 'encode the basic details' : '', kinds.attendees ? 'encode the attendees' : '', kinds.movs ? 'upload the required MOVs' : ''].filter(Boolean);
+  var todo = [kinds.encoding ? 'encode the basic details' : '', kinds.attendees ? 'encode the attendees' : '', kinds.movs ? 'upload the required MOVs' : '', kinds.volunteers ? 'encode the volunteer teams' : ''].filter(Boolean);
   todo = todo.length > 1 ? todo.slice(0, -1).join(', ') + ' and ' + todo[todo.length - 1] : todo[0] || 'complete them';
   return 'I, ' + p.name + ', ' + clearanceRoleTitle(p.role) + ' assigned to ' + area + ', acknowledge that the ' + (count === 1 ? 'item' : count + ' items') +
     ' listed below, required for my ACT clearance, ' + (count === 1 ? 'is' : 'are') + ' not yet complete in KCIS as of ' + clearanceNiceDate(res.asOf) + '. ' +
     'I promise to ' + todo + ' in KCIS on or before ' + clearanceNiceDate(due) + '. I understand that my clearance will be signed only once these items are complete in KCIS.';
 }
+function clearanceSources(res) { return 'KCIS Activity Tracker, MOV attachments' + (res.person.role === 'PEA' ? ' and Volunteer List' : ''); }
 // Printed header shared by the clearance slip and the promissory note: the issuing office is the M&E Unit.
 function clearancePrintHead(title, sources) {
   return '<header class="prep-head"><div><p class="prep-eyebrow">PCRP · KALAHI-CIDSS · Caraga</p><p class="clr-p-office">Monitoring and Evaluation Unit</p><h1>' + esc(title) + '</h1></div>' +
@@ -113,13 +124,13 @@ function clearancePrintHead(title, sources) {
 }
 /** The staff member as labelled form fields (not a subtitle): name, position, municipality, area, then any extras. */
 function clearanceFieldsHtml(res, extra) {
-  var p = res.person, area = p.role === 'AC' ? 'Whole municipality (all barangays and municipal activities)' : (p.barangays.length === 1 ? 'Barangay ' : 'Barangays ') + p.barangays.join(', ');
+  var p = res.person, area = p.role !== 'CEF' ? 'Whole municipality (all barangays and municipal activities)' : (p.barangays.length === 1 ? 'Barangay ' : 'Barangays ') + p.barangays.join(', ');
   var fields = [['Name', p.name], ['Position', clearanceRoleTitle(p.role)], ['Municipality', res.municipality + ', ' + res.province], ['Area of assignment', area]].concat(extra || []);
   return '<section class="clr-p-fields">' + fields.map(function (f) { return '<div><span>' + esc(f[0]) + '</span><b>' + esc(f[1]) + '</b></div>'; }).join('') + '</section>';
 }
 function clearancePromissoryHtml(res, pn) {
   var p = res.person;
-  var head = clearancePrintHead('Promissory Note', ['Data as of ' + res.asOf, 'KCIS Activity Tracker and MOV attachments']) +
+  var head = clearancePrintHead('Promissory Note', ['Data as of ' + res.asOf, clearanceSources(res)]) +
     clearanceFieldsHtml(res, [['Date', clearanceNiceDate(pn.issued)], ['Complete by', clearanceNiceDate(pn.due)]]);
   var body = '<section class="clr-pn-body"><p>' + esc(clearancePromissoryText(res, pn.due)) + '</p></section>';
   var gaps = '<h2>Items to complete</h2><table class="prep-table"><thead><tr><th>Barangay</th><th>Seq</th><th>Activity</th><th>What is lacking</th></tr></thead><tbody>' +
@@ -170,13 +181,14 @@ function clearanceFormCard(munis) {
   // The app's toggle style (KPI section tabs, profile view tabs): outlined buttons, the chosen one filled.
   var role = function (v, label, hint) { return '<button type="button" class="btn ghost" data-act="clr-role" data-v="' + v + '" aria-pressed="' + (u.role === v) + '" title="' + attr(hint) + '"><b>' + v + '</b> <span>' + esc(label) + '</span></button>'; };
   return '<div class="card"><div class="card-head"><div><div class="head-line"><h2>ACT Clearance</h2><details class="head-info"><summary title="About this page" aria-label="About this page">i</summary>' +
-    '<div class="muted head-info-body">Tells you whether to sign a CEF’s or AC’s clearance. A CEF answers for the barangay activities of the assigned barangays; an AC for every barangay of the municipality plus the municipal activities. Prioritized-only activities (BDC, 2nd and 3rd BA) count only in Stage 2 prioritized barangays.</div></details></div>' +
+    '<div class="muted head-info-body">Tells you whether to sign a CEF’s, AC’s or PEA’s clearance. A CEF answers for the barangay activities of the assigned barangays; an AC for every barangay of the municipality plus the municipal activities. A PEA (encoder) answers for the same as an AC, and also for the volunteer teams being encoded: the MResT, each barangay’s BResT and SFMSC, and the CSPMC and its sub-committees. Prioritized-only activities (BDC, 2nd and 3rd BA) count only in Stage 2 prioritized barangays.</div></details></div>' +
     '<p class="tiny muted clr-rule">Covered: ' + esc(clearanceRuleSummary(rules, acts)) + ' · <button type="button" class="link" data-act="clr-goto-rules">change</button></p></div></div>' +
     '<div class="clr-form">' +
       '<label class="field clr-name"><span>Staff name</span><input type="text" id="clr-name" value="' + attr(u.name) + '" placeholder="e.g. Juan Dela Cruz" autocomplete="off"></label>' +
       '<div class="field clr-roles"><span id="clr-role-label">Role</span><div class="clr-role-tabs" role="group" aria-labelledby="clr-role-label">' +
         role('CEF', 'Assigned barangays', 'Community Empowerment Facilitator: barangay activities of the assigned barangays') +
-        role('AC', 'Whole municipality', 'Area Coordinator: every barangay plus the municipal activities') + '</div></div>' +
+        role('AC', 'Whole municipality', 'Area Coordinator: every barangay plus the municipal activities') +
+        role('PEA', 'Encoder', 'PEA (Encoder): every barangay plus the municipal activities, and the BResT, SFMSC, MResT and CSPMC committees encoded') + '</div></div>' +
       '<label class="field clr-muni"><span>Municipality</span><select data-act="clr-muni"' + (isMunicipalUser() ? ' disabled' : '') + '>' + opts + '</select></label>' +
     '</div>' + (u.role === 'CEF' && u.muni ? clearanceBrgyPicker() : '') +
     '<div class="row-actions clr-go"><button type="button" class="btn primary" data-act="clr-generate">' + icon('clipboard-check') + ' <span>Generate clearance</span></button>' +
@@ -207,7 +219,7 @@ function clearanceResultCard() {
   var v = CLEARANCE_VERDICT[r.verdict];
   var head = '<div class="clr-banner clr-' + v.css + '" role="status"><div class="clr-verdict">' + v.label + '</div><div><strong>' + esc(r.person.name) + '</strong> · ' + esc(r.person.role) + ' · ' + esc(r.municipality) + ', ' + esc(r.province) +
     '<div class="tiny">' + esc(r.verdict === 'cannot-assess' ? r.reason : v.text) + '</div></div></div>';
-  var summary = '<p class="clr-summary">Checked <strong>' + n(r.checked) + '</strong> activity-' + (r.person.role === 'AC' ? 'places' : 'barangays') + ' · <strong>' + n(r.passedCount) + '</strong> complete · <strong>' + n(r.failed.length) + '</strong> lacking' +
+  var summary = '<p class="clr-summary">Checked <strong>' + n(r.checked) + '</strong> activity-' + (r.person.role !== 'CEF' ? 'places' : 'barangays') + ' · <strong>' + n(r.passedCount) + '</strong> complete · <strong>' + n(r.failed.length) + '</strong> lacking' +
     (r.notApplicable ? ' · ' + n(r.notApplicable) + ' not applicable (not prioritized)' : '') + ' · data as of ' + esc(r.asOf) + '</p>';
   var unknown = r.unknownBarangays.length ? '<div class="msg warn">Not found in ' + esc(r.municipality) + ': ' + esc(r.unknownBarangays.join(', ')) + '</div>' : '';
   var table = function (items) { return '<div class="table-wrap"><table class="grid clr-table"><thead><tr><th>Barangay</th><th class="num">Seq</th><th>Activity</th><th>What is lacking</th></tr></thead><tbody>' + clearanceGapRows(items) + '</tbody></table></div>'; };
@@ -241,7 +253,7 @@ function clearanceStaffCard() {
   if (!staff.length) return '';
   var rows = staff.slice().sort(function (a, b) { return a.municipality.localeCompare(b.municipality) || a.name.localeCompare(b.name); }).map(function (s) {
     var v = CLEARANCE_VERDICT[s.verdict] || null;
-    return '<tr><td>' + esc(s.name) + '</td><td>' + esc(s.role) + '</td><td>' + esc(s.municipality) + '</td><td>' + esc(s.role === 'AC' ? 'Whole municipality' : s.barangays.join(', ')) + '</td>' +
+    return '<tr><td>' + esc(s.name) + '</td><td>' + esc(s.role) + '</td><td>' + esc(s.municipality) + '</td><td>' + esc(s.role !== 'CEF' ? 'Whole municipality' : s.barangays.join(', ')) + '</td>' +
       '<td>' + (v ? '<span class="pill ' + v.css + '">' + v.label + '</span>' : '—') +
         (s.pn && s.verdict === 'do-not-sign' ? '<div class="tiny ' + (s.pn.due < today() ? 'clr-pn-late' : 'muted') + '">Promissory note · complete by ' + esc(s.pn.due) + (s.pn.due < today() ? ' (overdue)' : '') + '</div>' : '') + '</td>' +
         '<td>' + esc(s.checkedOn || '') + '</td>' +
@@ -259,7 +271,7 @@ function clearanceGenerate() {
   if (u.role === 'CEF' && !u.brgys.length) { toast('Choose the barangays assigned to this CEF.'); return; }
   var model = profileModel(u.muni); if (!model) { toast('That municipality is outside your scope.'); return; }
   var person = { name: name, role: u.role, province: model.province, municipality: model.municipality, barangays: u.role === 'CEF' ? u.brgys.slice() : [] };
-  var res = clearanceEvaluate(model, person, clearanceRules(clearanceStore().rules), clearanceAsOf());
+  var res = clearanceEvaluate(model, person, clearanceRules(clearanceStore().rules), clearanceAsOf(), clearanceCvFor(model, person));
   u.result = res;
   var c = clearanceStore(), id = [normKey(name), u.role, normKey(model.province), normKey(model.municipality)].join('|');
   var prev = c.staff.filter(function (s) { return s.id === id; })[0];
@@ -271,6 +283,13 @@ function clearanceGenerate() {
   clearanceSaveStore(c);
   renderClearance();
   var card = $('clr-result'); if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+/** The volunteer teams each covered activity forms, for a PEA (encoder) only. */
+function clearanceCvFor(model, person) {
+  if (person.role !== 'PEA' || typeof profileCvOutput !== 'function') return null;
+  var byCode = {}, assessed = profileCvLoaded();
+  Object.keys(PROFILE_CV_OUTPUT).forEach(function (code) { var o = profileCvOutput(model, code); if (o) byCode[code] = o.teams; });
+  return { assessed: assessed, byCode: byCode };
 }
 function clearanceRunSaved(id) {
   var s = clearanceStore().staff.filter(function (x) { return x.id === id; })[0]; if (!s) return;
@@ -286,19 +305,20 @@ function clearanceSetRule(code, mode) {
 }
 function clearanceRerun() {
   var r = CLEARANCE_UI.result;
-  if (r) { var model = profileModel(r.person.province + '|' + r.person.municipality); if (model) CLEARANCE_UI.result = clearanceEvaluate(model, r.person, clearanceRules(clearanceStore().rules), clearanceAsOf()); }
+  if (r) { var model = profileModel(r.person.province + '|' + r.person.municipality); if (model) CLEARANCE_UI.result = clearanceEvaluate(model, r.person, clearanceRules(clearanceStore().rules), clearanceAsOf(), clearanceCvFor(model, r.person)); }
   CLEARANCE_UI.rulesOpen = true; renderClearance();
 }
 
 // ---------------- Printed clearance slip ----------------
 function clearancePrintHtml() {
   var r = CLEARANCE_UI.result, v = CLEARANCE_VERDICT[r.verdict], rules = clearanceRules(clearanceStore().rules);
-  var covered = clearanceActs().filter(function (a) { return rules[a.code] !== 'off' && (r.person.role === 'AC' || a.level !== 'Municipal'); });
-  var head = clearancePrintHead('ACT Clearance', ['Data as of ' + r.asOf, 'KCIS Activity Tracker and MOV attachments']) +
+  var covered = clearanceActs().filter(function (a) { return rules[a.code] !== 'off' && (r.person.role !== 'CEF' || a.level !== 'Municipal'); });
+  var head = clearancePrintHead('ACT Clearance', ['Data as of ' + r.asOf, clearanceSources(r)]) +
     clearanceFieldsHtml(r, [['Date', clearanceNiceDate(today())]]);
   var verdict = '<section class="clr-p-verdict clr-' + v.css + '"><span>' + v.label + '</span><p>' + esc(v.text) + ' ' + n(r.passedCount) + ' of ' + n(r.checked) + ' complete; ' + n(r.failed.length) + ' lacking.</p></section>';
   var scope = '<section class="clr-p-scope"><p><b>Covered:</b> ' + covered.map(function (a) { return esc('Seq ' + a.seq + ' ' + a.label) + (rules[a.code] === 'basic' ? ' (basic details only)' : ''); }).join('; ') + '.</p>' +
-    '<p><b>Complete means</b> basic details encoded, attendees encoded and every required MOV attached in KCIS.</p></section>';
+    '<p><b>Complete means</b> basic details encoded, attendees encoded and every required MOV attached in KCIS' +
+    (r.person.role === 'PEA' ? ', and the volunteer teams the activity forms encoded: the MResT (seq 1), each barangay’s BResT and SFMSC (1st BA) and the CSPMC and its sub-committees (2nd BA)' : '') + '.</p></section>';
   var gaps = r.failed.length ? '<h2>Lacking items</h2><table class="prep-table"><thead><tr><th>Barangay</th><th>Seq</th><th>Activity</th><th>What is lacking</th></tr></thead><tbody>' +
     r.failed.map(function (it) { return '<tr><td>' + esc(it.place) + '</td><td>' + esc(it.seq) + '</td><td>' + esc(it.label) + '</td><td>' + it.gaps.map(function (g) { return esc(g.text); }).join('<br>') + '</td></tr>'; }).join('') + '</tbody></table>'
     : '<p class="clr-p-none">No lacking items.</p>';

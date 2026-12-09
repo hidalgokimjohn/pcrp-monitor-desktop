@@ -976,12 +976,49 @@ function profileDirMatrixColumns(models) {
   var stage = PROFILE_STATE.stage, acts = profileStageActivities(model, stage);
   if (!acts.length) return [];
   // [key, full label, short header label]
-  function measures(withMovs) { return [['encoded', 'Encoded', 'Enc'], ['attendees', 'With attendees', 'Att']].concat(withMovs ? [['movs', 'MOVs', 'MOV']] : []); }
+  function measures(withMovs, withCv) {
+    return [['encoded', 'Encoded', 'Enc'], ['attendees', 'With attendees', 'Att']].concat(withMovs ? [['movs', 'MOVs', 'MOV']] : [])
+      .concat(withCv ? [['cv', 'Volunteer teams encoded (BResT, MResT, CV committees)', 'CV']] : []);
+  }
   var overall = { act: { code: PROFILE_DIR_OVERALL, label: 'Overall', seq: 'Stage ' + stage, level: '', overall: true, requirements: [] },
-    measures: [['overall', 'Overall', '%']], parts: measures(acts.some(function (a) { return a.requirements.length; })) };
-  return [overall].concat(acts.map(function (a) { return { act: a, measures: measures(a.requirements.length > 0) }; }));
+    measures: [['overall', 'Overall', '%']], parts: measures(acts.some(function (a) { return a.requirements.length; }), acts.some(function (a) { return PROFILE_CV_OUTPUT[a.code]; })) };
+  return [overall].concat(acts.map(function (a) { return { act: a, measures: measures(a.requirements.length > 0, !!PROFILE_CV_OUTPUT[a.code]) }; }));
 }
-/** One activity's figures, or all of the stage's activities added up: { encoded, attendees, movs } as { v, t, assessed }. */
+// ---- Community volunteer outputs: the teams an activity produces, encoded in KCIS.
+// MResT at the MResT Organizational Meeting (one per municipality); BResT and SFMSC at the 1st BA; the CSPMC and
+// its sub-committees at the 2nd BA (one of each per barangay where the assembly is expected).
+var PROFILE_CV_OUTPUT = { MREST: 'mrest', BA1: 1, BA2: 2 };
+function profileCvLoaded() { return !!LOADED.volunteers; }
+/**
+ * A team counts once it has members encoded in KCIS, whether or not it meets its composition rules (Chairperson,
+ * minimum members, MResT composition): those depend on the LGU and community, not on the encoding team.
+ */
+function profileCvEncoded(status) { return status === 'Encoded' || status === 'Needs fixing'; }
+function profileCvOutput(model, code) {
+  var kind = PROFILE_CV_OUTPUT[code]; if (!kind) return null;
+  var assessed = profileCvLoaded(), out = { v: 0, t: 0, assessed: assessed, teams: [] };
+  if (kind === 'mrest') {
+    var m = null;
+    try { m = assessed && typeof mrestStatusOf === 'function' ? mrestStatusOf(model.province, model.municipality) : null; } catch (e) { m = null; }
+    out.t = 1; out.v = m && (m.status === 'complete' || m.status === 'incomplete') ? 1 : 0;
+    out.teams.push({ place: model.municipality + ' (municipal)', body: 'MResT', status: !assessed ? 'Not assessed' : m && m.status === 'complete' ? 'Encoded' : m && m.status === 'incomplete' ? 'Needs fixing' : 'Not encoded',
+      reasons: m && m.gaps ? m.gaps : [] });
+    return out;
+  }
+  var bodies = profileCvBodies(kind);
+  var ppl = assessed ? profileCvPeople(model) : { barangays: {} };
+  model.barangays.forEach(function (b) {
+    var row = model.rows[profileKey(b) + '|' + code]; if (!row || !row.expected) return;
+    var p = ppl.barangays[profileKey(b)] || { all: [], untagged: 0, byBody: {} };
+    bodies.forEach(function (body) {
+      var c = assessed ? profileCvCell(model, b, body, p, kind) : { status: 'Not assessed', reasons: [] };
+      out.t++; if (profileCvEncoded(c.status)) out.v++;
+      out.teams.push({ place: b.barangay, body: body.short, status: c.status, reasons: c.reasons || [] });
+    });
+  });
+  return out;
+}
+/** One activity's figures, or all of the stage's activities added up: { encoded, attendees, movs, cv } as { v, t, assessed }. */
 function profileDirMatrixParts(model, code) {
   var tracker = !!model.trackerImported, movs = !!model.movImported && movStageAssessed(PROFILE_STATE.stage), t, hasMovs;
   if (code === PROFILE_DIR_OVERALL) {
@@ -992,8 +1029,10 @@ function profileDirMatrixParts(model, code) {
     var a = model.byCode[code]; t = a ? a.tally : null; hasMovs = !!(a && a.requirements.length);
   }
   if (!t) return null;
+  var cvCodes = code === PROFILE_DIR_OVERALL ? acts.map(function (a) { return a.code; }) : [code], cv = { v: 0, t: 0, assessed: false };
+  cvCodes.forEach(function (c) { var o = profileCvOutput(model, c); if (o) { cv.v += o.v; cv.t += o.t; cv.assessed = cv.assessed || o.assessed; } });
   return { encoded: { v: t.encoded, t: t.expected, assessed: tracker }, attendees: { v: t.complete, t: t.expected, assessed: tracker },
-    movs: { v: t.movSubmitted || 0, t: t.movRequired || 0, assessed: movs && hasMovs } };
+    movs: { v: t.movSubmitted || 0, t: t.movRequired || 0, assessed: movs && hasMovs }, cv: cv };
 }
 /**
  * Overall: the Encoded, With attendees and MOVs rates averaged with equal weight, so the many MOV forms do not
@@ -1007,7 +1046,7 @@ function profileDirCombine(parts, keys) {
 function profileDirMatrixValues(model, code) {
   var parts = profileDirMatrixParts(model, code); if (!parts) return null;
   if (code !== PROFILE_DIR_OVERALL) return parts;
-  var keys = ['encoded', 'attendees'].concat(parts.movs.assessed ? ['movs'] : []);
+  var keys = ['encoded', 'attendees'].concat(parts.movs.assessed ? ['movs'] : []).concat(parts.cv.assessed && parts.cv.t ? ['cv'] : []);
   return { overall: profileDirCombine(parts, keys) };
 }
 /** Overall's cells are set apart, with a heavier divider after its last column. */
@@ -1027,15 +1066,17 @@ function profileDirMatrixCss(x) {
 /** "Encoded 100% · With attendees 58% · MOVs 19%" behind an Overall figure. */
 function profileDirOverallTitle(x) {
   if (!x || !x.assessed) return 'not assessed';
-  var labels = { encoded: 'Encoded', attendees: 'With attendees', movs: 'MOVs' };
+  var labels = { encoded: 'Encoded', attendees: 'With attendees', movs: 'MOVs', cv: 'Volunteer teams' };
   return Math.round(x.rate * 100) + '%, the average of ' + x.keys.filter(function (k) { var p = x.parts[k]; return p && p.assessed && p.t; }).map(function (k) {
     var p = x.parts[k]; return labels[k] + ' ' + Math.round(p.v / p.t * 100) + '% (' + n(p.v) + ' of ' + n(p.t) + ')';
   }).join(', ');
 }
 /** One summary tile: a rate with its counts and a meter, coloured like the cells below it. */
+var PROFILE_DIR_NAMES = { encoded: 'Encoded', attendees: 'With attendees', movs: 'MOVs submitted', cv: 'Volunteer teams encoded' };
+var PROFILE_DIR_NOUN = { encoded: 'activity targets', attendees: 'activity targets', movs: 'required MOV forms', cv: 'required volunteer teams' };
 /** "Average of Encoded, With attendees and MOVs submitted": what an Overall figure is made of. */
 function profileDirAvgNote(x) {
-  var labels = { encoded: 'Encoded', attendees: 'With attendees', movs: 'MOVs submitted' };
+  var labels = PROFILE_DIR_NAMES;
   var used = x && x.keys ? x.keys.filter(function (k) { var p = x.parts[k]; return p && p.assessed && p.t; }).map(function (k) { return labels[k]; }) : [];
   return used.length ? 'Average of ' + (used.length > 1 ? used.slice(0, -1).join(', ') + ' and ' + used[used.length - 1] : used[0]) : '';
 }
@@ -1054,9 +1095,12 @@ function profileDirMatrixModel(rows, all) {
   var cols = profileDirMatrixColumns(all.map(function (c) { return c.model; }));
   if (!cols.length || !rows.length) return { cols: cols, empty: true };
   var tracker = !!LOADED.activityTracker, movs = all[0].model.movImported && movStageAssessed(PROFILE_STATE.stage);
-  // Without a MOV import the MOV columns would be a third of the table saying nothing, so they are left out.
-  if (!movs) cols = cols.map(function (c) { return c.act.overall ? c : { act: c.act, measures: c.measures.filter(function (m) { return m[0] !== 'movs'; }) }; });
-  var hasMovCols = cols.some(function (c) { return !c.act.overall && c.measures.length > 2; });
+  // Without a MOV import the MOV columns would be a third of the table saying nothing, so they are left out; so are
+  // the CV columns without a Volunteer List.
+  var cvs = profileCvLoaded();
+  cols = cols.map(function (c) { return c.act.overall ? c : { act: c.act, measures: c.measures.filter(function (m) { return (m[0] !== 'movs' || movs) && (m[0] !== 'cv' || cvs); }) }; });
+  var hasMovCols = cols.some(function (c) { return c.measures.some(function (m) { return m[0] === 'movs'; }); });
+  var hasCvCols = cols.some(function (c) { return c.measures.some(function (m) { return m[0] === 'cv'; }); });
   // Every municipality's figures are worked out once, then summed for the tiles and again for the rows shown.
   var lines = rows.map(function (c) {
     var vals = {}; cols.forEach(function (col) { vals[col.act.code] = profileDirMatrixValues(c.model, col.act.code); });
@@ -1091,7 +1135,7 @@ function profileDirMatrixModel(rows, all) {
     return (sort === 'low' ? a.rate - b.rate : b.rate - a.rate) || a.c.model.municipality.localeCompare(b.c.model.municipality);
   });
   var totals = shown === lines ? region : sum(shown);
-  return { cols: cols, tracker: tracker, movs: movs, hasMovCols: hasMovCols, lines: lines, whole: rows.length === all.length, region: region, regionOverall: overallOf(region),
+  return { cols: cols, tracker: tracker, movs: movs, cvs: cvs, hasMovCols: hasMovCols, hasCvCols: hasCvCols, lines: lines, whole: rows.length === all.length, region: region, regionOverall: overallOf(region),
     behind: behind, full: full, show: show, sort: sort, ranked: ranked, shown: shown, totals: totals, totalsOverall: overallOf(totals), allCount: all.length };
 }
 function profileDirMatrixHtml(rows, all) {
@@ -1106,10 +1150,10 @@ function profileDirMatrixHtml(rows, all) {
   }).join('') + '</tr>';
   var head2 = '<tr>' + cols.filter(function (c) { return !c.act.overall; }).map(function (c) { return c.measures.map(function (m, i) { return '<th scope="col" class="pdm-measure' + (i === 0 ? ' pdm-first' : '') + '" title="' + attr(m[1]) + '"><abbr title="' + attr(m[1]) + '" aria-label="' + attr(m[1]) + '">' + esc(m[2]) + '</abbr></th>'; }).join(''); }).join('') + '</tr>';
   var lines = mx.lines, whole = mx.whole, region = mx.region, regionOverall = mx.regionOverall, behind = mx.behind, full = mx.full;
-  var noun = { encoded: 'activity targets', attendees: 'activity targets', movs: 'required MOV forms' }, names = { encoded: 'Encoded', attendees: 'With attendees', movs: 'MOVs submitted' };
+  var noun = PROFILE_DIR_NOUN, names = PROFILE_DIR_NAMES;
   var summary = '<div class="pdm-summary" aria-label="' + (whole ? 'Region' : 'Shown municipalities') + ' summary, Stage ' + PROFILE_STATE.stage + '">' +
     profileDirTile((whole ? 'Region' : 'Shown') + ' overall (average) · Stage ' + PROFILE_STATE.stage, regionOverall, profileDirAvgNote(regionOverall) + ' · ' + n(full) + ' of ' + n(lines.length) + ' municipalities at 100%', true) +
-    cols[0].parts.filter(function (p) { return p[0] !== 'movs' || movs; }).map(function (p) {
+    cols[0].parts.filter(function (p) { return (p[0] !== 'movs' || movs) && (p[0] !== 'cv' || mx.cvs); }).map(function (p) {
       var x = region[PROFILE_DIR_OVERALL + '|' + p[0]];
       return profileDirTile(names[p[0]], x, x ? n(x.v) + ' of ' + n(x.t) + ' ' + noun[p[0]] : '');
     }).join('') + '</div>';
@@ -1134,7 +1178,7 @@ function profileDirMatrixHtml(rows, all) {
       }
       return col.measures.map(function (ms, i) {
         var x = vals && vals[ms[0]];
-        var title = m.municipality + ' · ' + col.act.label + ' · ' + ms[1] + ': ' + (x && x.assessed ? n(x.v) + ' of ' + n(x.t) + (ms[0] === 'movs' ? ' required MOV forms' : '') : 'not assessed');
+        var title = m.municipality + ' · ' + col.act.label + ' · ' + ms[1] + ': ' + (x && x.assessed ? n(x.v) + ' of ' + n(x.t) + (ms[0] === 'movs' ? ' required MOV forms' : ms[0] === 'cv' ? ' required volunteer teams encoded' : '') : 'not assessed');
         return '<td class="pdm-cell ' + profileDirMatrixCss(x) + (i === 0 ? ' pdm-first' : '') + '"><button type="button" data-act="profile-dir-cell" data-v="' + attr(c.key) + '" data-code="' + attr(col.act.code) + '" title="' + attr(title) + '" aria-label="' + attr(title) + '">' + profileDirMatrixText(x, format) + '</button></td>';
       }).join('');
     }).join('') + '</tr>';
@@ -1150,9 +1194,9 @@ function profileDirMatrixHtml(rows, all) {
   }).join('') + '</tr>';
   var notes = (!tracker ? '<div class="msg info">Import Activity Tracker to assess encoding and attendance.</div>' : '') +
     (movStageAssessed(PROFILE_STATE.stage) && !movs ? '<div class="msg warn">Import KCIS MOV attachments to assess MOV submission. The MOV columns appear once they are imported.</div>' : '');
-  var help = '<details class="pdm-help"><summary>How these figures are counted</summary><p class="tiny muted"><b>Enc</b> Encoded and <b>Att</b> With attendees count against each activity\'s target (barangays, or the municipality for municipal activities).' + (hasMovCols ? ' <b>MOV</b> counts the required MOV forms submitted.' : '') +
-    ' Overall is one percentage per municipality: the average of its Encoded, With attendees and MOVs rates across all of the stage\'s activities (hover it for the parts). Totals add counts and targets, so a total is the region\'s own rate. Click a figure to open that activity in the municipality profile.</p></details>';
-  var title = '<h2 class="pdm-title">Activity &amp; MOV checklist <small>Conduct and outputs (MOVs) · Stage ' + PROFILE_STATE.stage + '</small></h2>';
+  var help = '<details class="pdm-help"><summary>How these figures are counted</summary><p class="tiny muted"><b>Enc</b> Encoded and <b>Att</b> With attendees count against each activity\'s target (barangays, or the municipality for municipal activities).' + (hasMovCols ? ' <b>MOV</b> counts the required MOV forms submitted.' : '') + (mx.hasCvCols ? ' <b>CV</b> counts the volunteer teams the activity forms that have members encoded in KCIS (composition rules are not applied here): the MResT (activity 1), the BResT and SFMSC of each barangay (1st BA), and the CSPMC and its sub-committees of each barangay (2nd BA).' : '') +
+    ' Overall is one percentage per municipality: the average of its Encoded, With attendees, MOVs and CV rates across all of the stage\'s activities (hover it for the parts). Totals add counts and targets, so a total is the region\'s own rate. Click a figure to open that activity in the municipality profile.</p></details>';
+  var title = '<h2 class="pdm-title">Activity &amp; MOV checklist <small>Conduct and outputs (MOVs, volunteer teams) · Stage ' + PROFILE_STATE.stage + '</small></h2>';
   return notes + profileFieldHtml(rows, all) + title + summary + toolbar +
     (shown.length ? '<div class="table-wrap pdm-wrap"><table class="grid pdm-table' + (ranked ? ' pdm-ranked' : '') + '"><thead>' + head1 + head2 + '</thead><tbody>' + body + '</tbody><tfoot>' + foot + '</tfoot></table></div>' :
       '<div class="msg info">Every municipality shown is at 100%.</div>') + help;
@@ -1195,12 +1239,12 @@ function profileDirMatrixReportHtml(settings) {
     'Pull date ' + esc(prefs().evalDate || today()), 'Printed ' + esc(today())].filter(Boolean).join(' · ');
   var head = '<header class="prep-head"><div><p class="prep-eyebrow">PCRP · KALAHI-CIDSS · Stage ' + stage + ' activity &amp; MOV checklist</p><h1>Activity &amp; MOV checklist</h1><p class="prep-meta">' + meta + '</p></div>' +
     '<div class="prep-sources"><p' + (tracker ? '' : ' class="prep-muted"') + '>Activity Tracker · ' + (tracker ? 'imported' : 'not imported') + '</p><p' + (movsLoaded ? '' : ' class="prep-muted"') + '>MOV attachments · ' + (movsLoaded ? 'imported' : 'not imported') + '</p></div></header>';
-  var foot = '<footer class="prep-foot"><span>Enc (Encoded) and Att (With attendees) count against each activity’s target: its barangays, or the municipality for municipal activities. MOV counts the required MOV forms submitted. Overall averages a municipality’s Encoded, With attendees and MOVs rates; totals add counts and targets.</span><span class="prep-foot-id">PCRP Activity &amp; MOV checklist · Stage ' + stage + '</span></footer>';
+  var foot = '<footer class="prep-foot"><span>Enc (Encoded) and Att (With attendees) count against each activity’s target: its barangays, or the municipality for municipal activities. MOV counts the required MOV forms submitted. CV counts the volunteer teams formed at the activity (MResT, BResT, SFMSC, CSPMC committees) that have members encoded in KCIS. Overall averages a municipality’s Encoded, With attendees, MOVs and CV rates; totals add counts and targets.</span><span class="prep-foot-id">PCRP Activity &amp; MOV checklist · Stage ' + stage + '</span></footer>';
   if (!mx.cols.length) return '<article class="prep">' + head + '<p>No activities are configured for this stage.</p>' + foot + '</article>';
   if (mx.empty) return '<article class="prep">' + head + '<p>No municipalities match “' + esc(PROFILE_DIR.search) + '”.</p>' + foot + '</article>';
-  var names = { encoded: 'Encoded', attendees: 'With attendees', movs: 'MOVs submitted' }, noun = { encoded: 'activity targets', attendees: 'activity targets', movs: 'required MOV forms' };
+  var names = PROFILE_DIR_NAMES, noun = PROFILE_DIR_NOUN;
   var strip = '<section class="prep-strip">' + profileReportCell((mx.whole ? 'Region' : 'Shown') + ' overall (average)', pct(mx.regionOverall), profileDirAvgNote(mx.regionOverall) + ' · ' + n(mx.full) + ' of ' + n(mx.lines.length) + ' municipalities at 100%', tone(mx.regionOverall)) +
-    mx.cols[0].parts.filter(function (p) { return p[0] !== 'movs' || mx.movs; }).map(function (p) {
+    mx.cols[0].parts.filter(function (p) { return (p[0] !== 'movs' || mx.movs) && (p[0] !== 'cv' || mx.cvs); }).map(function (p) {
       var x = mx.region[PROFILE_DIR_OVERALL + '|' + p[0]];
       return profileReportCell(names[p[0]], pct(x), x ? n(x.v) + ' of ' + n(x.t) + ' ' + noun[p[0]] : 'Not assessed', tone(x));
     }).join('') + '</section>';
@@ -1236,8 +1280,8 @@ function profileDirMatrixEmailSummary() {
   if (mx.empty) return [];
   function pct(x) { return x && x.assessed && (x.rate !== undefined ? x.rate !== null : x.t > 0) ? Math.round((x.rate !== undefined ? x.rate : x.v / x.t) * 100) + '%' : 'not assessed'; }
   var lines = ['- ' + (mx.whole ? 'Region' : 'Shown') + ' overall: ' + pct(mx.regionOverall) + ' (' + n(mx.full) + ' of ' + n(mx.lines.length) + ' municipalities at 100%)'];
-  var names = { encoded: 'Encoded', attendees: 'With attendees', movs: 'MOVs submitted' };
-  mx.cols[0].parts.filter(function (p) { return p[0] !== 'movs' || mx.movs; }).forEach(function (p) {
+  var names = PROFILE_DIR_NAMES;
+  mx.cols[0].parts.filter(function (p) { return (p[0] !== 'movs' || mx.movs) && (p[0] !== 'cv' || mx.cvs); }).forEach(function (p) {
     var x = mx.region[PROFILE_DIR_OVERALL + '|' + p[0]];
     lines.push('- ' + names[p[0]] + ': ' + pct(x) + (x ? ' (' + n(x.v) + ' of ' + n(x.t) + ')' : ''));
   });
@@ -1260,7 +1304,9 @@ function profileDirMatrixExportRows() {
     if (c.act.overall) { head.push('Overall (Stage ' + PROFILE_STATE.stage + ') %'); return; }
     var l = c.act.seq + ' ' + c.act.label;
     head.push(l + ' · Encoded', l + ' · With attendees', l + ' · Target');
-    if (c.measures.length > 2) head.push(l + ' · MOV forms submitted', l + ' · MOV forms required');
+    var has = function (k) { return c.measures.some(function (m) { return m[0] === k; }); };
+    if (has('movs')) head.push(l + ' · MOV forms submitted', l + ' · MOV forms required');
+    if (has('cv')) head.push(l + ' · Volunteer teams encoded', l + ' · Volunteer teams required');
   });
   var rows = all.slice().sort(function (a, b) { return a.model.province.localeCompare(b.model.province) || a.model.municipality.localeCompare(b.model.municipality); }).map(function (c) {
     var line = [c.model.province, c.model.municipality];
@@ -1269,7 +1315,9 @@ function profileDirMatrixExportRows() {
       if (col.act.overall) { line.push(v.overall && v.overall.assessed ? Math.round(v.overall.rate * 1000) / 10 : 'Not assessed'); return; }
       function val(x, key) { return x && x.assessed ? x[key] : 'Not assessed'; }
       line.push(val(v.encoded, 'v'), val(v.attendees, 'v'), v.encoded ? v.encoded.t : '');
-      if (col.measures.length > 2) line.push(val(v.movs, 'v'), val(v.movs, 't'));
+      var has = function (k) { return col.measures.some(function (m) { return m[0] === k; }); };
+      if (has('movs')) line.push(val(v.movs, 'v'), val(v.movs, 't'));
+      if (has('cv')) line.push(val(v.cv, 'v'), val(v.cv, 't'));
     });
     return line;
   });

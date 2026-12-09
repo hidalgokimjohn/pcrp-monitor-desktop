@@ -240,14 +240,14 @@ test('municipal Activity & MOV checklist: municipalities as rows, activity group
  // Overall comes first, then the stage's activities in sequence.
  assert.deepEqual(plain(cols.map(x=>x.act.code)),['__overall'].concat(plain(c.profileStageActivities(m,1).map(a=>a.code))));
  // Overall is one column: the equal-weight average of the stage's Encoded, With attendees and MOVs rates.
- assert.deepEqual(plain(cols[0].measures.map(x=>x[0])),['overall']);assert.deepEqual(plain(cols[0].parts.map(x=>x[0])),['encoded','attendees','movs']);
+ assert.deepEqual(plain(cols[0].measures.map(x=>x[0])),['overall']);assert.deepEqual(plain(cols[0].parts.map(x=>x[0])),['encoded','attendees','movs','cv']);
  const sum=c.activityProgressSum(c.profileStageActivities(m,1).map(a=>a.tally)),o=c.profileDirMatrixValues(m,'__overall').overall;
  const expected=(sum.encoded/sum.expected+sum.complete/sum.expected+sum.movSubmitted/sum.movRequired)/3;
  assert.equal(o.assessed,true);assert.ok(Math.abs(o.rate-expected)<1e-9);
  assert.equal(c.profileDirMatrixText(o,'frac'),Math.round(expected*100)+'%','Overall is a percentage in either format');
- assert.deepEqual(plain(cols.find(x=>x.act.code==='BA1').measures.map(x=>x[0])),['encoded','attendees','movs']);
+ assert.deepEqual(plain(cols.find(x=>x.act.code==='BA1').measures.map(x=>x[0])),['encoded','attendees','movs','cv']);
  const v=c.profileDirMatrixValues(m,'BA1');
- assert.deepEqual(plain(v),{encoded:{v:1,t:2,assessed:true},attendees:{v:1,t:2,assessed:true},movs:{v:2,t:12,assessed:true}});
+ assert.deepEqual(plain(v),{encoded:{v:1,t:2,assessed:true},attendees:{v:1,t:2,assessed:true},movs:{v:2,t:12,assessed:true},cv:{v:0,t:4,assessed:false}},"BA1 forms the BResT and SFMSC of each of its 2 barangays; not assessed without a Volunteer List");
  c.PROFILE_DIR.format='frac';let html=c.profileDirMatrixHtml(rows,rows);
  assert.match(html,/<th scope="col" rowspan="2" class="pdm-name">Municipality<\/th>/);assert.match(html,/class="pdm-measure pdm-first" title="Encoded"><abbr[^>]*>Enc<\/abbr><\/th><th scope="col" class="pdm-measure" title="With attendees"><abbr[^>]*>Att<\/abbr><\/th><th scope="col" class="pdm-measure" title="MOVs"><abbr[^>]*>MOV<\/abbr><\/th>/);
  assert.match(html,/<th scope="col" rowspan="2" class="pdm-act pdm-overall pdm-overall-end pdm-first"[^>]*><span class="pdm-seq">Stage 1<\/span><span class="pdm-label">Overall<\/span>/);
@@ -256,7 +256,7 @@ test('municipal Activity & MOV checklist: municipalities as rows, activity group
  c.PROFILE_DIR.format='pct';html=c.profileDirMatrixHtml(rows,rows);
  assert.match(html,/Encoded: 1 of 2"[^>]*>50%</);assert.match(html,/MOVs: 2 of 12 required MOV forms"[^>]*>17%</);
  // Stage 2 has MOV requirements too; Stage 3 has none, so its activity groups carry only the two attendance measures.
- c.PROFILE_STATE.stage=2;assert.ok(c.profileDirMatrixColumns([m]).slice(1).every(x=>x.measures.length===3));
+ c.PROFILE_STATE.stage=2;assert.ok(c.profileDirMatrixColumns([m]).slice(1).every(x=>x.measures.filter(ms=>ms[0]!=="cv").length===3));assert.deepEqual(plain(c.profileDirMatrixColumns([m]).filter(x=>x.measures.some(ms=>ms[0]==="cv")).map(x=>x.act.code)),["BA2"]);
  c.PROFILE_STATE.stage=3;const s2=c.profileDirMatrixColumns([m]);
  assert.ok(s2.slice(1).every(x=>x.measures.length===2));assert.deepEqual(plain(s2[0].parts.map(x=>x[0])),['encoded','attendees']);
  assert.equal(c.profileDirMatrixValues(m,'__overall').overall.keys.length,2,'Stage 3 Overall averages only the two attendance measures');c.PROFILE_STATE.stage=1;

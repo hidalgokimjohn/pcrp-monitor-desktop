@@ -156,3 +156,37 @@ test('the promissory note names the person, area, items and date, and asks only 
   assert.equal(c.clearanceAddDays('2026-12-28', 7), '2027-01-04');
   assert.equal(c.clearanceNiceDate('2027-01-04'), 'January 4, 2027');
 });
+
+// The volunteer teams each activity forms, in profileCvOutput's shape; every team encoded unless overridden.
+function teams(over) {
+  over = over || {};
+  const t = (place, body) => ({ place, body, status: over[place + '|' + body] || 'Encoded', reasons: over[place + '|' + body] === 'Needs fixing' ? ['no Chairperson'] : [] });
+  return { assessed: over.assessed !== false, byCode: {
+    MREST: [t('Town (municipal)', 'MResT')],
+    BA1: ['Alpha', 'Beta'].flatMap(b => [t(b, 'BResT'), t(b, 'SFMSC')]),
+    BA2: [t('Alpha', 'CSPMC'), t('Alpha', 'BAC')] } };
+}
+const PEA = { name: 'C. Encoder', role: 'PEA', barangays: [] };
+
+test('a PEA answers for the whole municipality like an AC, plus the volunteer teams being encoded', () => {
+  const c = context(), rules = c.clearanceRules({});
+  const ok = c.clearanceEvaluate(model(c), PEA, rules, '2026-12-09', teams());
+  assert.equal(ok.verdict, 'sign');
+  assert.equal(ok.checked, c.clearanceEvaluate(model(c), AC, rules, '2026-12-09').checked, 'same activities as an AC');
+  assert.equal(ok.usesVolunteers, true);
+  const bad = c.clearanceEvaluate(model(c), PEA, rules, '2026-12-09', teams({ 'Beta|SFMSC': 'Needs fixing', 'Town (municipal)|MResT': 'Not encoded', 'Alpha|BAC': 'Not encoded' }));
+  assert.equal(bad.verdict, 'do-not-sign');
+  const gap = (code, place) => { const f = bad.failed.find(f => f.code === code && f.place === place); return f && f.gaps.find(g => g.kind === 'volunteers').text; };
+  assert.equal(gap('BA1', 'Beta'), undefined, 'a team that is encoded but breaks a composition rule still counts');
+  assert.equal(gap('MREST', 'Town (municipal)'), 'Volunteer teams not encoded: MResT');
+  assert.equal(gap('BA2', 'Alpha'), 'Volunteer teams not encoded: BAC');
+  assert.equal(bad.failed.length, 2);
+  // An AC or CEF is never held to the volunteer teams, even when they are given.
+  assert.equal(c.clearanceEvaluate(model(c), AC, rules, '2026-12-09', teams({ 'Alpha|BResT': 'Not encoded' })).verdict, 'sign');
+  // Without the Volunteer List a PEA cannot be assessed.
+  const none = c.clearanceEvaluate(model(c), PEA, rules, '2026-12-09', teams({ assessed: false }));
+  assert.equal(none.verdict, 'cannot-assess');
+  assert.match(none.reason, /Volunteer List/);
+  assert.equal(c.clearanceRoleTitle('PEA'), 'PEA (Encoder)');
+  assert.match(c.clearancePromissoryText(bad, '2026-12-16'), /PEA \(Encoder\) assigned to the Municipality of Town, Prov.*encode the volunteer teams in KCIS/);
+});
