@@ -8,40 +8,78 @@
 var TABS = {};          // sheet name -> { headers, rows }
 var SNAP = null;        // the computed snapshot
 
+// ---- the boundary with the monitor layer -----------------------------------
+// vendor/monitor/ (Code.js, Store.js, WebApp.js) is plain Apps Script: it runs in
+// global scope and calls the functions below by bare name. This file replaces
+// them, so every replacement is written onto the global object ON PURPOSE.
+//
+// These used to read `readRawTable = function ...` — assignment to a name that
+// was never declared. That worked only because this file is inlined as a
+// non-strict global script; under a module or a bundler it is a ReferenceError.
+// MONITOR_SCOPE names that global object once, so the boundary is visible and
+// the file can become a module without any of this changing meaning.
+var MONITOR_SCOPE = typeof window !== 'undefined' ? window : globalThis;
+
 // ---- the Sheet ---------------------------------------------------------
-readRawTable = function (name) {
+MONITOR_SCOPE.readRawTable = function (name) {
   var t = TABS[name];
   return t ? { headers: t.headers.slice(), rows: t.rows } : { headers: [], rows: [] };
 };
-findSheetByName_ = function (name) { return TABS[name] ? { __name: name } : null; };
-sheet_ = function (name) { return { __name: name }; };
-body_ = function (s) { var t = TABS[s.__name]; return t ? t.rows : []; };
+MONITOR_SCOPE.findSheetByName_ = function (name) { return TABS[name] ? { __name: name } : null; };
+MONITOR_SCOPE.sheet_ = function (name) { return { __name: name }; };
+MONITOR_SCOPE.body_ = function (s) { var t = TABS[s.__name]; return t ? t.rows : []; };
 
 // ---- Apps Script services -------------------------------------------------
 var Logger = { log: function () {} };
-PropertiesService = { getScriptProperties: function () { return { getProperty: function () { return null; }, setProperty: function () {} }; } };
+MONITOR_SCOPE.PropertiesService = { getScriptProperties: function () { return { getProperty: function () { return null; }, setProperty: function () {} }; } };
 // One person on their own PC: they see everything, names included.
-isEditor_ = function () { return true; };
-isWhitelistedGoogleUser_ = function () { return false; };
-currentUser_ = function () { return ''; };
-readTargets = function () { return []; };
-readAppraisal = function () { return []; };
-apiGetRecipientDirectory = function () { return {}; };
-historyDates = function () { return []; };
-getSnapshot = function () { return SNAP; };
+MONITOR_SCOPE.isEditor_ = function () { return true; };
+MONITOR_SCOPE.isWhitelistedGoogleUser_ = function () { return false; };
+MONITOR_SCOPE.currentUser_ = function () { return ''; };
+MONITOR_SCOPE.readTargets = function () { return []; };
+MONITOR_SCOPE.readAppraisal = function () { return []; };
+MONITOR_SCOPE.apiGetRecipientDirectory = function () { return {}; };
+MONITOR_SCOPE.historyDates = function () { return []; };
+MONITOR_SCOPE.getSnapshot = function () { return SNAP; };
+
+// The monitor's server functions the UI is allowed to ask for by name. Listing
+// them keeps call() from reaching for an arbitrary global: a typo now fails
+// loudly instead of throwing on `undefined.apply`.
+var MONITOR_CALLS = ['apiFixList'];
 
 /** google.script.run, locally: the server functions are right here. */
 function call(fn) {
   var args = Array.prototype.slice.call(arguments, 1);
   return new Promise(function (resolve, reject) {
-    try { resolve(window[fn].apply(null, args)); } catch (e) { reject(e); }
+    if (MONITOR_CALLS.indexOf(fn) === -1) {
+      reject(new Error('call(): "' + fn + '" is not a registered monitor function. Add it to MONITOR_CALLS in runtime.js.'));
+      return;
+    }
+    var target = MONITOR_SCOPE[fn];
+    if (typeof target !== 'function') { reject(new Error('call(): the monitor layer does not define "' + fn + '".')); return; }
+    try { resolve(target.apply(null, args)); } catch (e) { reject(e); }
   });
 }
 function getEditorPasskey() { return ''; }
 
+// ---- after-render hooks ----------------------------------------------------
+// A page render can be triggered from inside the page itself (the Health page
+// calls renderHealth() from a dozen of its own controls), so anything that must
+// re-apply after EVERY render registers here instead of wrapping the render
+// function through the global object.
+var AFTER_PAGE_RENDER = [];
+/** Run fn(page) after each render of a page that reports one. */
+function onAfterPageRender(fn) { AFTER_PAGE_RENDER.push(fn); }
+/** Called by a page at the end of its own render. */
+function afterPageRender(page) {
+  for (var i = 0; i < AFTER_PAGE_RENDER.length; i++) {
+    try { AFTER_PAGE_RENDER[i](page); } catch (e) { /* a hook must never break a render */ }
+  }
+}
+
 /** Recompute everything from the tables loaded now. evalDate: the KCIS pull date (YYYY-MM-DD), today when empty. */
 function computeAll(evalDate) {
-  SNAP = buildSnapshot(evalDate || undefined);
+  SNAP = MONITOR_SCOPE.buildSnapshot(evalDate || undefined);
   return SNAP;
 }
 
@@ -60,7 +98,7 @@ function validateBaParticipationTable(t) {
 // Barangay assemblies take their attendance and household counts from the BA Household
 // Participation export once it is imported; until then, and for every other activity,
 // the Activity Tracker is the source.
-buildSnapshot = function (evalDateIso) {
+MONITOR_SCOPE.buildSnapshot = function (evalDateIso) {
   var table = readRawTable('Raw_Activity_Tracker');
   validateTrackerTable(table);
   var stored = TABS.Raw_Activity_Tracker;

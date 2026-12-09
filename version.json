@@ -5,7 +5,7 @@
   "minAppVersion": "2.0.0",
   "downloadUrl": "https://raw.githubusercontent.com/hidalgokimjohn/pcrp-monitor-desktop/main/dist/PCRP%20Encoding%20and%20Data%20Quality%20Assessment%20Tool.html",
   "releaseUrl": "https://github.com/hidalgokimjohn/pcrp-monitor-desktop",
-  "fileSize": "1436 KB",
+  "fileSize": "1605 KB",
   "notes": [
     "Reads the new KCIS committee names in the Community Volunteer List (Barangay SFM Sub-Committee, Municipal SFM Committee)",
     "SFM page: import the SFM Masterlist to see open entries and records to fix, and write a status memorandum",

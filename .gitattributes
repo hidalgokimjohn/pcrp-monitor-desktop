@@ -1,0 +1,3 @@
+# The built offline app is one 1.6 MB inlined HTML file: a line-by-line diff of it
+# is noise in review, and the source change beside it is what matters.
+dist/*.html -diff

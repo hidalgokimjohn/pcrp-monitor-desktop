@@ -25,8 +25,11 @@ const VENDOR = path.join(HERE, 'vendor', 'monitor');
 const REFERENCE = path.join(HERE, 'data', 'reference.json');
 const WORKBOOK = process.argv[2] || path.join(MONITOR_SRC, '_PCRP Encoding Monitor.xlsx');
 const OUT = path.join(HERE, 'dist', 'PCRP Encoding and Data Quality Assessment Tool.html');
-const OUT_LEGACY = path.join(HERE, 'dist', 'PCRP Monitor Desktop.html');
-const MONITOR_FILES = ['Code.js', 'Store.js', 'WebApp.js', 'JS_Health.html', 'JS_Core.html', 'JS_Modals.html', 'Styles.html'];
+const VERSION_FEED = path.join(HERE, 'version.json');
+// The vendored monitor files. JS_Core.html and Styles.html are no longer parsed by
+// this build (their pieces live in src/core.js and src/data-health.css); they stay
+// listed so the refresh copy and the secret scan below still cover them.
+const MONITOR_FILES =['Code.js', 'Store.js', 'WebApp.js', 'JS_Health.html', 'JS_Core.html', 'JS_Modals.html', 'Styles.html'];
 
 // Secrets of the web app that the desktop app does not need: the default editor
 // passkey (the fallback in getEditorPasskey_) and the Google Sheet ID (the
@@ -116,19 +119,20 @@ function readWorkbook(file, wanted) {
 // ---- pieces from the monitor --------------------------------------------
 const read = (f) => scrub(f, fs.readFileSync(path.join(MONITOR, f), 'utf8'));
 const script = (f) => read(f).replace(/^\s*<script>/, '').replace(/<\/script>\s*$/, '');
-const styles = read('Styles.html').replace(/\r\n/g, '\n');
-const dhStart = styles.indexOf('/* ===================================================================\n   DATA HEALTH (dh-)');
-const dhCss = styles.slice(dhStart, styles.lastIndexOf('</style>'));
-if (dhStart < 0) throw new Error('Data Health styles not found in Styles.html');
-const core = read('JS_Core.html');
-function grab(src, name) {
-  const i = src.indexOf('function ' + name + '(');
-  if (i < 0) throw new Error(name + ' not found');
-  let d = 0, j = src.indexOf('{', i);
-  for (; j < src.length; j++) { if (src[j] === '{') d++; else if (src[j] === '}' && --d === 0) break; }
-  return src.slice(i, j + 1);
+
+// ---- version: version.json is the one source of truth ---------------------
+// It is also the update feed the app checks, so the shipped APP_VERSION and the
+// version offered to other PCs can never drift apart. The monitor's changelog
+// (JS_Modals.html) shows users the same number, so a mismatch stops the build
+// instead of shipping a wrong version to the update checker.
+const feed = JSON.parse(fs.readFileSync(VERSION_FEED, 'utf8'));
+const version = feed.version || '';
+if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('version.json: "version" must be MAJOR.MINOR.PATCH, got ' + JSON.stringify(version));
+const changelogVersion = (/version:\s*'([^']+)'/.exec(read('JS_Modals.html')) || [])[1] || '';
+if (changelogVersion !== version) {
+  throw new Error('Version mismatch: version.json says ' + version + ', the newest changelog entry in JS_Modals.html says ' +
+    (changelogVersion || '(none)') + '. Bump both.');
 }
-const version = (/version:\s*'([^']+)'/.exec(read('JS_Modals.html')) || [])[1] || '';
 
 // Baseline + Activities: from the workbook when it is here (and saved to
 // data/reference.json), otherwise from data/reference.json.
@@ -158,16 +162,13 @@ const tpl = fs.readFileSync(path.join(HERE, 'src', 'app.html'), 'utf8');
 const html = tpl
   .replace('/*@@EDITORIAL_CSS@@*/', () => fs.readFileSync(path.join(HERE, 'src', 'bettergov-editorial.css'), 'utf8'))
   .replace('/*@@APP_CSS@@*/', () => fs.readFileSync(path.join(HERE, 'src', 'app.css'), 'utf8'))
-  .replace('/*@@DH_CSS@@*/', () => dhCss)
+  .replace('/*@@DH_CSS@@*/', () => fs.readFileSync(path.join(HERE, 'src', 'data-health.css'), 'utf8'))
   .replace('/*@@KIT_CSS@@*/', () => fs.readFileSync(path.join(HERE, 'src', 'ui-kit.css'), 'utf8'))
   .replace('/*@@BUILT_IN@@*/', () => 'var BUILT_IN = ' + safe(JSON.stringify(builtIn)) + ';')
-  .replace('/*@@STORE@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'store.js'), 'utf8')))
   .replace('/*@@CRYPTO@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'crypto.js'), 'utf8')))
   .replace('/*@@DELTA@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'delta.js'), 'utf8')))
-  .replace('/*@@VIRTUAL_TABLE@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'virtual-table.js'), 'utf8')))
-  .replace('/*@@WORKER@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'worker.js'), 'utf8')))
   .replace('/*@@MONITOR@@*/', () => safe(['Code.js', 'Store.js', 'WebApp.js'].map(read).join('\n;\n')))
-  .replace('/*@@CORE@@*/', () => safe(['esc', 'n', 'pct', 'normSearch', 'labelFor'].map(f => grab(core, f)).join('\n')))
+  .replace('/*@@CORE@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'core.js'), 'utf8')))
   .replace('/*@@RUNTIME@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'runtime.js'), 'utf8')))
   .replace('/*@@MOV_CORE@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'mov-core.js'), 'utf8')))
   .replace('/*@@MOV_UI@@*/', () => safe(fs.readFileSync(path.join(HERE, 'src', 'mov-ui.js'), 'utf8')))
@@ -193,7 +194,23 @@ if (leaked.length) throw new Error('Build stopped: a web app secret is still in 
 
 fs.mkdirSync(path.dirname(OUT), { recursive: true });
 fs.writeFileSync(OUT, html);
-fs.writeFileSync(OUT_LEGACY, html);
 fs.writeFileSync(path.join(HERE, 'dist', 'bettergov-editorial.css'), fs.readFileSync(path.join(HERE, 'src', 'bettergov-editorial.css'), 'utf8'));
+
+// version.json's fileSize describes the build published at its downloadUrl, so it
+// is only correct to rewrite it when that build is the one being released. Every
+// other build just says so, rather than churning the feed on each source edit.
+const builtKb = Math.round(fs.statSync(OUT).size / 1024) + ' KB';
+let sizeNote = '';
+if (feed.fileSize !== builtKb) {
+  if (process.env.PCRP_RELEASE === '1') {
+    feed.fileSize = builtKb;
+    fs.writeFileSync(VERSION_FEED, JSON.stringify(feed, null, 2) + '\n');
+    sizeNote = ' · version.json fileSize updated to ' + builtKb;
+  } else {
+    sizeNote = ' · NOTE: version.json says ' + JSON.stringify(feed.fileSize) + ', this build is ' + builtKb +
+      ' (run with PCRP_RELEASE=1 when publishing this build)';
+  }
+}
+
 console.log('Built', OUT, '(' + Math.round(html.length / 1024) + ' KB) · monitor v' + version +
-  ' · baseline ' + ref.Baseline.rows.length + ' rows · activities ' + ref.Activities.rows.length + ' · secrets removed');
+  ' · baseline ' + ref.Baseline.rows.length + ' rows · activities ' + ref.Activities.rows.length + ' · secrets removed' + sizeNote);

@@ -529,7 +529,15 @@ function dhEvaluateAll(o, q) {
 
 // ---- page ------------------------------------------------------------
 
+// Desktop app: the Municipality Profile re-adds its return link after every render
+// of this page, including the ones the page's own controls trigger and the early
+// exits below, so the hook runs in a wrapper rather than at the tail.
 function renderHealth() {
+  var result = renderHealthBody();
+  if (typeof afterPageRender === 'function') afterPageRender('health');
+  return result;
+}
+function renderHealthBody() {
   if (S.healthView === 'score' && typeof openKpiPage === 'function') { S.healthView = 'check'; openKpiPage('quality', undefined, S.healthScope); return; }
   var o = S.overview;
   if (!o) return;

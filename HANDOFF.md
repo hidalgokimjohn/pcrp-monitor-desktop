@@ -10,11 +10,13 @@ Notes for picking this project up on another computer. The repository is public:
    cd pcrp-monitor-desktop
    node build.js
    ```
-   The build writes `dist/PCRP Encoding and Data Quality Assessment Tool.html` (open it in a browser) and `dist/PCRP Monitor Desktop.html`. No `npm install` is needed for the build or the tests.
+   The build writes `dist/PCRP Encoding and Data Quality Assessment Tool.html` (open it in a browser). No `npm install` is needed for the build or the tests.
+
+   Run `PCRP_RELEASE=1 node build.js` for the build you are publishing: that is the only mode that writes the new `fileSize` into `version.json`. An ordinary build just prints a note when the two disagree, so day-to-day builds leave the update feed alone.
 2. Run the tests:
    ```
-   node --test (Get-ChildItem tests -Filter *.test.js | % FullName)   # 139 tests: 137 pass, 2 skipped
-   node tests/test-suite.js                                           # 108 pass
+   node --test (Get-ChildItem tests -Filter *.test.js | % FullName)   # 162 tests: 160 pass, 2 skipped
+   node tests/test-suite.js                                           # 96 pass
    ```
 3. Deploy to Vercel (project `caraga-pcrp-encoding`, live at https://caraga-pcrp-encoding.vercel.app). `.vercel/` is not in git, so link once on the new device:
    ```
@@ -29,7 +31,11 @@ Notes for picking this project up on another computer. The repository is public:
 
 - New code goes into the existing files in `src/` (people.js, kpis.js, verify.js, runtime.js, saved.js, app.js, app.css, municipality-profile.js). `build.js` inlines them through fixed placeholders, so a new file needs a placeholder too.
 - `vendor/monitor/` (Code.js, Store.js, WebApp.js) is edited here directly. Do **not** build with `PCRP_REFRESH_MONITOR=1`: it copies the old sibling monitor over it and reverts committed work.
-- Commit the rebuilt `dist/*.html` with the source change. Do not commit `dist/bettergov-editorial.css` or `PCRP-Monitor-Desktop.rar`.
+- `src/core.js` and `src/data-health.css` were materialised out of `vendor/monitor/JS_Core.html` and `Styles.html`, which the build used to parse at build time (brace-matching for the five helpers, an exact `indexOf` on a comment banner for the Data Health styles). Those two vendored files are no longer read by the build; keep the materialised copies in step with them by hand if they are ever refreshed upstream.
+- `version.json` is the one source of truth for the version. The build reads it and **stops** if the newest changelog entry in `vendor/monitor/JS_Modals.html` disagrees, so bump both together.
+- `src/runtime.js` replaces the monitor's Apps Script functions. It writes them onto `MONITOR_SCOPE` (the global object, named once) rather than assigning to undeclared names, because `vendor/monitor/` runs in global scope and calls them bare. Add a monitor function the UI calls by name to `MONITOR_CALLS` or `call()` will reject it.
+- Anything that must re-apply after every render of a page registers with `onAfterPageRender(fn)`; the page calls `afterPageRender('<page>')` at the end of its own render. Do not wrap another module's render function through `window`.
+- Commit the rebuilt `dist/*.html` with the source change. Do not commit `dist/bettergov-editorial.css` or `PCRP-Monitor-Desktop.rar`. `.gitattributes` marks `dist/*.html` as `-diff` so review shows the source change, not a 1.6 MB line diff.
 
 ## Recent work (all committed, pushed and deployed)
 

@@ -545,7 +545,15 @@ function renderVolunteersTriageTray(summary) {
   );
 }
 
+/** The hook must run on every exit of the render, empty states included: arriving
+ *  here from a municipality profile with no Community Volunteer List loaded still
+ *  needs its way back. Hence a wrapper rather than a call at the tail. */
 function renderVolunteers() {
+  var result = renderVolunteersBody();
+  afterPageRender('volunteers');
+  return result;
+}
+function renderVolunteersBody() {
   var body = $('vol-body');
   if (!body) return;
   if (!LOADED.volunteers) { body.innerHTML = '<div class="card"><p class="muted">Load the Community Volunteer List first.</p></div>'; return; }
@@ -2954,7 +2962,14 @@ function renderMrestTriageTray(summary) {
   );
 }
 
+/** Wrapped for the same reason as renderVolunteers: the return link has to survive
+ *  the empty states too. */
 function renderMrest() {
+  var result = renderMrestBody();
+  afterPageRender('mrest');
+  return result;
+}
+function renderMrestBody() {
   var body = $('mrt-body');
   if (!body) return;
   if (!STATE.computed) { body.innerHTML = '<div class="card"><p class="muted">Load the Activity Tracker, then the KCIS MResT Profile (or the Community Volunteer List).</p></div>'; return; }

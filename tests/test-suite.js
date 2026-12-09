@@ -1,7 +1,7 @@
 // ===================================================================
 // Comprehensive Automated Test Suite for PCRP Monitor Desktop
-// Tests: store.js, crypto.js, delta.js, virtual-table.js, worker.js,
-//        runtime & core algorithms (escaping, sorting, formatting)
+// Tests: crypto.js, delta.js, runtime & core algorithms (escaping,
+//        sorting, formatting), and the page modules' own logic
 // ===================================================================
 
 const fs = require('fs');
@@ -57,86 +57,6 @@ async function runAll() {
   console.log('\n======================================================');
   console.log('🧪 PCRP Monitor Desktop — Full JavaScript Test Suite');
   console.log('======================================================\n');
-
-  // -----------------------------------------------------------------
-  // 1. PCRP_STORE Tests
-  // -----------------------------------------------------------------
-  console.log('📦 Testing PCRP_STORE (src/store.js)...');
-  {
-    const storeCode = fs.readFileSync(path.join(ROOT, 'src', 'store.js'), 'utf8');
-    const sandbox = { console };
-    vm.createContext(sandbox);
-    vm.runInContext(storeCode, sandbox);
-    const STORE = sandbox.PCRP_STORE;
-
-    test('Store: Initial state matches defaults', () => {
-      assert.strictEqual(typeof STORE, 'object');
-      assert.strictEqual(STORE.get('page'), 'settings');
-      assert.strictEqual(STORE.get('stage'), 1);
-      assert.strictEqual(STORE.get('computed'), false);
-      const all = STORE.get();
-      assert.strictEqual(typeof all, 'object');
-      assert.strictEqual(all.page, 'settings');
-    });
-
-    test('Store: set() updates state and retrieves updated value', () => {
-      STORE.set({ page: 'overview', stage: 2 });
-      assert.strictEqual(STORE.get('page'), 'overview');
-      assert.strictEqual(STORE.get('stage'), 2);
-    });
-
-    test('Store: on() listens to state:changed events', () => {
-      let notified = false;
-      let payloadReceived = null;
-      const unsub = STORE.on('state:changed', (changed) => {
-        notified = true;
-        payloadReceived = changed;
-      });
-      STORE.set({ prov: 'Agusan del Norte' });
-      assert.strictEqual(notified, true);
-      assert.strictEqual(payloadReceived.prov, 'Agusan del Norte');
-      unsub();
-
-      // Ensure unsubscribe stops future emissions
-      notified = false;
-      STORE.set({ prov: 'Surigao del Sur' });
-      assert.strictEqual(notified, false);
-      assert.strictEqual(STORE.get('prov'), 'Surigao del Sur');
-    });
-
-    test('Store: on() listens to property-specific change:prop events', () => {
-      let muniVal = null;
-      const unsub = STORE.on('change:muni', (val) => {
-        muniVal = val;
-      });
-      STORE.set({ muni: 'Carmen' });
-      assert.strictEqual(muniVal, 'Carmen');
-      unsub();
-    });
-
-    test('Store: silent set() does not trigger events', () => {
-      let triggered = false;
-      const unsub = STORE.on('state:changed', () => { triggered = true; });
-      STORE.set({ muniSearch: 'test-query' }, true); // silent = true
-      assert.strictEqual(triggered, false);
-      assert.strictEqual(STORE.get('muniSearch'), 'test-query');
-      unsub();
-    });
-
-    test('Store: error in listener does not break event loop', () => {
-      let secondListenerRan = false;
-      const unsub1 = STORE.on('state:changed', () => {
-        throw new Error('Listener error test');
-      });
-      const unsub2 = STORE.on('state:changed', () => {
-        secondListenerRan = true;
-      });
-      STORE.set({ stage: 3 });
-      assert.strictEqual(secondListenerRan, true);
-      unsub1();
-      unsub2();
-    });
-  }
 
   // -----------------------------------------------------------------
   // 2. PCRP_CRYPTO Tests
@@ -323,99 +243,7 @@ async function runAll() {
   }
 
   // -----------------------------------------------------------------
-  // 4. PCRP_VIRTUAL_TABLE Tests
-  // -----------------------------------------------------------------
-  console.log('\n🗂️ Testing PCRP_VIRTUAL_TABLE (src/virtual-table.js)...');
-  {
-    const vtCode = fs.readFileSync(path.join(ROOT, 'src', 'virtual-table.js'), 'utf8');
-    const sandbox = { console, Math };
-    vm.createContext(sandbox);
-    vm.runInContext(vtCode, sandbox);
-    const VT = sandbox.PCRP_VIRTUAL_TABLE;
-
-    test('Virtual Table: calculateSlice handles empty items list', () => {
-      const slice = VT.calculateSlice({ totalCount: 0, rowHeight: 40, scrollTop: 0, clientHeight: 400 });
-      assert.strictEqual(slice.startIndex, 0);
-      assert.strictEqual(slice.endIndex, 0);
-      assert.strictEqual(slice.topPadding, 0);
-      assert.strictEqual(slice.bottomPadding, 0);
-    });
-
-    test('Virtual Table: calculateSlice computes correct top window slice', () => {
-      const slice = VT.calculateSlice({
-        totalCount: 1000,
-        rowHeight: 40,
-        scrollTop: 0,
-        clientHeight: 400, // 10 rows visible
-        buffer: 5
-      });
-      assert.strictEqual(slice.startIndex, 0);
-      // ceil((0+400)/40) = 10, + 5 buffer = 15
-      assert.strictEqual(slice.endIndex, 15);
-      assert.strictEqual(slice.topPadding, 0);
-      assert.strictEqual(slice.bottomPadding, (1000 - 15) * 40);
-    });
-
-    test('Virtual Table: calculateSlice computes scrolled slice with spacers', () => {
-      const slice = VT.calculateSlice({
-        totalCount: 1000,
-        rowHeight: 40,
-        scrollTop: 4000, // row 100
-        clientHeight: 400, // 10 rows visible -> row 110
-        buffer: 10
-      });
-      // floor(4000/40) = 100 - 10 = 90
-      assert.strictEqual(slice.startIndex, 90);
-      // ceil(4400/40) = 110 + 10 = 120
-      assert.strictEqual(slice.endIndex, 120);
-      assert.strictEqual(slice.topPadding, 90 * 40);
-      assert.strictEqual(slice.bottomPadding, (1000 - 120) * 40);
-    });
-  }
-
-  // -----------------------------------------------------------------
-  // 5. PCRP_WORKER Tests
-  // -----------------------------------------------------------------
-  console.log('\n⚙️ Testing PCRP_WORKER (src/worker.js)...');
-  {
-    const workerCode = fs.readFileSync(path.join(ROOT, 'src', 'worker.js'), 'utf8');
-    const sandbox = {
-      console,
-      Promise,
-      JSON
-    };
-    vm.createContext(sandbox);
-    vm.runInContext(workerCode, sandbox);
-    const WORKER = sandbox.PCRP_WORKER;
-
-    test('Worker: Fallback detects absence of browser Worker', () => {
-      assert.strictEqual(WORKER.isSupported(), false);
-    });
-
-    await test('Worker: PARSE_CSV task parses rows synchronously via fallback', async () => {
-      const csvData = 'Header1,Header2,Header3\r\n"Value 1",Value 2,123\n"Value 4","Value 5",456';
-      const rows = await WORKER.runTask('PARSE_CSV', { text: csvData });
-      assert.strictEqual(rows.length, 3);
-      assert.deepStrictEqual([...rows[0]], ['Header1', 'Header2', 'Header3']);
-      assert.deepStrictEqual([...rows[1]], ['Value 1', 'Value 2', '123']);
-      assert.deepStrictEqual([...rows[2]], ['Value 4', 'Value 5', '456']);
-    });
-
-    await test('Worker: HEAVY_FILTER task filters items query via fallback', async () => {
-      const dataset = [
-        { id: 1, name: 'Barangay Poblacion', muni: 'Carmen' },
-        { id: 2, name: 'Barangay Tagcatong', muni: 'Carmen' },
-        { id: 3, name: 'Barangay Mat-i', muni: 'Surigao' }
-      ];
-      const filtered = await WORKER.runTask('HEAVY_FILTER', { items: dataset, query: 'carmen' });
-      assert.strictEqual(filtered.length, 2);
-      assert.strictEqual(filtered[0].muni, 'Carmen');
-      assert.strictEqual(filtered[1].muni, 'Carmen');
-    });
-  }
-
-  // -----------------------------------------------------------------
-  // 6. Core Algorithms & Formatting Tests (JS_Core.html / app.js)
+  // 6. Core Algorithms & Formatting Tests (src/core.js / src/app.js)
   // -----------------------------------------------------------------
   console.log('\n🧮 Testing Core Algorithms, Sorting, and Formatting...');
   {

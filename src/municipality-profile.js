@@ -2149,10 +2149,15 @@ function profileAddReturnLink(page) {
   if (!body || !PROFILE_STATE.returnLink || !profileModel(PROFILE_STATE.municipality)) return;
   if (!body.querySelector('.profile-return-link')) body.insertAdjacentHTML('afterbegin', '<div class="msg info profile-return-link">' + profileButton('profile-return', '← Return to ' + PROFILE_STATE.municipality.split('|')[1] + ' profile') + '</div>');
 }
-var PROFILE_RETURN_PAGES = { renderHealth: 'health', renderVolunteers: 'volunteers', renderMrest: 'mrest' };
-Object.keys(PROFILE_RETURN_PAGES).forEach(function (name) {
-  var original = window[name];
-  if (typeof original === 'function') window[name] = function () { var result = original.apply(this, arguments); profileAddReturnLink(PROFILE_RETURN_PAGES[name]); return result; };
+// The pages a profile can send you to, which then offer the way back. Each of
+// them calls afterPageRender() at the end of its own render, so the link is
+// re-added when the page re-renders itself too (the Health page does that from
+// a dozen of its own controls). This used to reassign window.renderHealth and
+// friends; reaching through the global object to wrap another module's function
+// is what a bundler cannot follow.
+var PROFILE_RETURN_PAGES = ['health', 'volunteers', 'mrest'];
+onAfterPageRender(function (page) {
+  if (PROFILE_RETURN_PAGES.indexOf(page) !== -1) profileAddReturnLink(page);
 });
 document.addEventListener('click', function (event) {
   var button = event.target.closest('[data-act]'); if (!button) return;
