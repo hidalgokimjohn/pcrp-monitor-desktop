@@ -112,8 +112,10 @@ function checkForUpdates(manual) {
       UPDATE_STATE.checking = false;
       var now = new Date();
       UPDATE_STATE.lastChecked = now;
-      p.lastUpdateCheck = now.toISOString();
-      savePrefs(p);
+      // Re-read: settings saved while the check was in flight (e.g. a clearance staff entry) must not be overwritten.
+      var latest = prefs();
+      latest.lastUpdateCheck = now.toISOString();
+      savePrefs(latest);
 
       if (!data || !data.version) {
         throw new Error('Invalid update feed format (missing version).');

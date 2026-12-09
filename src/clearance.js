@@ -106,11 +106,21 @@ function clearancePromissoryText(res, due) {
     ' listed below, required for my ACT clearance, ' + (count === 1 ? 'is' : 'are') + ' not yet complete in KCIS as of ' + clearanceNiceDate(res.asOf) + '. ' +
     'I promise to ' + todo + ' in KCIS on or before ' + clearanceNiceDate(due) + '. I understand that my clearance will be signed only once these items are complete in KCIS.';
 }
+// Printed header shared by the clearance slip and the promissory note: the issuing office is the M&E Unit.
+function clearancePrintHead(title, sources) {
+  return '<header class="prep-head"><div><p class="prep-eyebrow">PCRP · KALAHI-CIDSS · Caraga</p><p class="clr-p-office">Monitoring and Evaluation Unit</p><h1>' + esc(title) + '</h1></div>' +
+    '<div class="prep-sources">' + sources.map(function (s) { return '<p>' + esc(s) + '</p>'; }).join('') + '</div></header>';
+}
+/** The staff member as labelled form fields (not a subtitle): name, position, municipality, area, then any extras. */
+function clearanceFieldsHtml(res, extra) {
+  var p = res.person, area = p.role === 'AC' ? 'Whole municipality (all barangays and municipal activities)' : (p.barangays.length === 1 ? 'Barangay ' : 'Barangays ') + p.barangays.join(', ');
+  var fields = [['Name', p.name], ['Position', clearanceRoleTitle(p.role)], ['Municipality', res.municipality + ', ' + res.province], ['Area of assignment', area]].concat(extra || []);
+  return '<section class="clr-p-fields">' + fields.map(function (f) { return '<div><span>' + esc(f[0]) + '</span><b>' + esc(f[1]) + '</b></div>'; }).join('') + '</section>';
+}
 function clearancePromissoryHtml(res, pn) {
   var p = res.person;
-  var head = '<header class="prep-head"><div><p class="prep-eyebrow">PCRP · KALAHI-CIDSS · Caraga · ACT clearance</p><h1>Promissory Note</h1><p class="prep-meta">' +
-    esc(p.name) + ' · ' + esc(clearanceRoleTitle(p.role)) + ' · ' + esc(res.municipality) + ', ' + esc(res.province) + '</p></div>' +
-    '<div class="prep-sources"><p>Date: ' + esc(clearanceNiceDate(pn.issued)) + '</p><p>Complete by: ' + esc(clearanceNiceDate(pn.due)) + '</p></div></header>';
+  var head = clearancePrintHead('Promissory Note', ['Data as of ' + res.asOf, 'KCIS Activity Tracker and MOV attachments']) +
+    clearanceFieldsHtml(res, [['Date', clearanceNiceDate(pn.issued)], ['Complete by', clearanceNiceDate(pn.due)]]);
   var body = '<section class="clr-pn-body"><p>' + esc(clearancePromissoryText(res, pn.due)) + '</p></section>';
   var gaps = '<h2>Items to complete</h2><table class="prep-table"><thead><tr><th>Barangay</th><th>Seq</th><th>Activity</th><th>What is lacking</th></tr></thead><tbody>' +
     res.failed.map(function (it) { return '<tr><td>' + esc(it.place) + '</td><td>' + esc(it.seq) + '</td><td>' + esc(it.label) + '</td><td>' + it.gaps.map(function (g) { return esc(g.text); }).join('<br>') + '</td></tr>'; }).join('') + '</tbody></table>';
@@ -284,12 +294,10 @@ function clearanceRerun() {
 function clearancePrintHtml() {
   var r = CLEARANCE_UI.result, v = CLEARANCE_VERDICT[r.verdict], rules = clearanceRules(clearanceStore().rules);
   var covered = clearanceActs().filter(function (a) { return rules[a.code] !== 'off' && (r.person.role === 'AC' || a.level !== 'Municipal'); });
-  var head = '<header class="prep-head"><div><p class="prep-eyebrow">PCRP · KALAHI-CIDSS · Caraga · ACT clearance</p><h1>ACT Clearance</h1><p class="prep-meta">' +
-    esc(r.person.name) + ' · ' + esc(r.person.role === 'AC' ? 'Area Coordinator' : 'Community Empowerment Facilitator') + ' · ' + esc(r.municipality) + ', ' + esc(r.province) + '</p></div>' +
-    '<div class="prep-sources"><p>Data as of ' + esc(r.asOf) + '</p><p>KCIS Activity Tracker and MOV attachments</p></div></header>';
+  var head = clearancePrintHead('ACT Clearance', ['Data as of ' + r.asOf, 'KCIS Activity Tracker and MOV attachments']) +
+    clearanceFieldsHtml(r, [['Date', clearanceNiceDate(today())]]);
   var verdict = '<section class="clr-p-verdict clr-' + v.css + '"><span>' + v.label + '</span><p>' + esc(v.text) + ' ' + n(r.passedCount) + ' of ' + n(r.checked) + ' complete; ' + n(r.failed.length) + ' lacking.</p></section>';
-  var scope = '<section class="clr-p-scope"><p><b>Area:</b> ' + esc(r.person.role === 'AC' ? 'Whole municipality, barangay and municipal activities' : r.person.barangays.join(', ')) + '</p>' +
-    '<p><b>Covered:</b> ' + covered.map(function (a) { return esc('Seq ' + a.seq + ' ' + a.label) + (rules[a.code] === 'basic' ? ' (basic details only)' : ''); }).join('; ') + '.</p>' +
+  var scope = '<section class="clr-p-scope"><p><b>Covered:</b> ' + covered.map(function (a) { return esc('Seq ' + a.seq + ' ' + a.label) + (rules[a.code] === 'basic' ? ' (basic details only)' : ''); }).join('; ') + '.</p>' +
     '<p><b>Complete means</b> basic details encoded, attendees encoded and every required MOV attached in KCIS.</p></section>';
   var gaps = r.failed.length ? '<h2>Lacking items</h2><table class="prep-table"><thead><tr><th>Barangay</th><th>Seq</th><th>Activity</th><th>What is lacking</th></tr></thead><tbody>' +
     r.failed.map(function (it) { return '<tr><td>' + esc(it.place) + '</td><td>' + esc(it.seq) + '</td><td>' + esc(it.label) + '</td><td>' + it.gaps.map(function (g) { return esc(g.text); }).join('<br>') + '</td></tr>'; }).join('') + '</tbody></table>'
