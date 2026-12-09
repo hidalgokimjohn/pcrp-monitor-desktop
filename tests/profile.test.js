@@ -623,3 +623,17 @@ test('Community Volunteer checklist reads as not assessed before the Volunteer L
  c.PROFILE_STATE.filters={};c.PROFILE_STATE.home='sequence';c.PROFILE_RESTORED=false;c.profileRestore();
  assert.equal(c.PROFILE_STATE.home,'cvmap');assert.equal(c.profileCvFilters().sort,'least');
 });
+test('activity page: the teams an activity forms sit after With attendees in both views and in the export',()=>{
+ const c=context();c.esc=c.esc||(s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'));c.attr=s=>c.esc(s).replace(/'/g,'&#39;');const m=load(c,[tracker(c),tracker(c,{Barangay:'Village B'})],['29','30','31','37','35','36'].map(t=>attachment(c,t)));
+ const ba1=m.byCode.BA1,rows=c.profileFilterRows(m,ba1,{});
+ const status=c.profileStatusTable(m,ba1,rows);
+ assert.match(status,/<th>Attendees<\/th><th title="BResT encoded in KCIS \(Volunteer List\)">BResT<\/th><th title="SFMSC encoded in KCIS \(Volunteer List\)">SFMSC<\/th>/);
+ assert.match(status,/<span class="muted" title="Import the Volunteer List">Not assessed<\/span>/,'without a Volunteer List');
+ const grid=c.profileChecklistGrid(m,ba1,rows);
+ assert.ok(grid.indexOf('With attendees')<grid.indexOf('BResT encoded')&&grid.indexOf('BResT encoded')<grid.indexOf('SFMSC encoded')&&grid.indexOf('SFMSC encoded')<grid.indexOf(ba1.requirements[0].name),'after the checks, before the MOV forms');
+ const exp=c.profileExportRows(m,ba1,{},'status');
+ assert.deepEqual(plain(exp[0].slice(-2)),['BResT encoded','SFMSC encoded']);assert.deepEqual(plain(exp[1].slice(-2)),['Not assessed','Not assessed']);
+ // An activity that forms no team gets no team column.
+ assert.doesNotMatch(c.profileStatusTable(m,m.byCode.PROFILE,c.profileFilterRows(m,m.byCode.PROFILE,{})),/BResT/);
+ assert.match(c.profileStatusTable(m,m.byCode.MREST,c.profileFilterRows(m,m.byCode.MREST,{})),/>MResT<\/th>/);
+});

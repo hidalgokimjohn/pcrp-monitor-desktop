@@ -115,6 +115,8 @@ function profileExportRows(model, activity, filters, view) {
   var rows = profileFilterRows(model, activity, filters);
   var head = ['Province', 'Municipality', 'Barangay', 'Activity', 'Expected activity', 'Encoding', 'Attendance status', 'Participants', 'MOV status', 'MOVs submitted', 'MOVs required', 'Actual Start', 'Actual End', 'Attendance backlog', 'MOV backlog'];
   if (activity.households) head = head.concat(['Households represented', 'Households listed', 'Household quorum', 'Quorum status']);
+  var cvGroups = PROFILE_CV_GROUPS[activity.code] || [], cvOut = cvGroups.length ? profileCvOutput(model, activity.code) : null;
+  head = head.concat(cvGroups.map(function (g) { return g.label; }));
   if (view === 'checklist') head = head.concat(activity.requirements.map(function (r) { return r.name; }));
   return [head].concat(rows.map(function (r) {
     var att = r.attendance;
@@ -123,6 +125,7 @@ function profileExportRows(model, activity, filters, view) {
       model.trackerImported && !r.appraisal ? (att ? att.participants.total : 0) : 'Not assessed', profileMovLabel(model, r), model.movImported && r.group ? r.group.submitted : 'Not assessed', model.movImported && r.group ? r.group.required : 'Not assessed', att ? att.dateStart : '', att ? att.dateEnd : '',
       model.trackerImported ? (r.attendanceBacklog ? 'Yes' : 'No') : 'Not assessed', model.trackerImported && model.movImported ? (r.group && r.group.lacking ? 'Yes' : 'No') : 'Not assessed'];
     if (activity.households) values = values.concat(model.trackerImported ? [r.hh.listed ? r.hh.present : '', r.hh.listed || '', r.hh.rate === null ? '' : pctText(r.hh.rate), PROFILE_QUORUM_LABEL[r.hh.status]] : ['', '', '', 'Not assessed']);
+    values = values.concat(cvGroups.map(function (g) { return profileCvCellState(cvOut, g, profileCvLine(activity, r), r).value; }));
     return view === 'checklist' ? values.concat(activity.requirements.map(function (req) { return profileRequirementStatus(model, r, req.id); })) : values;
   }));
 }
@@ -447,6 +450,15 @@ function profileCvCellState(out, group, line, row) {
   var label = x.teams.map(function (tm) { return tm.body + ': ' + (profileCvEncoded(tm.status) ? (tm.members ? n(tm.members) + ' members encoded' : 'encoded') : 'not encoded'); }).join(' · ');
   if (x.t === 1) return { text: x.v ? '✓' : '○', css: x.v ? 'ok' : 'pending', label: label, value: x.v ? 'Encoded' : 'Not encoded', x: x };
   return { text: x.v + '/' + x.t, css: x.v === x.t ? 'ok' : x.v ? 'review' : 'pending', label: label, value: x.v + ' of ' + x.t + ' encoded', x: x };
+}
+/** An activity row as a checklist location: the municipality for a municipal activity, else its barangay. */
+function profileCvLine(activity, r) { return { municipal: activity.level === 'Municipal', key: profileKey(r.place), name: r.name }; }
+/** Barangay Encoding Status cell: Encoded (members) or Not encoded, as a pill. */
+function profileCvStatusCell(out, group, activity, r) {
+  var s = profileCvCellState(out, group, profileCvLine(activity, r), r);
+  if (s.css === 'na' || s.css === 'none') return '<span class="muted" title="' + attr(s.label) + '">' + (s.css === 'none' ? 'Not assessed' : '—') + '</span>';
+  var x = s.x, text = x.t === 1 ? (x.v ? 'Encoded' + (x.members ? ' · ' + n(x.members) + (x.members === 1 ? ' member' : ' members') : '') : 'Not encoded') : x.v + ' of ' + x.t + ' encoded';
+  return '<span class="pill ' + (s.css === 'ok' ? 'good' : s.css === 'review' ? 'warn' : 'bad') + '" title="' + attr(s.label) + '">' + esc(text) + '</span>';
 }
 function profileCvRows(model, activity, rows, lines) {
   var groups = PROFILE_CV_GROUPS[activity.code]; if (!groups) return '';
@@ -1428,13 +1440,14 @@ function profileMovDots(model, r) {
     '<span class="pdots-text"><b>' + esc(s.text) + '</b> ' + esc(s.label) + '</span>';
 }
 function profileStatusTable(model, activity, rows) {
-  return '<div class="profile-grid-wrap"><table class="grid profile-monitor-grid"><thead><tr><th>Barangay</th><th>Encoding</th><th>Attendees</th>' + (activity.households ? '<th>Household quorum</th>' : '') + '<th>MOV checklist</th><th>Actual dates</th><th>Follow-up</th></tr></thead><tbody>' + rows.map(function (r) {
+  var cvGroups = PROFILE_CV_GROUPS[activity.code] || [], cvOut = cvGroups.length ? profileCvOutput(model, activity.code) : null;
+  return '<div class="profile-grid-wrap"><table class="grid profile-monitor-grid"><thead><tr><th>Barangay</th><th>Encoding</th><th>Attendees</th>' + cvGroups.map(function (g) { return '<th title="' + attr(g.label + ' in KCIS (Volunteer List)') + '">' + esc(g.bodies ? g.short : 'CSPMC &amp; committees') + '</th>'; }).join('') + (activity.households ? '<th>Household quorum</th>' : '') + '<th>MOV checklist</th><th>Actual dates</th><th>Follow-up</th></tr></thead><tbody>' + rows.map(function (r) {
     var a = r.attendance, p = a && a.participants, flags = '';
     if (model.trackerImported && r.attendanceBacklog) flags += profileFlag('bad', 'Attendance due');
     if (model.trackerImported && model.movImported && r.group && r.group.lacking) flags += profileFlag('bad', 'MOV due');
     var attendees = !model.trackerImported ? '<span class="muted">Not assessed</span>' : !a ? '<span class="muted">—</span>' :
       profileCountLine(p);
-    return '<tr><th scope="row">' + profileBarangayLink(r) + profileScopeNote(r) + '</th><td>' + profilePill(profileEncodingLabel(model, r)) + '</td><td>' + (a ? profileCellButton(r, '', attendees) : attendees) + '</td>' + (activity.households ? '<td>' + profileQuorumCell(model, r) + '</td>' : '') + '<td>' +
+    return '<tr><th scope="row">' + profileBarangayLink(r) + profileScopeNote(r) + '</th><td>' + profilePill(profileEncodingLabel(model, r)) + '</td><td>' + (a ? profileCellButton(r, '', attendees) : attendees) + '</td>' + cvGroups.map(function (g) { return '<td>' + profileCvStatusCell(cvOut, g, activity, r) + '</td>'; }).join('') + (activity.households ? '<td>' + profileQuorumCell(model, r) + '</td>' : '') + '<td>' +
       (r.group ? profileCellButton(r, profileFirstOpenReq(r), profileMovDots(model, r)) : '<span class="tiny muted">Not configured for this stage</span>') + '</td><td class="tiny">' + esc(a ? (a.dateStart || 'Missing start') + ' → ' + (a.dateEnd || 'Missing end') : '—') +
       '</td><td><span class="pseq-flags">' + (flags || '<span class="muted">—</span>') + '</span></td></tr>';
   }).join('') + '</tbody></table></div>';
@@ -1445,7 +1458,7 @@ function profileChecklistGrid(model, activity, rows) {
     var s = profileGroupState(model, r);
     return profileLocationHead(r.name, profileKey(r.place), s && s.text ? s.text : '—');
   }).join('') + '<th scope="col" class="pmap-corner pmap-endcol">Total shown</th></tr>';
-  var body = profileCheckRows(model, rows, activity) + activity.requirements.map(function (def) {
+  var body = profileCheckRows(model, rows, activity) + profileCvRows(model, activity, rows, rows.map(function (r) { return profileCvLine(activity, r); })) + activity.requirements.map(function (def) {
     var submitted = 0, applicable = 0;
     var cells = rows.map(function (r) {
       var status = profileRequirementStatus(model, r, def.id);
