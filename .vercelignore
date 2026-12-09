@@ -1,6 +1,9 @@
 # Upload only the files needed to build the app.
 /*
 !/build.js
+# build.js reads version.json for the version it stamps into the app, so the
+# Vercel build needs it uploaded too. It holds only public release metadata.
+!/version.json
 !/build-vercel.js
 !/vercel.json
 !/src
