@@ -51,9 +51,90 @@ var GUIDES = {
         body: '<p>Import, set the pull date, then <b>Show findings</b>. That is the whole routine for each new KCIS pull.</p>' +
           '<p>Open this guide again any time from <b>Guides</b> in the header.</p>' }
     ]
+  },
+  region: {
+    title: 'How to read the region-wide views',
+    blurb: 'All municipalities at once: the checklist matrix, the list and the swimlane.',
+    when: function () { return typeof isMunicipalUser !== 'function' || !isMunicipalUser(); },
+    enter: function () { GUIDE_DIR_VIEW = guideDirView(); },
+    leave: function () { if (GUIDE_DIR_VIEW) guideDirView(GUIDE_DIR_VIEW); GUIDE_DIR_VIEW = ''; },
+    steps: [
+      { title: 'The region-wide views, step by step',
+        body: '<p>With no municipality chosen, the Municipality Profile shows all monitored municipalities at once, in three views. This guide walks each of them and what it is good for.</p>' +
+          '<p>It switches the view as it goes and puts your own back when it closes. For one municipality in detail, use <b>How to read a municipality profile</b>.</p>' +
+          '<p class="guide-keys">Use <b>Next</b> and <b>Back</b>, or the \u2190 \u2192 keys. <b>Esc</b> closes the guide.</p>' },
+      { target: '.pdir-tabbar', before: function () { guideGoDirectory(); }, title: 'Three ways to look at the region',
+        body: function () { return guideRegionViews(); } },
+      { target: '.psw-fieldcard', fallback: '.pdm-summary', before: function () { guideGoDirectory('matrix'); }, title: '1 \u00b7 Where the field is',
+        body: '<p>One column per activity, with the initials of every municipality sitting in it right now. It answers \u201chow many are still at the 1st Barangay Assembly, and who\u201d at a glance.</p>' +
+          '<p><b>Key to the initials</b> underneath spells them out by province.</p>' },
+      { target: '.pdm-summary', fallback: '.pdm-toolbar', before: function () { guideGoDirectory('matrix'); }, title: '2 \u00b7 Activity & MOV checklist \u2014 the headline',
+        body: '<p>The tiles across the top are the region\u2019s averages for the stage: the overall, then encoding, attendees, MOVs and committees.</p>' +
+          '<p>The overall is the average of those rates, so it moves even when no municipality has finished anything outright. It is not the same number as <b>Region-wide progress</b> in the Municipalities list, which counts only fully complete barangay-activities.</p>' },
+      { target: '.pdm-tools', fallback: '.pdm-toolbar', before: function () { guideGoDirectory('matrix'); }, title: '3 \u00b7 Narrow the matrix',
+        body: '<p><b>Below 100%</b> drops every municipality that has nothing outstanding, with the count beside it, so what is left is your follow-up list. <b>Order</b> puts the highest or lowest first, or groups by province.</p>' +
+          '<p>The legend to the left reads the colours: 100%, 50\u201399%, below 50%, and not assessed.</p>' },
+      { target: '.pdm-table', fallback: '.pdm-wrap', before: function () { guideGoDirectory('matrix'); }, title: '4 \u00b7 One municipality per row, one activity per column',
+        body: '<p>Each cell is that municipality\u2019s progress in that activity, as <b>x/y</b> or <b>%</b> \u2014 the toggle sits beside the tabs. Grey means no target or nothing to assess yet.</p>' +
+          '<p>Clicking a cell opens that municipality with that activity already selected, which is the quickest way from a regional gap to the barangays behind it.</p>' },
+      { target: '[data-act="profile-dir-matrix-print"]', fallback: '.pdir-tabbar', before: function () { guideGoDirectory('matrix'); }, title: '5 \u00b7 Take the matrix out of the tool',
+        body: '<p><b>Print report</b> lays the whole checklist out for paper or PDF. <b>Export checklist</b> saves the same grid as CSV, named for the stage.</p>' +
+          '<p>Both follow what is on screen, so filter to <b>Below 100%</b> first if the report is for a follow-up letter.</p>' },
+      { target: '.pdir-region', fallback: '.pdir-table', before: function () { guideGoDirectory('list'); }, title: '6 \u00b7 Municipalities \u2014 the plain list',
+        body: '<p>The bar at the top is <b>Region-wide progress</b>: the share of barangay-activities that are fully complete \u2014 encoded, with attendees, and every required MOV in. All or nothing per barangay-activity, which is why it sits below the matrix overall.</p>' +
+          '<p>Below it, one row per municipality with its barangay count and its own bar. Every column heading sorts.</p>' },
+      { target: '.psw-section', fallback: '.pdir-tabbar', before: function () { guideGoDirectory('swimlane'); }, title: '7 \u00b7 The swimlane race',
+        body: '<p>Every municipality swims its own lane through the activities. The swimmer sits in the first unfinished activity, moved along by the share of its barangays already completed.</p>' +
+          '<p><b>All stages</b> or this stage only sets the course; <b>Leaders first</b> or <b>By province</b> sets the lane order; <b>Replay race</b> runs the animation again. Selecting a checkpoint opens that activity.</p>' },
+      { title: 'That is the region',
+        body: '<p>The matrix for follow-up, the list for a straight ranking, the swimlane for where the field is. All three take the same search and the same stage.</p>' +
+          '<p>Your own view is back as you left it. To go inside one municipality, run <b>How to read a municipality profile</b>.</p>' }
+    ]
+  },
+  profile: {
+    title: 'How to read a municipality profile',
+    blurb: 'Inside one municipality: the activity sequence, the barangays, the evidence and the report.',
+    steps: [
+      { title: 'One municipality, step by step',
+        body: '<p><b>Show findings</b> lands you on this page, and this guide follows one municipality from there: where it stands, one activity, the barangays behind it, and the evidence behind a single cell.</p>' +
+          '<p>For all municipalities at once \u2014 the checklist matrix, the list and the swimlane \u2014 use <b>How to read the region-wide views</b>.</p>' +
+          '<p class="guide-keys">Use <b>Next</b> and <b>Back</b>, or the \u2190 \u2192 keys. <b>Esc</b> closes the guide.</p>' },
+      { target: '#tab-profile', before: function () { guideGoProfile(); }, title: 'Where the page lives',
+        body: function () { return guideProfileWhere(); } },
+      { target: '.profile-band', fallback: '.pdir-table', before: function () { guideGoProfile(); }, title: '1 \u00b7 Where this municipality stands',
+        body: function () { return guideProfileBand(); } },
+      { target: '.profile-home-tabs', title: '2 \u00b7 Three views of this municipality',
+        body: '<p><b>Activities</b> walks the CRIP sequence one activity at a time. <b>Activity &amp; MOV checklist</b> is the whole stage on one grid, barangays down and requirements across. <b>Volunteer checklist</b> is the committees per barangay.</p>' +
+          '<p>Each keeps its own filters and remembers where you were when you come back.</p>' },
+      { target: '.pstepper-card', title: '3 \u00b7 The activity sequence',
+        body: '<p>One step per activity in this stage, each with a donut for encoding and, where configured, one for MOVs. The page opens on the first activity with outstanding work rather than on sequence 1.</p>' +
+          '<p>Municipal activities (MResT, MRP, the appraisal) are filed against the municipality; the rest are counted per barangay.</p>' },
+      { target: '.profile-view-tabs', title: '4 \u00b7 Encoding status, or the MOV checklist',
+        body: function () {
+          return '<p><b>Barangay Encoding Status</b> is the operational table: encoding, attendees, committees, household quorum, dates and follow-up. <b>Activity &amp; MOV checklist</b> turns the same barangays into one tick-box grid of required documents.</p>' +
+            guideProfileMovNote() + guideProfileLevelNote();
+        } },
+      { target: '.pchips', fallback: '.pfilters', title: '5 \u00b7 Narrow the list',
+        body: function () { return '<p>Each quick filter carries its own count, so you can see how many barangays are affected before you click. They combine with the barangay search and the sort.</p>' +
+          '<p>The totals above the table are the full activity target and do not change when you filter.</p>' + guideProfileLevelNote(); } },
+      { target: '[data-act="profile-cell"]', fallback: '.profile-grid-wrap', title: '6 \u00b7 Open the evidence behind a cell',
+        body: function () { return '<p>Every cell in both views is a button. Click one to open the evidence panel for that barangay and activity.</p>' +
+          '<p>The panel shows the attendance and household counts with the KCIS records they came from, and <b>Inspect MOV checklist</b> switches to the documents: which requirement each uploaded file answers, with its upload date.</p>' + guideProfileLevelNote(); } },
+      { target: '[data-act="profile-barangay"]', fallback: '.profile-grid-wrap', title: '7 \u00b7 One barangay across every activity',
+        body: '<p>A barangay name opens its own profile: every activity of the stage for that barangay alone, with encoding, attendees, dates and each MOV document.</p>' +
+          '<p>That is the view to open before ringing the ACT about one place. The breadcrumb takes you back to the municipality.</p>' },
+      { target: '[data-act="profile-dqa"]', fallback: '.profile-main-title', title: '8 \u00b7 From a gap to the findings',
+        body: '<p><b>DQA findings</b> opens the DQA audit for this municipality, filtered to the activity you are on, and offers a link back. <b>Export this view</b> saves the table as it is filtered, as CSV.</p>' },
+      { target: '[data-act="profile-print"]', fallback: '.profile-controls', title: '9 \u00b7 Print the report',
+        body: '<p><b>Print report</b> builds the municipality report \u2014 the progress bar, the activities and the outstanding work \u2014 with a preview first, so you can check it before printing or sending it as PDF.</p>' },
+      { title: 'That is the page',
+        body: '<p>Where it stands, then one activity, then the barangays behind it, then the evidence behind one cell. Work down the chips and the quick filters and you have the follow-up list for the ACT.</p>' +
+          '<p>Open this guide again any time from <b>Guides</b> in the header.</p>' }
+    ]
   }
 };
-var GUIDE_ORDER = ['import'];
+var GUIDE_ORDER = ['import', 'region', 'profile'];
+var GUIDE_DIR_VIEW = '';   // the user's own region view, put back when the region guide closes
 var GUIDE_RUN = null;   // { id, i, el: { spot, card, shade }, timer }
 
 function guideDone(id) { var g = (prefs().guides || {}); return !!g[id]; }
@@ -77,6 +158,74 @@ function guideImportKinds() {
     var label = info[k[0]] && info[k[0]].label || k[0];
     return '<li><b>' + esc(label) + '</b>' + (k[1] ? ' <span class="guide-req">Required</span>' : ' <span class="guide-opt">Optional</span>') + (loaded[k[0]] ? ' <span class="guide-ok">✓ loaded</span>' : '') + '<br><span>' + esc(k[2]) + '</span></li>';
   }).join('') + '</ul>';
+}
+
+/** Opens the Municipality Profile page, as its nav tab does. */
+function guideGoProfile() {
+  if (typeof STATE !== 'undefined' && STATE.page !== 'profile' && typeof go === 'function') go('profile');
+}
+/** Reads the region view, or switches to one, as the directory's own tabs do. Returns the view it found. */
+function guideDirView(view) {
+  if (typeof PROFILE_DIR === 'undefined') return '';
+  if (typeof profileDirLoadView === 'function') profileDirLoadView();
+  var was = PROFILE_DIR.view;
+  if (view && view !== was) {
+    PROFILE_DIR.view = view;
+    if (typeof profileDirSaveView === 'function') profileDirSaveView();
+    if (typeof renderMunicipalityProfile === 'function') renderMunicipalityProfile();
+  }
+  return was;
+}
+/** The region guide needs the directory, which only shows when no municipality is open. */
+function guideGoDirectory(view) {
+  guideGoProfile();
+  if (typeof PROFILE_STATE !== 'undefined' && PROFILE_STATE && PROFILE_STATE.municipality) return;   // leave the user's municipality alone
+  guideDirView(view);
+}
+/** The nav tab is disabled until the findings are built, and is named for the user's scope. */
+function guideProfileWhere() {
+  var computed = typeof STATE !== 'undefined' && STATE.computed;
+  var mine = typeof isMunicipalUser === 'function' && isMunicipalUser();
+  return '<p>The page sits in the tab row, beside KPI. It reads <b>' + (mine ? 'My Municipality' : 'Municipality Profile') + '</b> because of the scope you set in Settings.</p>' +
+    (computed ? '<p>Clicking <b>Show findings</b> after an import brings you straight here.</p>'
+      : '<p class="guide-note">The tabs stay disabled until you import the Activity Tracker and click <b>Show findings</b> in Settings &amp; Setup. The <b>How to import KCIS exports</b> guide covers that.</p>');
+}
+/** The band only exists once a municipality is open; how you get there depends on the scope. */
+function guideProfileBand() {
+  var open = !!(typeof document !== 'undefined' && document.querySelector && document.querySelector('.profile-band'));
+  var mine = typeof isMunicipalUser === 'function' && isMunicipalUser();
+  var body = '<p>The band carries the stage progress bar and the counts behind it: barangays expected, encoded and complete, MOVs ready and the MOV backlog.</p>' +
+    '<p>The chips under it are shortcuts. Clicking one opens the first activity affected, already filtered to the problem \u2014 an attendance backlog, or MOVs past due.</p>';
+  if (open) return body;
+  return body + '<p class="guide-note">' + (mine
+    ? 'No municipality is open. Choose yours in <b>Settings &amp; Setup</b> and the page opens on it.'
+    : 'No municipality is open, so the page is showing the region. Pick one from the list or the checklist matrix, then run this guide again \u2014 the steps below are all inside one municipality.') + '</p>';
+}
+/** The three region-wide views, and where the user is now. */
+function guideRegionViews() {
+  var open = !!(typeof document !== 'undefined' && document.querySelector && document.querySelector('.profile-band'));
+  return '<p>The tab row carries the three views and the search, which they all share:</p><ul class="guide-list">' +
+    '<li><b>Activity &amp; MOV checklist</b><br><span>every municipality against every activity, as x/y or %</span></li>' +
+    '<li><b>Municipalities</b><br><span>one row each, sortable, with the stage progress bar</span></li>' +
+    '<li><b>Activity swimlane</b><br><span>where the field is, and the same progress as a race</span></li></ul>' +
+    (open ? '<p class="guide-note">A municipality is open right now, so these views are not on screen. <b>\u2190 All municipalities</b> in the breadcrumb goes back to them.</p>' : '');
+}
+/** The MOV columns depend on the export being in, and on the stage being configured. */
+function guideProfileMovNote() {
+  var loaded = typeof LOADED !== 'undefined' && !!LOADED.movs;
+  var stage = typeof PROFILE_STATE !== 'undefined' && PROFILE_STATE ? PROFILE_STATE.stage : 1;
+  var assessed = typeof movStageAssessed !== 'function' || movStageAssessed(stage);
+  if (!loaded) return '<p class="guide-note">The MOV columns read <b>Not assessed</b> until the <b>MOVs attachment</b> export is imported.</p>';
+  if (!assessed) return '<p class="guide-note">MOV requirements are configured for Stages 1 and 2. On Stage ' + stage + ' the MOV columns read <b>Not assessed</b>.</p>';
+  return '';
+}
+/** Steps 4 to 6 describe the barangay table, which a municipal activity does not have. */
+function guideProfileLevelNote() {
+  var model = typeof profileValidate === 'function' ? profileValidate() : null;
+  var code = typeof PROFILE_STATE !== 'undefined' && PROFILE_STATE ? PROFILE_STATE.activity : '';
+  var act = model && code && model.byCode ? model.byCode[code] : null;
+  if (!act || act.level !== 'Municipal') return '';
+  return '<p class="guide-note">You have <b>' + esc(act.label) + '</b> open, a municipal activity: it is filed against the municipality, so it has no barangay table. Pick a barangay-level step in the sequence above to see this.</p>';
 }
 
 /**
@@ -110,6 +259,7 @@ function guideStart(id) {
   var card = document.createElement('div'); card.className = 'guide-card'; card.setAttribute('role', 'dialog'); card.setAttribute('aria-modal', 'false'); card.setAttribute('aria-labelledby', 'guide-title'); card.tabIndex = -1;
   document.body.appendChild(shade); document.body.appendChild(spot); document.body.appendChild(card);
   GUIDE_RUN = { id: id, i: 0, el: { shade: shade, spot: spot, card: card } };
+  if (GUIDES[id].enter) { try { GUIDES[id].enter(); } catch (e) {} }
   // Pages redraw under the guide (a file is dropped, a filter changes): keep the highlight on its target.
   GUIDE_RUN.timer = setInterval(guidePosition, 400);
   window.addEventListener('resize', guidePosition); window.addEventListener('scroll', guidePosition, true);
@@ -180,6 +330,8 @@ function guideMove(d) {
 function guideFinish() { if (GUIDE_RUN) guideMarkDone(GUIDE_RUN.id); guideClose(); if (typeof renderGuideMenu === 'function') renderGuideMenu(); }
 function guideClose(quiet) {
   if (!GUIDE_RUN) return;
+  var leaving = GUIDES[GUIDE_RUN.id];
+  if (leaving && leaving.leave) { try { leaving.leave(); } catch (e) {} }
   clearInterval(GUIDE_RUN.timer);
   window.removeEventListener('resize', guidePosition); window.removeEventListener('scroll', guidePosition, true);
   document.removeEventListener('keydown', guideKey, true);
@@ -191,10 +343,14 @@ function guideClose(quiet) {
 // ---- The Guides menu in the header -----------------------------------------------------------------
 function renderGuideMenu() {
   var menu = document.getElementById('guide-menu'); if (!menu) return;
-  menu.innerHTML = '<div class="guide-menu-head">Guides <span>step by step, per module</span></div>' + GUIDE_ORDER.map(function (id) {
+  menu.innerHTML = '<div class="guide-menu-head">Guides <span>step by step, per module</span></div>' + guideMenuIds().map(function (id) {
     var g = GUIDES[id], done = guideDone(id);
     return '<button type="button" class="guide-menu-item" role="menuitem" data-act="guide-start" data-v="' + attr(id) + '"><b>' + esc(g.title) + (done ? ' <span class="guide-ok">✓ done</span>' : '') + '</b><span>' + esc(g.blurb) + ' · ' + g.steps.length + ' steps</span></button>';
   }).join('') + '<p class="guide-menu-more">Guides for the other modules are coming.</p>';
+}
+/** The guides on offer here: one whose `when` does not hold (the region views, to a municipal scope) is left out. */
+function guideMenuIds() {
+  return GUIDE_ORDER.filter(function (id) { var g = GUIDES[id]; return g && (!g.when || g.when()); });
 }
 function guideMenuToggle(open) {
   var menu = document.getElementById('guide-menu'), btn = document.getElementById('btn-guides'); if (!menu || !btn) return;
