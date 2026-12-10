@@ -53,6 +53,10 @@
     </div>
     <div class="top-actions">
       <div class="guide-wrap">
+        <button class="btn ghost" id="btn-reports" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="reports-menu"><i data-lucide="file-text"></i> <span>Reports</span></button>
+        <div class="guide-menu reports-menu" id="reports-menu" role="menu" hidden></div>
+      </div>
+      <div class="guide-wrap">
         <button class="btn ghost" id="btn-guides" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="guide-menu"><i data-lucide="help-circle"></i> <span>Guides</span></button>
         <div class="guide-menu" id="guide-menu" role="menu" hidden></div>
       </div>
@@ -454,6 +458,7 @@ function $(id) { return document.getElementById(id); }
 /*@@KPIS@@*/
 /*@@TOUR@@*/
 /*@@SFM@@*/
+/*@@REPORTS@@*/
 startApp();
 </script>
 </body>

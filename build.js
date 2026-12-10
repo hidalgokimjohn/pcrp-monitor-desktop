@@ -186,6 +186,7 @@ const html = tpl
   .replace('/*@@KPIS@@*/', () => readSrc('kpis.js'))
   .replace('/*@@TOUR@@*/', () => readSrc('tour.js'))
   .replace('/*@@SFM@@*/', () => ['sfm.js', 'sfm-report.js'].map(readSrc).join('\n'))
+  .replace('/*@@REPORTS@@*/', () => readSrc('reports.js'))
   .replace('/*@@TRACKER@@*/', () => readSrc('activity-tracker.js'))
   .replace('/*@@HEALTH@@*/', () => safe(script('JS_Health.html')))
   .replace('/*@@MOTION@@*/', () => readSrc('motion.js'))

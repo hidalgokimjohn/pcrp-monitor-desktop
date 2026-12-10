@@ -128,7 +128,8 @@ var GUIDES = {
       { target: '[data-act="profile-dqa"]', fallback: '.profile-main-title', before: function () { guideSequenceView(); }, title: '8 \u00b7 From a gap to the findings',
         body: '<p><b>DQA findings</b> opens the DQA audit for this municipality, filtered to the activity you are on, and offers a link back. <b>Export this view</b> saves the table as it is filtered, as CSV.</p>' },
       { target: '[data-act="profile-print"]', fallback: '.profile-controls', before: function () { guideOpenMunicipality(); }, title: '9 \u00b7 Print the report',
-        body: '<p><b>Print report</b> builds the municipality report \u2014 the progress bar, the activities and the outstanding work \u2014 with a preview first, so you can check it before printing or sending it as PDF.</p>' },
+        body: '<p><b>Print report</b> builds the municipality report \u2014 the progress bar, the activities and the outstanding work \u2014 with a preview first, so you can check it before printing or sending it as PDF.</p>' +
+          '<p>Every report this tool can print is also listed under <b>Reports</b> in the header, with the page each one comes from.</p>' },
       { title: 'That is the page',
         body: '<p>Where it stands, then one activity, then the barangays behind it, then the evidence behind one cell. Work down the chips and the quick filters and you have the follow-up list for the ACT.</p>' +
           '<p>Open this guide again any time from <b>Guides</b> in the header.</p>' }
@@ -177,7 +178,7 @@ var GUIDES = {
           '<p>\u25cb is no household counts at all, \u25d0 incomplete counts, and \u2013 means the barangay is not in that assembly\u2019s target \u2014 the 2nd and 3rd BA cover the Stage 2 prioritized barangays only.</p>' },
       { target: '[data-act="kpi-hh-print"]', fallback: '.row-actions', before: function () { guideKpiSection('households', 'barangay'); }, title: '10 \u00b7 Print it or export it',
         body: '<p><b>Print report</b> builds the breakdown as a report, with a preview first and the counts printed under each rate, so it can go out as PDF. <b>Export this table</b> saves it as it is filtered and sorted.</p>' +
-          '<p><b>Export this section</b> up in the controls saves the cards instead of the table.</p>' },
+          '<p><b>Export this section</b> up in the controls saves the cards instead of the table. Every report the tool can print is also listed under <b>Reports</b> in the header.</p>' },
       { target: '[data-metric="mrestWomen"]', fallback: '.kpi-section-tabs', before: function () { guideKpiSection('mrest', undefined, false); }, title: '11 \u00b7 KPI 1.10, women in the MResTs',
         body: '<p>A municipality meets it when at least 40% of its MResT members are women and at least 30% of those women are leaders. The card gives the share of municipalities that meet both.</p>' +
           '<p>It is tracking, not reporting: every MResT with members in KCIS is assessed, formed or not, and the note says how many of the formed ones meet it.</p>' },
