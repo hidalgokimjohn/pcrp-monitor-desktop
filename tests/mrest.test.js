@@ -11,6 +11,7 @@ function context() {
     n: v => v == null ? '—' : String(v), normSearch: v => String(v || '').trim().toLowerCase(),
     isMunicipalUser: () => false, homeKey: () => '', prefs: () => ({}), savePrefs() {}, today: () => '2026-12-04',
     $: () => null, toast() {}, go() {}, loadReferenceTables() {}, setTabsEnabled() {}, renderStatus() {}, renderImport() {}, updateTabBadges() {},
+    profileChip: (act, value, label, count, active) => `<button class="pchip${active ? ' active' : ''}" data-act="${act}" data-v="${value}" aria-pressed="${!!active}">${label} <b>${count}</b></button>`,
     BUILT_IN: { monitorVersion: 'test' }, PEOPLE: null };
   c.window = c; vm.createContext(c);
   ['src/router.js', 'src/actions.js', 'vendor/monitor/Code.js', 'vendor/monitor/Store.js', 'vendor/monitor/WebApp.js', 'src/runtime.js', 'src/activity-tracker.js', 'src/mov-core.js', 'src/people-core.js', 'src/volunteers.js', 'src/brest.js', 'src/cspmc.js', 'src/mrest.js', 'src/people.js', 'src/verify.js', 'src/saved.js']
@@ -206,4 +207,93 @@ test('the EO column is ok once the EO is attached as the MResT organisational me
   assert.match(c.mrestEoPill(c.mrestEoState('P', 'T')), /EO attached/);
   // Attached even before any member is encoded.
   assert.equal(c.mrestChecklist(muni, []).items.eo.s, 'ok');
+});
+
+// A checklist row as the sort and the chips see it.
+function ckRow(province, municipality, o) {
+  o = o || {};
+  return { m: { province, municipality }, vols: o.vols === undefined ? [1] : o.vols,
+    comp: { status: o.status || 'complete', gaps: [] },
+    women: { assessed: o.assessed !== false, met: !!o.met, noSex: o.noSex || 0, members: 10, women: 4, leaders: 2, altLeaders: 0 },
+    items: { eo: { s: o.eo || 'ok', v: '\u2713', why: '' } } };
+}
+
+test('the checklist filters pick out the work: not met, not formed, not in KCIS, sex blank', () => {
+  const c = context();
+  const rows = [
+    ckRow('P1', 'Met town', { met: true }),
+    ckRow('P1', 'Missed town', { met: false }),
+    ckRow('P1', 'Half town', { status: 'incomplete', met: true }),
+    ckRow('P2', 'Empty town', { vols: [], assessed: false, status: 'none' }),
+    ckRow('P2', 'Blank sex town', { met: true, noSex: 3 })
+  ];
+  const names = id => c.mrestCkFilter(rows, id).map(r => r.m.municipality);
+  assert.deepEqual(names('met'), ['Met town', 'Half town', 'Blank sex town']);
+  assert.deepEqual(names('notmet'), ['Missed town']);
+  assert.deepEqual(names('incomplete'), ['Half town'], 'members in KCIS but the composition is short');
+  assert.deepEqual(names('nokcis'), ['Empty town']);
+  assert.deepEqual(names('nosex'), ['Blank sex town']);
+  assert.deepEqual(names(''), rows.map(r => r.m.municipality), 'no chip leaves the table alone');
+  assert.deepEqual(names('nonsense'), rows.map(r => r.m.municipality), 'an unknown chip is ignored');
+  assert.equal(c.mrestCkFilterLabel('notmet'), 'Not met');
+  // A municipality with no members in KCIS is not counted as formed or unformed, only as missing.
+  assert.equal(c.mrestCkFilter(rows, 'incomplete').indexOf(rows[3]), -1);
+});
+
+test('the checklist sorts names A\u2013Z and every other column gaps first, reversing on a second click', () => {
+  const c = context();
+  const rows = [
+    ckRow('P2', 'Zeta', { met: true }),
+    ckRow('P1', 'Alpha', { met: false }),
+    ckRow('P1', 'Beta', { vols: [], assessed: false, status: 'none' }),
+    ckRow('P2', 'Gamma', { met: true, eo: 'pending' })
+  ];
+  const by = (sort, dir) => c.mrestCkOrder(rows, sort, dir).map(r => r.m.municipality);
+  assert.deepEqual(by('name', 1), ['Alpha', 'Beta', 'Gamma', 'Zeta']);
+  assert.deepEqual(by('name', -1), ['Zeta', 'Gamma', 'Beta', 'Alpha']);
+  assert.deepEqual(by('province', 1), ['Alpha', 'Beta', 'Gamma', 'Zeta']);
+  // KPI 1.10: not met first, then not assessed, then met.
+  assert.deepEqual(by('kpi', 1), ['Alpha', 'Beta', 'Gamma', 'Zeta']);
+  assert.deepEqual(by('kpi', -1), ['Gamma', 'Zeta', 'Beta', 'Alpha']);
+  // A column of the checklist itself: pending sits between the gaps and the ticks.
+  assert.equal(by('eo', 1)[0], 'Gamma', 'the pending EO comes before the ticks');
+  // No sort leaves the rows as the area gave them.
+  assert.deepEqual(by('', 1), ['Zeta', 'Alpha', 'Beta', 'Gamma']);
+  // Equal cells keep the province order rather than shuffling.
+  const tied = [ckRow('P2', 'B', { met: true }), ckRow('P1', 'A', { met: true })];
+  assert.deepEqual(c.mrestCkOrder(tied, 'kpi', 1).map(r => r.m.province), ['P1', 'P2']);
+  assert.equal(c.mrestCkRank('gap') < c.mrestCkRank('na') && c.mrestCkRank('na') < c.mrestCkRank('pending') && c.mrestCkRank('pending') < c.mrestCkRank('ok'), true);
+});
+
+test('the checklist table shows the chips, sortable headings, and the province beside the name once sorted', () => {
+  const c = context();
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'src/kpis.js'), 'utf8'), c, { filename: 'src/kpis.js' });
+  c.people = () => ({ mrest: [] });
+  c.baselineMunis = () => [{ province: 'Province A', municipality: 'Town A', barangays: 2 }, { province: 'Province B', municipality: 'Town B', barangays: 1 }];
+  c.kpiScopeLabel = s => s;
+  c.icon = () => ''; c.pctText = v => v === null ? '\u2014' : Math.round(v * 100) + '%';
+  c.profileReportCell = (l, v, x) => l + v + x; c.homeLabel = () => {};
+  const plain = c.mrestChecklistView('', '', '', '', 1);
+  // Every chip is offered with its own count, so the work is visible before the click.
+  assert.match(plain, /data-act="mrt-ck-filter" data-v="notmet"/);
+  assert.match(plain, /data-act="mrt-ck-filter" data-v="nokcis"[^>]*>Not in KCIS <b>2<\/b>/);
+  assert.match(plain, /data-act="mrt-ck-sort" data-v="name"/);
+  assert.match(plain, /data-act="mrt-ck-sort" data-v="kpi"/);
+  assert.match(plain, /Select a column heading to sort\./, 'the hint stands in for the reset until something is sorted');
+  // Unsorted, the table groups by province.
+  assert.match(plain, /class="prep-group"/);
+  const sorted = c.mrestChecklistView('', '', '', 'kpi', 1);
+  assert.doesNotMatch(sorted, /class="prep-group"/, 'a sorted table is one list');
+  assert.match(sorted, /<small class="muted">Province A<\/small>/, 'so the province moves beside the name');
+  assert.match(sorted, /aria-sort="ascending"/);
+  assert.match(sorted, /data-act="mrt-ck-sort" data-v="">Default order/);
+  const desc = c.mrestChecklistView('', '', '', 'kpi', -1);
+  assert.match(desc, /aria-sort="descending"/);
+  // A chip that matches nothing says which one it was.
+  const none = c.mrestChecklistView('', '', 'notmet', '', 1);
+  assert.match(none, /No municipality matches <b>Not met<\/b>\./);
+  assert.match(none, /0 of 2 municipalities shown/, 'and the count says how many were set aside');
+  // The figures above the table are the area\u2019s and do not move with the chip.
+  assert.match(none, /MResTs formed/);
+  assert.ok(none.indexOf('0 of 2 municipalities shown') !== -1 && plain.indexOf('2 municipalities') !== -1);
 });

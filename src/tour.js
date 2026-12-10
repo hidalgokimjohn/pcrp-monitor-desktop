@@ -182,7 +182,7 @@ var GUIDES = {
         body: '<p>A municipality meets it when at least 40% of its MResT members are women and at least 30% of those women are leaders. The card gives the share of municipalities that meet both.</p>' +
           '<p>It is tracking, not reporting: every MResT with members in KCIS is assessed, formed or not, and the note says how many of the formed ones meet it.</p>' },
       { target: '#kpi-mr-view', fallback: '[data-act="kpi-mr-view"]', before: function () { guideKpiSection('mrest', undefined, true); }, title: '12 \u00b7 The checklist behind it',
-        body: '<p><b>MResT checklist per municipality</b> opens the working: members, women, leaders and whether each rule is met, one row per municipality, searchable.</p>' +
+        body: '<p><b>MResT checklist per municipality</b> opens the working: members, women, leaders and whether each rule is met, one row per municipality. Search it, or use a chip — <b>Not met</b>, <b>Not formed</b>, <b>Not in KCIS</b>, <b>Sex blank</b> — each carrying its own count.</p><p>Any column heading sorts, gaps first, and the print and the CSV follow whatever the chips and the sort have left on screen.</p>' +
           '<p>That is where a municipality that looks short turns out to be missing sex on some members rather than missing women \u2014 the card counts those separately.</p>' },
       { title: 'That is the page',
         body: '<p>Read the card, open the breakdown, filter to below 70%, and you have the barangays to chase \u2014 with the manual reference for every figure you quote.</p>' +

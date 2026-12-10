@@ -686,21 +686,70 @@ function mrestNoSexWarning(rows, print) {
 function mrestCkStatusText(r) {
   return r.comp.status === 'complete' ? 'Formed' : r.comp.status === 'incomplete' ? 'Incomplete' : 'Not in KCIS';
 }
-/** The checklist table, on screen (links to each MResT) or for print. */
-function mrestChecklistTable(rows, print) {
-  var head = '<tr><th class="prep-pdm-name">Municipality</th><th>MResT</th><th title="KPI 1.10: both tests met">KPI 1.10</th>' + MREST_CK_ITEMS.map(function (x) {
-    return '<th title="' + attr(x[2]) + '">' + esc(x[1]) + '</th>';
-  }).join('') + '</tr>';
+/** Severity order for sorting a column: the work to do first, then what cannot be assessed yet. */
+function mrestCkRank(s) { return s === 'gap' ? 0 : s === 'na' ? 1 : s === 'pending' || s === 'warn' ? 2 : 3; }
+function mrestCkRowStatus(r) { return r.comp.status === 'complete' ? 'ok' : r.comp.status === 'incomplete' ? 'gap' : 'na'; }
+function mrestCkRowKpi(r) { return !r.women.assessed ? 'na' : r.women.met ? 'ok' : 'gap'; }
+/** The quick filters over the checklist, each shown with its own count so the work is visible before the click. */
+var MREST_CK_FILTERS = [
+  ['met', 'KPI 1.10 met', function (r) { return r.women.assessed && r.women.met; }],
+  ['notmet', 'Not met', function (r) { return r.women.assessed && !r.women.met; }],
+  ['incomplete', 'Not formed', function (r) { return !!r.vols.length && r.comp.status !== 'complete'; }],
+  ['nokcis', 'Not in KCIS', function (r) { return !r.vols.length; }],
+  ['nosex', 'Sex blank', function (r) { return r.women.noSex > 0; }]
+];
+function mrestCkFilterDef(id) { return MREST_CK_FILTERS.filter(function (x) { return x[0] === id; })[0] || null; }
+function mrestCkFilterLabel(id) { var f = mrestCkFilterDef(id); return f ? f[1] : ''; }
+function mrestCkFilter(rows, id) { var f = mrestCkFilterDef(id); return f ? rows.filter(f[2]) : rows; }
+/** Names sort as text; every other column sorts by how much work it needs, so a click lists the gaps first. */
+function mrestCkSortValue(r, key) {
+  if (key === 'name') return r.m.municipality.toLowerCase();
+  if (key === 'province') return r.m.province.toLowerCase() + '|' + r.m.municipality.toLowerCase();
+  if (key === 'status') return mrestCkRank(mrestCkRowStatus(r));
+  if (key === 'kpi') return mrestCkRank(mrestCkRowKpi(r));
+  var c = r.items[key];
+  return c ? mrestCkRank(c.s) : 9;
+}
+function mrestCkOrder(rows, sort, dir) {
+  if (!sort) return rows;
+  var d = dir === -1 ? -1 : 1;
+  return rows.slice().sort(function (a, b) {
+    var x = mrestCkSortValue(a, sort), y = mrestCkSortValue(b, sort);
+    if (x < y) return -d;
+    if (x > y) return d;
+    // Ties keep the province order, so an equal column never shuffles the table.
+    return (a.m.province + '|' + a.m.municipality).localeCompare(b.m.province + '|' + b.m.municipality);
+  });
+}
+/** The rows as the page is showing them: the area, the search, the chip and the sort. Print and CSV use it too. */
+function mrestCkShownRows(scope, search, filter, sort, dir) {
+  return mrestCkOrder(mrestCkFilter(mrestChecklistRows(scope, search), filter), sort, dir);
+}
+/** The checklist table, on screen (sortable, links to each MResT) or for print. */
+function mrestChecklistTable(rows, print, opts) {
+  var sort = opts && opts.sort ? opts.sort : '', dir = opts && opts.dir === -1 ? -1 : 1;
+  // Sorted by anything but the province, the table is one list and the province moves beside the name.
+  var grouped = !sort || sort === 'province';
+  function th(key, label, css, title) {
+    if (print) return '<th' + (css ? ' class="' + css + '"' : '') + (title ? ' title="' + attr(title) + '"' : '') + '>' + esc(label) + '</th>';
+    var on = sort === key;
+    return '<th scope="col" class="is-sortable' + (css ? ' ' + css : '') + '" aria-sort="' + (on ? (dir === 1 ? 'ascending' : 'descending') : 'none') + '">' +
+      '<button type="button" class="kpi-hh-sort" data-act="mrt-ck-sort" data-v="' + attr(key) + '" title="' + attr((title ? title + ' \u00b7 ' : '') + 'Sort by this column') + '">' +
+      esc(label) + '<i aria-hidden="true">' + (on ? (dir === 1 ? ' \u25b2' : ' \u25bc') : '') + '</i></button></th>';
+  }
+  var head = '<tr>' + th('name', 'Municipality', 'prep-pdm-name') + th('status', 'MResT', '') + th('kpi', 'KPI 1.10', '', 'KPI 1.10: both tests met') +
+    MREST_CK_ITEMS.map(function (x) { return th(x[0], x[1], '', x[2]); }).join('') + '</tr>';
   var province = null;
   var body = rows.map(function (r) {
     var m = r.m, out = '';
-    if (m.province !== province) { province = m.province; out += '<tr class="prep-group"><th colspan="' + (MREST_CK_ITEMS.length + 3) + '">' + esc(province) + '</th></tr>'; }
+    if (grouped && m.province !== province) { province = m.province; out += '<tr class="prep-group"><th colspan="' + (MREST_CK_ITEMS.length + 3) + '">' + esc(province) + '</th></tr>'; }
     var name = print ? esc(m.municipality) : '<button type="button" class="link" data-act="mrt-pick-muni" data-v="' + attr(m.province + '|' + m.municipality) + '" title="Open this MResT">' + esc(m.municipality) + '</button>';
-    var st = { s: r.comp.status === 'complete' ? 'ok' : r.comp.status === 'incomplete' ? 'gap' : 'na' };
-    var kpi = { s: !r.women.assessed ? 'na' : r.women.met ? 'ok' : 'gap' };
+    if (!grouped) name += ' <small class="muted">' + esc(m.province) + '</small>';
+    var st = { s: mrestCkRowStatus(r) };
+    var kpi = { s: mrestCkRowKpi(r) };
     return out + '<tr><th scope="row">' + name + '</th>' +
       '<td class="' + mrestCkCss(st) + '" title="' + attr(r.comp.gaps.join('; ')) + '">' + mrestCkStatusText(r) + '</td>' +
-      '<td class="' + mrestCkCss(kpi) + '">' + (!r.women.assessed ? '—' : r.women.met ? 'Met' : 'Not met') + '</td>' +
+      '<td class="' + mrestCkCss(kpi) + '">' + (!r.women.assessed ? '\u2014' : r.women.met ? 'Met' : 'Not met') + '</td>' +
       MREST_CK_ITEMS.map(function (x) { var c = r.items[x[0]]; return '<td class="' + mrestCkCss(c) + '" title="' + attr(x[2] + ': ' + c.why) + '">' + esc(c.v) + '</td>'; }).join('') + '</tr>';
   }).join('');
   return '<thead>' + head + '</thead><tbody>' + body + '</tbody>';
@@ -716,11 +765,26 @@ function mrestAltLeaderRadios() {
     '<label><input type="radio" name="mrest-alt-leader" data-act="mrt-alt-leader" value="on"' + (on ? ' checked' : '') + '> Count an alternate as a leader when the principal is a leader, whatever the alternate’s position <span class="tiny muted">(NPMO advisory · default)</span></label>' +
     '<label><input type="radio" name="mrest-alt-leader" data-act="mrt-alt-leader" value="off"' + (on ? '' : ' checked') + '> Do not count alternates as leaders</label></fieldset>';
 }
-/** KPI page: the MResT checklist per municipality for the area chosen there, with its search. */
-function mrestChecklistView(scope, search) {
-  var rows = mrestChecklistRows(scope, search), all = search ? mrestChecklistRows(scope, '') : rows, t = mrestChecklistTotals(rows);
-  var tools = isMunicipalUser() ? '' : '<div class="kpi-hh-tools"><label class="field psearch"><span class="sr-only">Find municipality</span><input id="kpi-mr-search" type="search" value="' + attr(search || '') + '" placeholder="Find municipality or province…"></label>' +
-    '<span class="tiny muted" aria-live="polite">' + (search ? n(rows.length) + ' of ' + n(all.length) + ' municipalities shown' : n(rows.length) + (rows.length === 1 ? ' municipality' : ' municipalities')) + '</span></div>';
+/** KPI page: the MResT checklist per municipality for the area chosen there, with its search, chips and sort. */
+function mrestChecklistView(scope, search, filter, sort, dir) {
+  var base = mrestChecklistRows(scope, search), all = search ? mrestChecklistRows(scope, '') : base;
+  filter = filter || ''; sort = sort || ''; dir = dir === -1 ? -1 : 1;
+  var rows = mrestCkOrder(mrestCkFilter(base, filter), sort, dir);
+  // The figures above the table are the area's, so a chip narrows the table without moving the KPI.
+  var t = mrestChecklistTotals(base);
+  var chips = MREST_CK_FILTERS.map(function (f) {
+    return profileChip('mrt-ck-filter', filter === f[0] ? '' : f[0], f[1], base.filter(f[2]).length, filter === f[0]);
+  }).join('');
+  var shown = search || filter ? n(rows.length) + ' of ' + n(all.length) + ' municipalities shown' : n(rows.length) + (rows.length === 1 ? ' municipality' : ' municipalities');
+  var tools = isMunicipalUser() ? '' : '<div class="kpi-hh-tools mrest-ck-tools">' +
+    '<label class="field psearch"><span class="sr-only">Find municipality</span><input id="kpi-mr-search" type="search" value="' + attr(search || '') + '" placeholder="Find municipality or province…"></label>' +
+    '<div class="pchips">' + chips + '</div>' +
+    '<span class="tiny muted" aria-live="polite">' + shown + '</span>' +
+    (sort ? '<button type="button" class="link" data-act="mrt-ck-sort" data-v="">Default order</button>' : '<span class="tiny muted">Select a column heading to sort.</span>') + '</div>';
+  var empty = '<tbody><tr><td class="empty-state">' + (filter && search
+    ? 'No municipality matches “' + esc(search) + '” under <b>' + esc(mrestCkFilterLabel(filter)) + '</b>.'
+    : filter ? 'No municipality matches <b>' + esc(mrestCkFilterLabel(filter)) + '</b>.'
+    : 'No municipality matches “' + esc(search || '') + '”.') + '</td></tr></tbody>';
   return '<section class="kpi-mr-view mrest-ck-card" id="kpi-mr-view" aria-label="MResT checklist per municipality">' +
     '<div class="card-head"><div><h3>MResT checklist per municipality · ' + esc(kpiScopeLabel(isMunicipalUser() ? 'm:' + homeKey() : scope)) + '</h3><div class="tiny">Composition (SM1 Section 3.1), encoding in KCIS, and KPI 1.10 Women’s Representation and Leadership. KPI 1.10 is assessed for every MResT with members in KCIS, formed or not, for tracking. Hover a cell for the details.</div></div>' +
       '<div class="row-actions"><button type="button" class="btn ghost btn-sm" data-act="mrt-ck-print">' + icon('file-text') + ' <span>Print report</span></button><button type="button" class="btn ghost btn-sm" data-act="mrt-ck-export">' + icon('download') + ' <span>Export CSV</span></button></div></div>' +
@@ -730,14 +794,18 @@ function mrestChecklistView(scope, search) {
       '<div><span>KPI 1.10 · Women’s representation &amp; leadership</span><strong>' + (t.rate === null ? 'Not assessed' : pctText(t.rate)) + '</strong><small>' + esc(mrestWomenKpiText(t)) + '</small></div>' +
       '<div><span>Women members</span><strong>' + (t.members ? pctText(t.women / t.members) : '—') + '</strong><small>' + n(t.women) + ' of ' + n(t.members) + ' members · ' + n(t.leaders) + ' women leaders' + (t.altLeaders ? ' (' + n(t.altLeaders) + ' alternates)' : '') + (t.noSex ? ' · ' + n(t.noSex) + ' with no sex in KCIS' : '') + '</small></div>' +
     '</div>' +
-    mrestNoSexWarning(rows, false) + tools + '<div class="table-wrap"><table class="grid mrest-ck">' + (rows.length ? mrestChecklistTable(rows, false) : '<tbody><tr><td class="empty-state">No municipality matches “' + esc(search || '') + '”.</td></tr></tbody>') + '</table></div>' +
+    mrestNoSexWarning(base, false) + tools + '<div class="table-wrap"><table class="grid mrest-ck">' + (rows.length ? mrestChecklistTable(rows, false, { sort: sort, dir: dir }) : empty) + '</table></div>' +
     '<p class="tiny muted" style="margin-top:8px"><span class="mrest-ck-key pdm-ok">✓ ok</span> <span class="mrest-ck-key pdm-low">gap</span> <span class="mrest-ck-key pdm-mid">pending</span> <span class="mrest-ck-key pdm-na">— not assessed</span> ' +
       'Leaders per SM7 (Indicator Documentation, p. 76): Mayor, Vice Mayor, SB members and the IPMR, Punong Barangays and the Liga president, LGU department heads, and CSO representatives (as CSO officers). MLGOO, nurses, staff and members with no position are not counted as leaders. ' + esc(mrestAltLeaderText(mrestAltLeaderOn())) + '. Members with no sex in KCIS are not counted as women.</p>' +
   '</section>';
 }
 /** Printed MResT checklist: KPI 1.10 and composition figures, the matrix, then what is missing per municipality. */
-function mrestChecklistReportHtml(area, search) {
-  var rows = mrestChecklistRows(area, search), t = mrestChecklistTotals(rows), scope = esc(kpiScopeLabel(isMunicipalUser() ? 'm:' + homeKey() : area)) + (search ? ' · ' + n(rows.length) + ' municipalities matching “' + esc(search) + '”' : '');
+function mrestChecklistReportHtml(area, search, filter, sort, dir) {
+  filter = filter || '';
+  var rows = mrestCkShownRows(area, search, filter, sort, dir);
+  // The report prints what the page is showing, and its heading says how it was narrowed.
+  var t = mrestChecklistTotals(rows), scope = esc(kpiScopeLabel(isMunicipalUser() ? 'm:' + homeKey() : area)) +
+    (search ? ' · matching “' + esc(search) + '”' : '') + (filter ? ' · ' + esc(mrestCkFilterLabel(filter)) : '');
   var src = LOADED.mrest ? 'MResT Profile · ' + esc(LOADED.mrest.file) : LOADED.volunteers ? 'Community Volunteer List (MResT rows)' : 'not imported';
   var strip = '<section class="prep-strip">' +
     profileReportCell('KPI 1.10 · Women’s representation &amp; leadership', t.rate === null ? '—' : pctText(t.rate), esc(mrestWomenKpiText(t)), t.rate !== null && t.rate < t.target ? 'prep-warn' : '') +
@@ -754,7 +822,7 @@ function mrestChecklistReportHtml(area, search) {
       '<p class="prep-meta">' + scope + ' · ' + n(rows.length) + ' municipalities · Pull date ' + esc(prefs().evalDate || today()) + ' · Printed ' + esc(today()) + '</p></div>' +
       '<div class="prep-sources"><p' + (LOADED.mrest || LOADED.volunteers ? '' : ' class="prep-muted"') + '>' + src + '</p></div></header>' +
     strip +
-    '<section class="prep-section"><h2>Checklist per municipality</h2><table class="prep-table prep-pdm mrest-ck-print">' + mrestChecklistTable(rows, true) + '</table>' + mrestNoSexWarning(rows, true) +
+    '<section class="prep-section"><h2>Checklist per municipality</h2><table class="prep-table prep-pdm mrest-ck-print">' + mrestChecklistTable(rows, true, { sort: sort, dir: dir }) + '</table>' + mrestNoSexWarning(rows, true) +
       '<p class="prep-legend"><b>Key</b> <span class="prep-pdm-key pdm-ok">ok</span> <span class="prep-pdm-key pdm-low">gap</span> <span class="prep-pdm-key pdm-mid">pending</span> <span class="prep-pdm-key pdm-na">—</span> no MResT member in KCIS; ? no MResT position encoded. ' +
       MREST_CK_ITEMS.map(function (x) { return '<b>' + esc(x[1]) + '</b> ' + esc(x[2]); }).join(' · ') + '.</p></section>' +
     '<section class="prep-section prep-checklist-sec"><h2>What to complete, per municipality</h2>' +
@@ -763,8 +831,8 @@ function mrestChecklistReportHtml(area, search) {
     '<footer class="prep-foot"><span>KPI 1.10 (SM7 §2.4, Component 1 indicator 9; Indicator Documentation p. 75–76): at least 40% women members, and at least 30% of the women in leadership roles. Assessed here for every MResT with members in KCIS, formed or not, for tracking; the official denominator is municipalities with organized MResTs. Membership is as encoded in KCIS, not yet checked against each Executive Order. Leaders: Mayor, Vice Mayor, SB members and the IPMR, Punong Barangays and the Liga president, LGU department heads and CSO representatives. ' + esc(mrestAltLeaderText(t.altRule)) + '.</span><span class="prep-foot-id">PCRP MResT checklist · ' + esc(scope) + '</span></footer>' +
   '</article>';
 }
-function mrestChecklistEmailSummary(area, search) {
-  var t = mrestChecklistTotals(mrestChecklistRows(area, search));
+function mrestChecklistEmailSummary(area, search, filter, sort, dir) {
+  var t = mrestChecklistTotals(mrestCkShownRows(area, search, filter, sort, dir));
   return ['- KPI 1.10 Women’s representation and leadership: ' + mrestWomenKpiText(t) + '.',
     '- MResTs formed: ' + n(t.formed) + ' of ' + n(t.munis) + ' (' + n(t.inKcis) + ' with members in KCIS).',
     '- Women members: ' + (t.members ? pctText(t.women / t.members) : 'not assessed') + ' (' + n(t.women) + ' of ' + n(t.members) + '); ' + n(t.leaders) + ' women leaders.',
@@ -772,16 +840,18 @@ function mrestChecklistEmailSummary(area, search) {
 }
 function mrestPrintChecklist() {
   var area = kpiScope(), search = KPI_UI.mrSearch || '', label = kpiScopeLabel(area);
+  var filter = KPI_UI.mrFilter || '', sort = KPI_UI.mrSort || '', dir = KPI_UI.mrDir;
   profileOpenPreview({ label: 'MResT checklist and KPI 1.10 · ' + label, prefKey: 'mrestChecklistPrint', orient: 'landscape',
-    render: function () { return mrestChecklistReportHtml(area, search); },
+    render: function () { return mrestChecklistReportHtml(area, search, filter, sort, dir); },
     title: 'PCRP MResT Checklist and KPI 1.10 - ' + label + ' - ' + (prefs().evalDate || today()),
-    summary: function () { return mrestChecklistEmailSummary(area, search); } });
+    summary: function () { return mrestChecklistEmailSummary(area, search, filter, sort, dir); } });
 }
-function mrestChecklistCsvRows(area, search) {
+function mrestChecklistCsvRows(area, search, filter, sort, dir) {
   var head = ['Province', 'Municipality', 'MResT status', 'KPI 1.10', 'Members', 'Women', 'Women share', 'Women leaders', 'Leaders share of women'];
   MREST_CK_ITEMS.forEach(function (x) { head.push(x[2]); });
   head.push('What to complete');
-  return [head].concat(mrestChecklistRows(area, search).map(function (r) {
+  // As it is on screen: the chip and the sort, not just the area and the search.
+  return [head].concat(mrestCkShownRows(area, search, filter, sort, dir).map(function (r) {
     var w = r.women, line = [r.m.province, r.m.municipality, mrestCkStatusText(r), !w.assessed ? 'Not assessed' : w.met ? 'Met' : 'Not met',
       w.members, w.women, w.share === null ? '' : pctText(w.share), w.leaders, w.leaderShare === null ? '' : pctText(w.leaderShare)];
     MREST_CK_ITEMS.forEach(function (x) { var c = r.items[x[0]]; line.push(c.s === 'na' ? 'Not assessed' : c.v + ' (' + c.why + ')'); });
@@ -1211,7 +1281,16 @@ function mrestClickAction(act, v, t, ev) {
   else if (act === 'mrt-matrix-filter') { MRT_STATE.matrixFilter = v; renderMrest(); }
   else if (act === 'mrt-pick-muni') { MRT_STATE.muni = v; if (STATE.page !== 'mrest') { go('mrest'); return; } renderMrest(); var mb = $('mrt-body'); if (mb && mb.scrollIntoView) mb.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
   else if (act === 'mrt-ck-print') mrestPrintChecklist();
-  else if (act === 'mrt-ck-export') downloadCsv('PCRP_MResT_checklist_' + stamp() + '.csv', csvOf(mrestChecklistCsvRows(kpiScope(), KPI_UI.mrSearch)));
+  else if (act === 'mrt-ck-sort') {
+    // Names sort A–Z, every other column lists its gaps first; a second click on the same heading reverses it.
+    if (v && KPI_UI.mrSort === v) KPI_UI.mrDir = KPI_UI.mrDir === -1 ? 1 : -1;
+    else { KPI_UI.mrSort = v || ''; KPI_UI.mrDir = 1; }
+    kpiPersist(); kpiRefreshMrestView();
+    var th = v && document.querySelector('[data-act="mrt-ck-sort"][data-v="' + v + '"]');
+    if (th) th.focus({ preventScroll: true });
+  }
+  else if (act === 'mrt-ck-filter') { KPI_UI.mrFilter = v || ''; kpiRefreshMrestView(); }
+  else if (act === 'mrt-ck-export') downloadCsv('PCRP_MResT_checklist' + (KPI_UI.mrFilter ? '_' + KPI_UI.mrFilter : '') + '_' + stamp() + '.csv', csvOf(mrestChecklistCsvRows(kpiScope(), KPI_UI.mrSearch, KPI_UI.mrFilter, KPI_UI.mrSort, KPI_UI.mrDir)));
   else if (act === 'mrt-toggle-org') { MRT_STATE.showOrgChart = !MRT_STATE.showOrgChart; renderMrest(); }
   else if (act === 'mrt-cluster') { MRT_STATE.clusterFilter = v; renderMrest(); }
   else if (act === 'mrt-reset') { MRT_STATE.clusterFilter = 'all'; MRT_STATE.search = ''; renderMrest(); }

@@ -4448,7 +4448,8 @@ button.pcheck-cell:focus-visible { outline:2px solid var(--accent,#164bca); outl
 /* Column headings sort the table. */
 .kpi-hh-table thead th[aria-sort] { padding:0; }
 .kpi-hh-sort { display:block; width:100%; padding:4px 8px; border:0; background:transparent; font:inherit; letter-spacing:inherit; text-transform:inherit; color:inherit; text-align:inherit; cursor:pointer; }
-.kpi-hh-sort:hover, .kpi-hh-table th[aria-sort="ascending"] .kpi-hh-sort, .kpi-hh-table th[aria-sort="descending"] .kpi-hh-sort { color:var(--accent); }
+.kpi-hh-sort:hover, .kpi-hh-table th[aria-sort="ascending"] .kpi-hh-sort, .kpi-hh-table th[aria-sort="descending"] .kpi-hh-sort,
+.mrest-ck th[aria-sort="ascending"] .kpi-hh-sort, .mrest-ck th[aria-sort="descending"] .kpi-hh-sort { color:var(--accent); }
 .kpi-hh-sort:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
 .kpi-hh-sort i { font-style:normal; }
 .kpi-hh-table .kpi-hh-prov { width:16%; min-width:130px; color:var(--text-muted); }
@@ -4784,6 +4785,12 @@ th.num .sfm-sort { justify-content:flex-end; }
 .mrest-ck-kpis small { font-size:11.5px; color:var(--text-muted); }
 table.grid.mrest-ck th, table.grid.mrest-ck td { padding:5px 6px; font-size:12px; }
 table.grid.mrest-ck thead th { white-space:nowrap; text-align:center; cursor:help; }
+/* A sortable heading is the button itself, so the cell gives it the padding and the pointer. */
+table.grid.mrest-ck thead th.is-sortable { padding:0; cursor:default; }
+table.grid.mrest-ck thead th.is-sortable .kpi-hh-sort { padding:5px 6px; text-align:center; white-space:nowrap; }
+table.grid.mrest-ck thead th.is-sortable:first-child .kpi-hh-sort { text-align:left; }
+.mrest-ck-tools { align-items:center; }
+.mrest-ck tbody th small { margin-left:6px; font-weight:400; font-size:11px; color:var(--text-muted); }
 table.grid.mrest-ck thead th:first-child { text-align:left; }
 table.grid.mrest-ck td { text-align:center; white-space:nowrap; font-family:var(--font-mono); font-size:11.5px; cursor:help; }
 table.grid.mrest-ck tbody th { text-align:left; white-space:nowrap; font-weight:600; }

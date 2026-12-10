@@ -1,5 +1,6 @@
 // Official PCRP KPIs only: SM7 section 2.4, Results Matrix and Indicator Documentation.
-var KPI_UI = { scope: '', stage: 1, section: 'households', hhView: '', hhSort: '', hhDir: 1, hhSearch: '', hhBelow: false, mrView: false, mrSearch: '' };
+var KPI_UI = { scope: '', stage: 1, section: 'households', hhView: '', hhSort: '', hhDir: 1, hhSearch: '', hhBelow: false,
+  mrView: false, mrSearch: '', mrSort: '', mrDir: 1, mrFilter: '' };
 var KPI_HH_VIEWS = { municipal: 'Municipal level', barangay: 'Barangay level' };
 var KPI_RESTORED = false;
 var KPI_SECTIONS = { households: 'Household participation', mrest: 'MResTs (KPI 1.10, institutionalization)' };
@@ -28,8 +29,11 @@ function kpiRestore() {
   KPI_UI.hhSort = typeof saved.hhSort === 'string' && /^(name|province|BA\d+)?$/.test(saved.hhSort) ? saved.hhSort : '';
   KPI_UI.hhDir = saved.hhDir === -1 ? -1 : 1;
   KPI_UI.mrView = saved.mrView === true;
+  // The checklist sort is remembered; its search and chip start clear each session, as the breakdown's do.
+  KPI_UI.mrSort = typeof saved.mrSort === 'string' ? saved.mrSort : '';
+  KPI_UI.mrDir = saved.mrDir === -1 ? -1 : 1;
 }
-function kpiPersist() { var p = prefs(); p.kpiDashboard = Object.assign({}, KPI_UI); delete p.kpiDashboard.hhSearch; delete p.kpiDashboard.hhBelow; delete p.kpiDashboard.mrSearch; savePrefs(p); }
+function kpiPersist() { var p = prefs(); p.kpiDashboard = Object.assign({}, KPI_UI); delete p.kpiDashboard.hhSearch; delete p.kpiDashboard.hhBelow; delete p.kpiDashboard.mrSearch; delete p.kpiDashboard.mrFilter; savePrefs(p); }
 function openKpiPage(section, municipality, scope) {
   kpiRestore();
   KPI_UI.section = kpiSection(section);
@@ -162,7 +166,7 @@ function kpiRefreshHouseholdView() {
 /** Redraws only the MResT checklist (its search), leaving the cards and the page scroll alone. */
 function kpiRefreshMrestView() {
   var el = $('kpi-mr-view'); if (!el || !KPI_UI.mrView || typeof mrestChecklistView !== 'function') return;
-  el.outerHTML = mrestChecklistView(kpiScope(), KPI_UI.mrSearch);
+  el.outerHTML = mrestChecklistView(kpiScope(), KPI_UI.mrSearch, KPI_UI.mrFilter, KPI_UI.mrSort, KPI_UI.mrDir);
   refreshIcons($('kpi-mr-view')); kpiBindMrestSearch();
 }
 function kpiBindMrestSearch() { if (typeof bindSearch === 'function') bindSearch('kpi-mr-search', function (value) { KPI_UI.mrSearch = value; kpiRefreshMrestView(); }); }
@@ -376,7 +380,7 @@ function renderKpis() {
       var viewButton = '<button type="button" class="btn ghost btn-sm kpi-card-view" data-act="kpi-hh-view" data-v="' + (KPI_UI.hhView ? '' : scope.indexOf('m:') === 0 ? 'barangay' : 'municipal') + '" aria-expanded="' + !!KPI_UI.hhView + '" aria-controls="kpi-hh-view">' + (KPI_UI.hhView ? 'Hide breakdown' : 'View by municipality &amp; barangay') + '</button>';
       var content = '<div class="kpi-group-heading"><h2>' + esc(g.label) + '</h2><button class="btn ghost btn-sm" data-act="kpi-target" data-v="' + g.target + '">' + (scope.indexOf('p:') === 0 ? 'Choose municipality →' : 'Open monitoring →') + '</button></div>' + (g.empty ? '<div class="msg info">' + esc(g.empty) + (households ? ' ' + viewButton : '') + '</div>' : '') + '<div class="grid-kpi kpi-dashboard-grid">' + g.cards.map(function (c) {
         return '<article class="kpi kpi-dashboard-card' + (c.value === null ? ' is-unassessed' : '') + (c.note ? ' is-partial' : '') + '" data-metric="' + c.id + '"><h3 class="kpi-label">' + esc(c.label) + '</h3><div class="kpi-value">' + (c.value === null ? 'Not assessed' : esc(typeof c.value === 'number' ? n(c.value) : c.value)) + '</div>' + (c.note ? '<p class="kpi-note" role="note">⚠ ' + esc(c.note) + '</p>' : '') + '<p class="kpi-sub">' + esc(c.detail) + '</p><p class="tiny muted">' + esc(c.source) + '</p>' + (households ? viewButton : '') + (mrest && c.id === 'mrestWomen' ? mrButton : '') + '</article>';
-      }).join('') + '</div>' + (households && KPI_UI.hhView ? kpiHouseholdView(data, KPI_UI.hhView) : '') + (mrest && KPI_UI.mrView ? mrestChecklistView(scope, KPI_UI.mrSearch) : '');
+      }).join('') + '</div>' + (households && KPI_UI.hhView ? kpiHouseholdView(data, KPI_UI.hhView) : '') + (mrest && KPI_UI.mrView ? mrestChecklistView(scope, KPI_UI.mrSearch, KPI_UI.mrFilter, KPI_UI.mrSort, KPI_UI.mrDir) : '');
       return '<section class="kpi-group">' + content + '</section>';
     }).join('');
   kpiPersist(); refreshIcons(body); kpiBindHouseholdSearch(); kpiBindMrestSearch();
