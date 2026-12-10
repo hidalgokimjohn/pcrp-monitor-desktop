@@ -269,3 +269,96 @@ test('the guides adapt to the scope, to findings not yet built, and to what is m
   [5, 6, 7].forEach(i => assert.equal(typeof g[i].body, 'function', 'profile step ' + (i + 1) + ' body is dynamic'));
   assert.equal(typeof c.GUIDES.region.steps[1].body, 'function');
 });
+
+// A step that highlights nothing is the failure this guards: every step with a target must say
+// what it needs on screen, because the page it describes has several states.
+function profileContext() {
+  const c = context();
+  c.STATE = { page: 'profile', computed: true };
+  c.PROFILE_STATE = { municipality: '', home: 'movmap', activity: '', barangay: '', stage: 1, view: 'status' };
+  c.renders = 0;
+  c.profilePersist = () => {};
+  c.renderMunicipalityProfile = () => { c.renders++; };
+  c.profileIndex = () => ({ base: { muniList: [{ province: 'Agusan del Norte', municipality: 'Las Nieves' }, { province: 'Surigao del Sur', municipality: 'Lianga' }] } });
+  c.openMunicipalityProfile = key => {
+    c.PROFILE_STATE.municipality = key; c.PROFILE_STATE.barangay = ''; c.renders++; return true;
+  };
+  c.ACTS = { MREST: { code: 'MREST', label: 'MResT formation', level: 'Municipal', rows: [1] },
+    BA1: { code: 'BA1', label: '1st Barangay Assembly', level: 'Barangay', rows: [1, 2] } };
+  c.profileValidate = () => c.PROFILE_STATE.municipality ? { byCode: c.ACTS } : null;
+  c.profileStageActivities = () => [c.ACTS.MREST, c.ACTS.BA1];
+  c.profileSelectActivity = code => {
+    c.PROFILE_STATE.activity = code; c.PROFILE_STATE.home = 'sequence'; c.PROFILE_STATE.barangay = ''; c.PROFILE_STATE.view = 'status'; c.renders++;
+  };
+  return c;
+}
+
+test('every guide step with a target says what it needs on screen first', () => {
+  const c = context();
+  ['region', 'profile'].forEach(id => {
+    const steps = c.GUIDES[id].steps;
+    steps.forEach((s, i) => {
+      if (!s.target) return;   // the intro and the closing card are centred on purpose
+      assert.equal(typeof s.before, 'function', id + ' step ' + (i + 1) + ' must set its view up');
+    });
+  });
+});
+
+test('the municipality guide opens a municipality, leaves a barangay, and picks a barangay-level activity', () => {
+  const c = profileContext();
+  // Nothing open: it opens the first monitored municipality rather than describing an empty page.
+  c.guideOpenMunicipality();
+  assert.equal(c.PROFILE_STATE.municipality, 'Agusan del Norte|Las Nieves');
+  // One already open is left alone.
+  c.PROFILE_STATE.municipality = 'Surigao del Sur|Lianga';
+  c.guideOpenMunicipality();
+  assert.equal(c.PROFILE_STATE.municipality, 'Surigao del Sur|Lianga');
+  // A barangay drill-down hides the municipality views, so it steps back out.
+  c.PROFILE_STATE.barangay = 'surigao del sur|lianga|poblacion';
+  c.guideOpenMunicipality();
+  assert.equal(c.PROFILE_STATE.barangay, '');
+  // The sequence steps need the Activities view.
+  c.PROFILE_STATE.home = 'cvmap';
+  c.guideSequenceView();
+  assert.equal(c.PROFILE_STATE.home, 'sequence');
+  // The barangay table needs a barangay-level activity: a municipal one is swapped out.
+  c.PROFILE_STATE.activity = 'MREST';
+  c.guideBarangayActivity();
+  assert.equal(c.PROFILE_STATE.activity, 'BA1');
+  // One that is already barangay-level is kept.
+  c.guideBarangayActivity();
+  assert.equal(c.PROFILE_STATE.activity, 'BA1');
+});
+
+test('the municipality guide puts the user back where they were', () => {
+  const c = profileContext();
+  c.PROFILE_STATE = { municipality: 'Surigao del Sur|Lianga', home: 'cvmap', activity: 'MREST', barangay: 'x', stage: 1, view: 'checklist' };
+  const g = c.GUIDES.profile;
+  g.enter();
+  // The walk moves them about.
+  c.guideBarangayActivity();
+  assert.equal(c.PROFILE_STATE.home, 'sequence');
+  assert.equal(c.PROFILE_STATE.activity, 'BA1');
+  assert.equal(c.PROFILE_STATE.barangay, '');
+  g.leave();
+  assert.deepEqual({ m: c.PROFILE_STATE.municipality, h: c.PROFILE_STATE.home, a: c.PROFILE_STATE.activity, b: c.PROFILE_STATE.barangay, v: c.PROFILE_STATE.view },
+    { m: 'Surigao del Sur|Lianga', h: 'cvmap', a: 'MREST', b: 'x', v: 'checklist' });
+  assert.equal(c.GUIDE_PROFILE_AT, null);
+  // Nothing imported yet: it changes nothing rather than throwing.
+  const empty = profileContext();
+  empty.profileIndex = () => ({ base: { muniList: [] } });
+  empty.guideOpenMunicipality();
+  assert.equal(empty.PROFILE_STATE.municipality, '');
+});
+
+test('a highlight that has drifted wholly out of view counts as off-screen, a tall one does not', () => {
+  const c = context();
+  c.window.innerHeight = 768;
+  const box = (top, bottom) => ({ getBoundingClientRect: () => ({ top, bottom, height: bottom - top, width: 200 }) });
+  assert.equal(c.guideOffScreen(box(-300, -50)), true, 'scrolled above the viewport');
+  assert.equal(c.guideOffScreen(box(900, 950)), true, 'scrolled below the viewport');
+  assert.equal(c.guideOffScreen(box(700, 900)), false, 'partly visible at the bottom');
+  assert.equal(c.guideOffScreen(box(-100, 200)), false, 'partly visible at the top');
+  assert.equal(c.guideOffScreen(box(-300, 1200)), false, 'a section taller than the viewport');
+  assert.equal(c.guideOffScreen({ getBoundingClientRect: () => ({ top: 0, bottom: 0, height: 0, width: 0 }) }), false, 'an element with no box');
+});

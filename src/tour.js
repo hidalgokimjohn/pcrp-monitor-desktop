@@ -94,38 +94,40 @@ var GUIDES = {
   profile: {
     title: 'How to read a municipality profile',
     blurb: 'Inside one municipality: the activity sequence, the barangays, the evidence and the report.',
+    enter: function () { GUIDE_PROFILE_AT = guideProfilePlace(); },
+    leave: function () { guideProfileRestore(GUIDE_PROFILE_AT); GUIDE_PROFILE_AT = null; },
     steps: [
       { title: 'One municipality, step by step',
         body: '<p><b>Show findings</b> lands you on this page, and this guide follows one municipality from there: where it stands, one activity, the barangays behind it, and the evidence behind a single cell.</p>' +
-          '<p>For all municipalities at once \u2014 the checklist matrix, the list and the swimlane \u2014 use <b>How to read the region-wide views</b>.</p>' +
+          '<p>It opens a municipality if none is open and moves between the views as it goes; your own place comes back when the guide closes. For all municipalities at once, use <b>How to read the region-wide views</b>.</p>' +
           '<p class="guide-keys">Use <b>Next</b> and <b>Back</b>, or the \u2190 \u2192 keys. <b>Esc</b> closes the guide.</p>' },
       { target: '#tab-profile', before: function () { guideGoProfile(); }, title: 'Where the page lives',
         body: function () { return guideProfileWhere(); } },
-      { target: '.profile-band', fallback: '.pdir-table', before: function () { guideGoProfile(); }, title: '1 \u00b7 Where this municipality stands',
+      { target: '.profile-band', fallback: '.pdir-table', before: function () { guideOpenMunicipality(); }, title: '1 \u00b7 Where this municipality stands',
         body: function () { return guideProfileBand(); } },
-      { target: '.profile-home-tabs', title: '2 \u00b7 Three views of this municipality',
+      { target: '.profile-home-tabs', before: function () { guideOpenMunicipality(); }, title: '2 \u00b7 Three views of this municipality',
         body: '<p><b>Activities</b> walks the CRIP sequence one activity at a time. <b>Activity &amp; MOV checklist</b> is the whole stage on one grid, barangays down and requirements across. <b>Volunteer checklist</b> is the committees per barangay.</p>' +
           '<p>Each keeps its own filters and remembers where you were when you come back.</p>' },
-      { target: '.pstepper-card', title: '3 \u00b7 The activity sequence',
+      { target: '.pstepper-card', before: function () { guideSequenceView(); }, title: '3 \u00b7 The activity sequence',
         body: '<p>One step per activity in this stage, each with a donut for encoding and, where configured, one for MOVs. The page opens on the first activity with outstanding work rather than on sequence 1.</p>' +
           '<p>Municipal activities (MResT, MRP, the appraisal) are filed against the municipality; the rest are counted per barangay.</p>' },
-      { target: '.profile-view-tabs', title: '4 \u00b7 Encoding status, or the MOV checklist',
+      { target: '.profile-view-tabs', before: function () { guideBarangayActivity(); }, title: '4 \u00b7 Encoding status, or the MOV checklist',
         body: function () {
           return '<p><b>Barangay Encoding Status</b> is the operational table: encoding, attendees, committees, household quorum, dates and follow-up. <b>Activity &amp; MOV checklist</b> turns the same barangays into one tick-box grid of required documents.</p>' +
             guideProfileMovNote() + guideProfileLevelNote();
         } },
-      { target: '.pchips', fallback: '.pfilters', title: '5 \u00b7 Narrow the list',
+      { target: '.pchips', fallback: '.pfilters', before: function () { guideBarangayActivity(); }, title: '5 \u00b7 Narrow the list',
         body: function () { return '<p>Each quick filter carries its own count, so you can see how many barangays are affected before you click. They combine with the barangay search and the sort.</p>' +
           '<p>The totals above the table are the full activity target and do not change when you filter.</p>' + guideProfileLevelNote(); } },
-      { target: '[data-act="profile-cell"]', fallback: '.profile-grid-wrap', title: '6 \u00b7 Open the evidence behind a cell',
+      { target: '[data-act="profile-cell"]', fallback: '.profile-grid-wrap', before: function () { guideBarangayActivity(); }, title: '6 \u00b7 Open the evidence behind a cell',
         body: function () { return '<p>Every cell in both views is a button. Click one to open the evidence panel for that barangay and activity.</p>' +
           '<p>The panel shows the attendance and household counts with the KCIS records they came from, and <b>Inspect MOV checklist</b> switches to the documents: which requirement each uploaded file answers, with its upload date.</p>' + guideProfileLevelNote(); } },
-      { target: '[data-act="profile-barangay"]', fallback: '.profile-grid-wrap', title: '7 \u00b7 One barangay across every activity',
+      { target: '[data-act="profile-barangay"]', fallback: '.profile-grid-wrap', before: function () { guideBarangayActivity(); }, title: '7 \u00b7 One barangay across every activity',
         body: '<p>A barangay name opens its own profile: every activity of the stage for that barangay alone, with encoding, attendees, dates and each MOV document.</p>' +
           '<p>That is the view to open before ringing the ACT about one place. The breadcrumb takes you back to the municipality.</p>' },
-      { target: '[data-act="profile-dqa"]', fallback: '.profile-main-title', title: '8 \u00b7 From a gap to the findings',
+      { target: '[data-act="profile-dqa"]', fallback: '.profile-main-title', before: function () { guideSequenceView(); }, title: '8 \u00b7 From a gap to the findings',
         body: '<p><b>DQA findings</b> opens the DQA audit for this municipality, filtered to the activity you are on, and offers a link back. <b>Export this view</b> saves the table as it is filtered, as CSV.</p>' },
-      { target: '[data-act="profile-print"]', fallback: '.profile-controls', title: '9 \u00b7 Print the report',
+      { target: '[data-act="profile-print"]', fallback: '.profile-controls', before: function () { guideOpenMunicipality(); }, title: '9 \u00b7 Print the report',
         body: '<p><b>Print report</b> builds the municipality report \u2014 the progress bar, the activities and the outstanding work \u2014 with a preview first, so you can check it before printing or sending it as PDF.</p>' },
       { title: 'That is the page',
         body: '<p>Where it stands, then one activity, then the barangays behind it, then the evidence behind one cell. Work down the chips and the quick filters and you have the follow-up list for the ACT.</p>' +
@@ -134,7 +136,8 @@ var GUIDES = {
   }
 };
 var GUIDE_ORDER = ['import', 'region', 'profile'];
-var GUIDE_DIR_VIEW = '';   // the user's own region view, put back when the region guide closes
+var GUIDE_DIR_VIEW = '';
+var GUIDE_PROFILE_AT = null;   // the municipality, view and activity the user had open   // the user's own region view, put back when the region guide closes
 var GUIDE_RUN = null;   // { id, i, el: { spot, card, shade }, timer }
 
 function guideDone(id) { var g = (prefs().guides || {}); return !!g[id]; }
@@ -181,6 +184,58 @@ function guideGoDirectory(view) {
   guideGoProfile();
   if (typeof PROFILE_STATE !== 'undefined' && PROFILE_STATE && PROFILE_STATE.municipality) return;   // leave the user's municipality alone
   guideDirView(view);
+}
+/**
+ * The steps below the band all live inside one municipality, so the guide opens one rather than
+ * describing controls that are not on screen. It keeps the user's own place and puts it back on leave.
+ */
+function guideOpenMunicipality() {
+  guideGoProfile();
+  if (typeof PROFILE_STATE === 'undefined' || !PROFILE_STATE) return;
+  if (PROFILE_STATE.municipality) { guideLeaveBarangay(); return; }
+  var list = typeof profileIndex === 'function' ? profileIndex().base.muniList : null;
+  if (!list || !list.length || typeof openMunicipalityProfile !== 'function') return;   // nothing imported yet
+  openMunicipalityProfile(list[0].province + '|' + list[0].municipality);
+}
+/** A barangay drill-down replaces the municipality's own views, so the guide steps back out of it. */
+function guideLeaveBarangay() {
+  if (typeof PROFILE_STATE === 'undefined' || !PROFILE_STATE || !PROFILE_STATE.barangay) return;
+  PROFILE_STATE.barangay = '';
+  guideProfileRender();
+}
+/** The Activities view, where the sequence card and the activity itself are drawn. */
+function guideSequenceView() {
+  guideOpenMunicipality();
+  if (typeof PROFILE_STATE === 'undefined' || !PROFILE_STATE || PROFILE_STATE.home === 'sequence') return;
+  PROFILE_STATE.home = 'sequence';
+  guideProfileRender();
+}
+/** The barangay table exists only on a barangay-level activity, so the guide selects one. */
+function guideBarangayActivity() {
+  guideSequenceView();
+  var model = typeof profileValidate === 'function' ? profileValidate() : null;
+  if (!model || typeof profileSelectActivity !== 'function') return;
+  var open = PROFILE_STATE.activity && model.byCode[PROFILE_STATE.activity];
+  if (open && open.level !== 'Municipal') return;
+  var acts = typeof profileStageActivities === 'function' ? profileStageActivities(model) : [];
+  var pick = acts.filter(function (a) { return a.level !== 'Municipal' && a.rows && a.rows.length; })[0];
+  if (pick) profileSelectActivity(pick.code);
+}
+function guideProfileRender() {
+  if (typeof profilePersist === 'function') profilePersist();
+  if (typeof renderMunicipalityProfile === 'function') renderMunicipalityProfile();
+}
+/** Where the user was before the guide moved them. */
+function guideProfilePlace() {
+  if (typeof PROFILE_STATE === 'undefined' || !PROFILE_STATE) return null;
+  return { municipality: PROFILE_STATE.municipality, home: PROFILE_STATE.home, activity: PROFILE_STATE.activity,
+    barangay: PROFILE_STATE.barangay, view: PROFILE_STATE.view };
+}
+function guideProfileRestore(at) {
+  if (!at || typeof PROFILE_STATE === 'undefined' || !PROFILE_STATE) return;
+  PROFILE_STATE.municipality = at.municipality; PROFILE_STATE.home = at.home; PROFILE_STATE.activity = at.activity;
+  PROFILE_STATE.barangay = at.barangay; PROFILE_STATE.view = at.view;
+  guideProfileRender();
 }
 /** The nav tab is disabled until the findings are built, and is named for the user's scope. */
 function guideProfileWhere() {
@@ -244,6 +299,12 @@ function guidePlace(rect, card, view) {
   if (rect.left - gap - card.w >= pad) return { top: clampedTop, left: rect.left - gap - card.w, side: 'left' };
   return { top: rect.bottom < pad ? pad : maxTop, left: left, side: 'over' };
 }
+/** True when the highlight has drifted wholly out of view, so the card would point off-screen. */
+function guideOffScreen(el) {
+  var r = el.getBoundingClientRect(), h = window.innerHeight || 0;
+  if (!r.height && !r.width) return false;
+  return r.bottom < 8 || r.top > h - 8;
+}
 function guideTarget(step) {
   if (!step) return null;
   var el = typeof step.target === 'function' ? step.target() : step.target ? document.querySelector(step.target) : null;
@@ -300,6 +361,10 @@ function guidePosition() {
   if (target && target !== GUIDE_RUN.target) {
     GUIDE_RUN.target = target;
     if (target.scrollIntoView) target.scrollIntoView({ block: 'center', inline: 'nearest' });
+  } else if (target && guideOffScreen(target) && target.scrollIntoView) {
+    // The highlight has left the screen — a re-render restoring the page's own scroll, a resize, or
+    // the user scrolling away. The card would then point at nothing, so bring its subject back.
+    target.scrollIntoView({ block: 'center', inline: 'nearest' });
   }
   var view = { w: window.innerWidth, h: window.innerHeight }, rect = null;
   if (target) {
