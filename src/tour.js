@@ -133,11 +133,67 @@ var GUIDES = {
         body: '<p>Where it stands, then one activity, then the barangays behind it, then the evidence behind one cell. Work down the chips and the quick filters and you have the follow-up list for the ACT.</p>' +
           '<p>Open this guide again any time from <b>Guides</b> in the header.</p>' }
     ]
+  },
+  kpi: {
+    title: 'How to read the KPI page',
+    blurb: 'The official PCRP indicators: what each figure counts, and how to get from a low one to the barangay behind it.',
+    enter: function () { GUIDE_KPI_AT = guideKpiPlace(); },
+    leave: function () { guideKpiRestore(GUIDE_KPI_AT); GUIDE_KPI_AT = null; },
+    steps: [
+      { title: 'The numbers you report',
+        body: '<p>Every other page is about encoding and evidence. This one is the result: the PCRP indicators as the <b>SM7 Monitoring and Evaluation</b> manual defines them, with the page and section each one comes from.</p>' +
+          '<p>This guide opens each section and table as it goes; your own place comes back when it closes.</p>' +
+          '<p class="guide-keys">Use <b>Next</b> and <b>Back</b>, or the \u2190 \u2192 keys. <b>Esc</b> closes the guide.</p>' },
+      { target: '#tab-kpis', before: function () { guideGoKpis(); }, title: 'Where the page lives',
+        body: function () { return guideKpiWhere(); } },
+      { target: '.kpi-controls', fallback: '.kpi-section-tabs', before: function () { guideGoKpis(); }, title: '1 \u00b7 The area and the pull date',
+        body: function () { return guideKpiScope(); } },
+      { target: '#stage-switch', before: function () { guideGoKpis(); }, title: '2 \u00b7 Which assemblies the rate covers',
+        body: '<p>The header <b>Stage</b> switch chooses the barangay assemblies behind the household figures: Stage 1 is the 1st BA, Stage 2 the 2nd and 3rd. The MResT indicators are the same in every stage.</p>' +
+          '<p>Each rate is that assembly on its own. They are not added up into an annual result, so do not read two stages as a total.</p>' },
+      { target: '.kpi-section-tabs', before: function () { guideGoKpis(); }, title: '3 \u00b7 Two sections',
+        body: '<p><b>Household participation</b> is Component 1: how many listed households were represented at the assemblies. <b>MResTs</b> is institutionalization, including KPI 1.10 on women in the resilience teams.</p>' +
+          '<p>The page opens on the section you last used.</p>' },
+      { target: '.kpi-dashboard-card', fallback: '.kpi-section-tabs', before: function () { guideKpiSection('households'); }, title: '4 \u00b7 How to read a card',
+        body: function () {
+          return '<p>Each card is one indicator: the figure, then what it was computed from, then the manual reference \u2014 SM7 section, Results Matrix and Indicator Documentation pages \u2014 so the number can be defended in a review.</p>' +
+            '<p><b>Not assessed</b> means the evidence for it is not imported, not that the result is zero. A \u26a0 note means the figure is partial: it names how many barangays are missing complete household counts and left out of the rate.</p>' +
+            guideKpiDataNote() + guideKpiStageNote();
+        } },
+      { target: '[data-act="kpi-target"]', fallback: '.kpi-group-heading', before: function () { guideKpiSection('households'); }, title: '5 \u00b7 From a figure to the work behind it',
+        body: '<p><b>Open monitoring</b> leaves the indicator and goes to the page where the gap is actually fixed \u2014 the municipality profile for household participation, the MResT page for the teams.</p>' +
+          '<p>With a province chosen it reads <b>Choose municipality</b> instead, since the profile works one municipality at a time.</p>' },
+      { target: '[data-act="kpi-hh-view"]', fallback: '.kpi-dashboard-card', before: function () { guideKpiSection('households', ''); }, title: '6 \u00b7 Open the breakdown',
+        body: '<p>A regional rate tells you there is a problem, not where. <b>View by municipality &amp; barangay</b> opens the same figure split out, every barangay assembly across the top, all stages at once.</p>' +
+          '<p>Opening it from one municipality starts at barangay level; from a province or the region it starts at municipal level.</p>' },
+      { target: '.kpi-hh-head', fallback: '.kpi-hh-view', before: function () { guideKpiSection('households', 'municipal'); }, title: '7 \u00b7 Municipal level, or barangay level',
+        body: '<p><b>Municipal level</b> pools each municipality into one row per assembly \u2014 the shortlist of places to ring. <b>Barangay level</b> opens every barangay under its municipality, which is the list the ACT works from.</p>' +
+          '<p>Green meets the 70% target. A total pools only the barangays that reported, and the heading says how many that was.</p>' },
+      { target: '.kpi-hh-tools', fallback: '.kpi-hh-view', before: function () { guideKpiSection('households', 'barangay'); }, title: '8 \u00b7 Narrow it, then sort it',
+        body: '<p>The search matches barangay, municipality or province. <b>Below 70% only</b> carries its own count, so you see how many fall short before you click it \u2014 that filter is the follow-up list.</p>' +
+          '<p>Any column heading sorts: rates highest first, names A\u2013Z, and a second click reverses it. <b>Default order</b> puts it back.</p>' },
+      { target: '.kpi-hh-wrap', fallback: '.kpi-hh-view', before: function () { guideKpiSection('households', 'barangay'); }, title: '9 \u00b7 Reading a cell',
+        body: '<p>Each cell is households represented over households listed, for that barangay and that assembly. Hover one for the two counts it came from.</p>' +
+          '<p>\u25cb is no household counts at all, \u25d0 incomplete counts, and \u2013 means the barangay is not in that assembly\u2019s target \u2014 the 2nd and 3rd BA cover the Stage 2 prioritized barangays only.</p>' },
+      { target: '[data-act="kpi-hh-print"]', fallback: '.row-actions', before: function () { guideKpiSection('households', 'barangay'); }, title: '10 \u00b7 Print it or export it',
+        body: '<p><b>Print report</b> builds the breakdown as a report, with a preview first and the counts printed under each rate, so it can go out as PDF. <b>Export this table</b> saves it as it is filtered and sorted.</p>' +
+          '<p><b>Export this section</b> up in the controls saves the cards instead of the table.</p>' },
+      { target: '[data-metric="mrestWomen"]', fallback: '.kpi-section-tabs', before: function () { guideKpiSection('mrest', undefined, false); }, title: '11 \u00b7 KPI 1.10, women in the MResTs',
+        body: '<p>A municipality meets it when at least 40% of its MResT members are women and at least 30% of those women are leaders. The card gives the share of municipalities that meet both.</p>' +
+          '<p>It is tracking, not reporting: every MResT with members in KCIS is assessed, formed or not, and the note says how many of the formed ones meet it.</p>' },
+      { target: '#kpi-mr-view', fallback: '[data-act="kpi-mr-view"]', before: function () { guideKpiSection('mrest', undefined, true); }, title: '12 \u00b7 The checklist behind it',
+        body: '<p><b>MResT checklist per municipality</b> opens the working: members, women, leaders and whether each rule is met, one row per municipality, searchable.</p>' +
+          '<p>That is where a municipality that looks short turns out to be missing sex on some members rather than missing women \u2014 the card counts those separately.</p>' },
+      { title: 'That is the page',
+        body: '<p>Read the card, open the breakdown, filter to below 70%, and you have the barangays to chase \u2014 with the manual reference for every figure you quote.</p>' +
+          '<p>Open this guide again any time from <b>Guides</b> in the header.</p>' }
+    ]
   }
 };
-var GUIDE_ORDER = ['import', 'region', 'profile'];
-var GUIDE_DIR_VIEW = '';
-var GUIDE_PROFILE_AT = null;   // the municipality, view and activity the user had open   // the user's own region view, put back when the region guide closes
+var GUIDE_ORDER = ['import', 'region', 'profile', 'kpi'];
+var GUIDE_DIR_VIEW = '';   // the user's own region view, put back when the region guide closes
+var GUIDE_PROFILE_AT = null;   // the municipality, view and activity the user had open
+var GUIDE_KPI_AT = null;   // the KPI section, breakdown and area the user had open
 var GUIDE_RUN = null;   // { id, i, el: { spot, card, shade }, timer }
 
 function guideDone(id) { var g = (prefs().guides || {}); return !!g[id]; }
@@ -236,6 +292,63 @@ function guideProfileRestore(at) {
   PROFILE_STATE.municipality = at.municipality; PROFILE_STATE.home = at.home; PROFILE_STATE.activity = at.activity;
   PROFILE_STATE.barangay = at.barangay; PROFILE_STATE.view = at.view;
   guideProfileRender();
+}
+function guideGoKpis() {
+  if (typeof STATE !== 'undefined' && STATE.page !== 'kpis' && typeof go === 'function') go('kpis');
+}
+function guideKpiRender() {
+  if (typeof kpiPersist === 'function') kpiPersist();
+  if (typeof renderKpis === 'function') renderKpis();
+}
+/**
+ * The KPI page holds two sections and two foldable tables, so each step opens the one it describes.
+ * Pass hhView or mrView only where the step needs that table open or shut.
+ */
+function guideKpiSection(section, hhView, mrView) {
+  guideGoKpis();
+  if (typeof KPI_UI === 'undefined') return;
+  KPI_UI.section = typeof kpiSection === 'function' ? kpiSection(section) : section;
+  if (hhView !== undefined) KPI_UI.hhView = hhView;
+  if (mrView !== undefined) KPI_UI.mrView = !!mrView;
+  guideKpiRender();
+}
+/** Which section, table and area the user had open before the guide moved them. */
+function guideKpiPlace() {
+  if (typeof KPI_UI === 'undefined') return null;
+  return { section: KPI_UI.section, hhView: KPI_UI.hhView, mrView: KPI_UI.mrView,
+    scope: KPI_UI.scope, hhSearch: KPI_UI.hhSearch, hhBelow: KPI_UI.hhBelow };
+}
+function guideKpiRestore(at) {
+  if (!at || typeof KPI_UI === 'undefined') return;
+  KPI_UI.section = at.section; KPI_UI.hhView = at.hhView; KPI_UI.mrView = at.mrView;
+  KPI_UI.scope = at.scope; KPI_UI.hhSearch = at.hhSearch; KPI_UI.hhBelow = at.hhBelow;
+  guideKpiRender();
+}
+/** The KPI tab is disabled until the findings are built. */
+function guideKpiWhere() {
+  var ready = typeof STATE !== 'undefined' && STATE.computed;
+  return '<p><b>KPI</b> in the header carries the official PCRP indicators from the SM7 Monitoring and Evaluation manual — the numbers reported upward. The other tabs are the encoding and the evidence behind them.</p>' +
+    (ready ? '' : '<p class="guide-note">It is switched off until you press <b>Show findings</b> on Import &amp; Data.</p>');
+}
+/** Names the area control the user actually has: a municipal scope is fixed. */
+function guideKpiScope() {
+  var own = typeof isMunicipalUser === 'function' && isMunicipalUser();
+  return '<p>' + (own
+    ? 'Your scope is fixed to your own municipality, shown as a pill rather than a chooser.'
+    : '<b>Area</b> sets what every figure on the page covers: the whole region, one province, or one municipality. It is remembered between sessions.') + '</p>' +
+    '<p><b>Pull date</b> is the evaluation date the figures were computed for, not the date you are reading them. <b>Export this section</b> saves the cards you can see as CSV.</p>';
+}
+/** The rates are blank until the imports are in. */
+function guideKpiDataNote() {
+  var tracker = typeof LOADED !== 'undefined' && LOADED.activityTracker && typeof STATE !== 'undefined' && STATE.computed;
+  return tracker ? '' : '<p class="guide-note">Every rate reads <b>Not assessed</b> until the Activity Tracker and the BA Household Participation export are imported.</p>';
+}
+/** Stage 3 holds no barangay assembly, so the household section is empty there. */
+function guideKpiStageNote() {
+  var stage = typeof STATE !== 'undefined' ? STATE.stage : 1;
+  var codes = typeof profileQuorumCodes === 'function' ? profileQuorumCodes(stage) : null;
+  if (codes && codes.length) return '';
+  return '<p class="guide-note">You are on <b>Stage ' + esc(String(stage)) + '</b>, which holds no barangay assembly, so this section has no rate. Switch to Stage 1 or Stage 2 in the header to see one.</p>';
 }
 /** The nav tab is disabled until the findings are built, and is named for the user's scope. */
 function guideProfileWhere() {

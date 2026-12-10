@@ -21,7 +21,7 @@ function context() {
 
 test('the import guide walks scope, files, pull date, findings and saving, each step with a title and text', () => {
   const c = context(), g = c.GUIDES.import;
-  assert.deepEqual(Array.from(c.GUIDE_ORDER), ['import', 'region', 'profile']);
+  assert.deepEqual(Array.from(c.GUIDE_ORDER), ['import', 'region', 'profile', 'kpi']);
   assert.equal(g.steps.length, 10);
   g.steps.forEach((s, i) => { assert.ok(s.title, 'step ' + (i + 1) + ' has a title'); assert.ok(c.guideText(s.body).length > 40, 'step ' + (i + 1) + ' explains something'); });
   assert.deepEqual(Array.from(g.steps, s => typeof s.target === 'string' ? s.target : s.target ? 'fn' : ''),
@@ -157,10 +157,11 @@ test('the app loads the guides and offers them in the header and the import card
 // Both profile guides point at the page's own markup, so a renamed class or id fails here
 // rather than leaving a step highlighting nothing.
 const PROFILE_SOURCES = ['src/app.html', 'src/profile-core.js', 'src/profile-views.js', 'src/profile-checklists.js',
-  'src/profile-directory.js', 'src/municipality-profile.js'].map(f => fs.readFileSync(path.join(ROOT, f), 'utf8')).join(' ');
+  'src/profile-directory.js', 'src/municipality-profile.js', 'src/kpis.js', 'src/mrest.js'].map(f => fs.readFileSync(path.join(ROOT, f), 'utf8')).join(' ');
 function emitted(selector) {
   if (selector.charAt(0) === '#') return PROFILE_SOURCES.includes('id="' + selector.slice(1) + '"');
   if (selector.charAt(0) === '.') return PROFILE_SOURCES.includes(selector.slice(1));
+  if (selector.slice(0, 14) === '[data-metric="') return PROFILE_SOURCES.includes("'" + selector.slice(14, -2) + "'");
   if (selector.slice(0, 11) === '[data-act="') {
     const act = selector.slice(11, -2);
     return PROFILE_SOURCES.includes('data-act="' + act + '"') || PROFILE_SOURCES.includes("profileButton('" + act + "'");
@@ -199,9 +200,9 @@ test('the region guide walks the matrix, the list and the swimlane, and is hidde
   assert.ok(g.when());
   c.isMunicipalUser = () => true;
   assert.ok(!g.when());
-  assert.deepEqual(Array.from(c.guideMenuIds()), ['import', 'profile']);
+  assert.deepEqual(Array.from(c.guideMenuIds()), ['import', 'profile', 'kpi']);
   c.isMunicipalUser = () => false;
-  assert.deepEqual(Array.from(c.guideMenuIds()), ['import', 'region', 'profile']);
+  assert.deepEqual(Array.from(c.guideMenuIds()), ['import', 'region', 'profile', 'kpi']);
 });
 
 test('the region guide switches the view as it walks and puts the original one back', () => {
@@ -295,7 +296,7 @@ function profileContext() {
 
 test('every guide step with a target says what it needs on screen first', () => {
   const c = context();
-  ['region', 'profile'].forEach(id => {
+  ['region', 'profile', 'kpi'].forEach(id => {
     const steps = c.GUIDES[id].steps;
     steps.forEach((s, i) => {
       if (!s.target) return;   // the intro and the closing card are centred on purpose
@@ -361,4 +362,69 @@ test('a highlight that has drifted wholly out of view counts as off-screen, a ta
   assert.equal(c.guideOffScreen(box(-100, 200)), false, 'partly visible at the top');
   assert.equal(c.guideOffScreen(box(-300, 1200)), false, 'a section taller than the viewport');
   assert.equal(c.guideOffScreen({ getBoundingClientRect: () => ({ top: 0, bottom: 0, height: 0, width: 0 }) }), false, 'an element with no box');
+});
+
+test('the KPI guide walks both sections, the household breakdown and the MResT checklist', () => {
+  const c = context();
+  const g = c.GUIDES.kpi;
+  assert.equal(g.title, 'How to read the KPI page');
+  assert.equal(g.steps.length, 15);
+  checkSteps(c, g, 'kpi');
+  assert.deepEqual(Array.from(targetsOf(g)), [
+    '', '#tab-kpis', '.kpi-controls', '#stage-switch', '.kpi-section-tabs', '.kpi-dashboard-card',
+    '[data-act="kpi-target"]', '[data-act="kpi-hh-view"]', '.kpi-hh-head', '.kpi-hh-tools', '.kpi-hh-wrap',
+    '[data-act="kpi-hh-print"]', '[data-metric="mrestWomen"]', '#kpi-mr-view', ''
+  ]);
+  // Every user has KPIs, municipal scope included.
+  assert.equal(g.when, undefined);
+  assert.ok(Array.from(c.guideMenuIds()).includes('kpi'));
+  assert.deepEqual(Array.from(c.GUIDE_ORDER), ['import', 'region', 'profile', 'kpi']);
+});
+
+test('the KPI guide opens the section and table each step describes, and puts the page back', () => {
+  const c = context();
+  c.STATE = { page: 'kpis', computed: true, stage: 1 };
+  c.KPI_UI = { scope: 'p:Surigao del Sur', section: 'mrest', hhView: '', mrView: false, hhSearch: 'lianga', hhBelow: true };
+  c.renders = 0;
+  c.kpiPersist = () => {};
+  c.renderKpis = () => { c.renders++; };
+  c.kpiSection = x => (x === 'mrest' || x === 'volunteers' ? 'mrest' : 'households');
+  const g = c.GUIDES.kpi;
+  g.enter();
+  // The household steps bring that section and its breakdown forward.
+  c.guideKpiSection('households', 'barangay');
+  assert.equal(c.KPI_UI.section, 'households');
+  assert.equal(c.KPI_UI.hhView, 'barangay');
+  assert.ok(c.renders > 0);
+  // The MResT steps open the checklist; the breakdown is left as it is.
+  c.guideKpiSection('mrest', undefined, true);
+  assert.equal(c.KPI_UI.section, 'mrest');
+  assert.equal(c.KPI_UI.mrView, true);
+  assert.equal(c.KPI_UI.hhView, 'barangay');
+  g.leave();
+  assert.deepEqual({ s: c.KPI_UI.section, h: c.KPI_UI.hhView, m: c.KPI_UI.mrView, sc: c.KPI_UI.scope, q: c.KPI_UI.hhSearch, b: c.KPI_UI.hhBelow },
+    { s: 'mrest', h: '', m: false, sc: 'p:Surigao del Sur', q: 'lianga', b: true });
+  assert.equal(c.GUIDE_KPI_AT, null);
+});
+
+test('the KPI guide says what is missing: no imports, and a stage with no assembly', () => {
+  const c = context();
+  c.STATE = { page: 'kpis', computed: false, stage: 3 };
+  c.LOADED = {};
+  c.isMunicipalUser = () => false;
+  c.profileQuorumCodes = stage => (stage === 3 ? [] : ['BA1']);
+  // The tab is off and the rates are blank until the findings are built.
+  assert.ok(c.guideKpiWhere().includes('Show findings'));
+  assert.ok(c.guideKpiDataNote().includes('Not assessed'));
+  // Stage 3 holds no barangay assembly.
+  assert.ok(c.guideKpiStageNote().includes('Stage 3'));
+  // With the imports in and a stage that has one, neither note appears.
+  c.STATE = { page: 'kpis', computed: true, stage: 1 };
+  c.LOADED = { activityTracker: { rows: 10 } };
+  assert.equal(c.guideKpiDataNote(), '');
+  assert.equal(c.guideKpiStageNote(), '');
+  assert.ok(!c.guideKpiWhere().includes('Show findings'));
+  // A municipal scope is told its area is fixed, not that it can choose one.
+  c.isMunicipalUser = () => true;
+  assert.ok(c.guideKpiScope().includes('fixed to your own municipality'));
 });
