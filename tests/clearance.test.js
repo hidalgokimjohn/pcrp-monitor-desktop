@@ -197,3 +197,16 @@ test('a PEA answers for the whole municipality like an AC, plus the volunteer te
   assert.equal(c.clearanceRoleTitle('PEA'), 'PEA (Encoder)');
   assert.match(c.clearancePromissoryText(bad, '2026-12-16'), /PEA \(Encoder\) assigned to the Municipality of Town, Prov.*encode the volunteer teams in KCIS/);
 });
+
+test('the verdict is about whether the work is complete, not about signing', () => {
+  const c = context();
+  // The tool reports the finding; signing stays the approver&rsquo;s decision, so it never tells anyone to sign.
+  assert.equal(c.CLEARANCE_VERDICT.sign.label, 'CLEARED');
+  assert.equal(c.CLEARANCE_VERDICT['do-not-sign'].label, 'NOT CLEARED');
+  assert.equal(c.CLEARANCE_VERDICT['cannot-assess'].label, 'CANNOT ASSESS');
+  Object.keys(c.CLEARANCE_VERDICT).forEach(k => {
+    assert.doesNotMatch(c.CLEARANCE_VERDICT[k].label, /SIGN/i, k + ' does not tell anyone whether to sign');
+  });
+  // The keys stay as they are: saved staff rows carry them.
+  assert.deepEqual(Array.from(Object.keys(c.CLEARANCE_VERDICT)), ['sign', 'do-not-sign', 'cannot-assess']);
+});

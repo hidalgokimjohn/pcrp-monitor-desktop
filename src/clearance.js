@@ -10,8 +10,8 @@ var CLEARANCE_MODES = [['full', 'Complete', 'Basic details, attendees and MOVs']
 var CLEARANCE_DEFAULT_FULL = ['MREST', 'BA1', 'PROFILE', 'WALK', 'MAP', 'FGD', 'BPRVA', 'MRP', 'BDC', 'BA2', 'TR_CSPMC', 'SPDW', 'BA3'];
 var CLEARANCE_DEFAULT_BASIC = ['TDR'];
 var CLEARANCE_VERDICT = {
-  sign: { label: 'SIGN', text: 'All covered activities are complete.', css: 'good' },
-  'do-not-sign': { label: 'DO NOT SIGN', text: 'Some covered activities are lacking.', css: 'bad' },
+  sign: { label: 'CLEARED', text: 'All covered activities are complete.', css: 'good' },
+  'do-not-sign': { label: 'NOT CLEARED', text: 'Some covered activities are lacking.', css: 'bad' },
   'cannot-assess': { label: 'CANNOT ASSESS', text: '', css: 'warn' }
 };
 
@@ -93,7 +93,7 @@ function clearanceEvaluate(model, person, rules, asOf, cv) {
 }
 
 // ---------------- Promissory note ----------------
-// When a clearance cannot be signed yet, the staff member may commit to complete the lacking items by a date.
+// When a staff member is not cleared yet, they may commit to complete the lacking items by a date.
 var CLEARANCE_PN_DAYS = 7;
 function clearanceRoleTitle(role) { return role === 'AC' ? 'Area Coordinator' : role === 'PEA' ? 'PEA (Encoder)' : 'Community Empowerment Facilitator'; }
 function clearanceAddDays(iso, days) {
