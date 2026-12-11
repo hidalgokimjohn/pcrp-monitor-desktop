@@ -1,18 +1,20 @@
 {
-  "version": "2.16.1",
-  "releaseDate": "2026-11-24",
-  "title": "Caraga PCRP Progress Tracker Tool v2.16.1",
+  "version": "2.17.0",
+  "releaseDate": "2026-12-11",
+  "title": "Caraga PCRP Progress Tracker Tool v2.17.0",
   "minAppVersion": "2.0.0",
   "downloadUrl": "https://raw.githubusercontent.com/hidalgokimjohn/pcrp-monitor-desktop/main/dist/PCRP%20Encoding%20and%20Data%20Quality%20Assessment%20Tool.html",
   "releaseUrl": "https://github.com/hidalgokimjohn/pcrp-monitor-desktop",
-  "fileSize": "1599 KB",
+  "fileSize": "1674 KB",
   "notes": [
-    "Reads the new KCIS committee names in the Community Volunteer List (Barangay SFM Sub-Committee, Municipal SFM Committee)",
-    "SFM page: import the SFM Masterlist to see open entries and records to fix, and write a status memorandum",
-    "Import the KCIS BA Household Participation export for barangay assembly attendance and household participation",
-    "KPI tab computes household participation even when some barangays have no counts, with a Partial note",
-    "The 1st BA now needs six MOVs, including the BDC resolutions forming the BResT and the SFMSC",
-    "MOV upload dates in the evidence panel and the Excel export",
-    "Activity & MOV checklist opens with where each municipality is in the CRIP activities"
+    "Guides in the header walks you through importing, the region-wide directory, one municipality and the KPI page, opening each view as it describes it",
+    "Reports in the header lists every printable report, with the page it comes from and what is still missing for the ones you cannot print yet",
+    "ACT Clearance decides whether a CEF, an AC or a PEA has finished the activities their clearance covers, and prints it with a promissory note for anyone not cleared yet",
+    "Import the KCIS MResT Profile to check each MResT against KPI 1.10, with the checklist sortable and filtered by met, not met, not formed, not in KCIS and blank sex",
+    "Household participation broken down by municipality and barangay, with search, sorting and a filter for barangays below the 70% target",
+    "Fully complete sits beside Overall in the Activity & MOV checklist: the figure measured the same way for every municipality, and the one the table ranks on",
+    "Every report opens a preview where you set paper, orientation, margins and scale before printing, saving as PDF or attaching to an email",
+    "Stage 2 MOV requirements tracked, the renumbered KCIS MOV types read, and the Stage 3 activities mapped ahead of the field work",
+    "The volunteer teams each activity forms appear as their own columns, so a team never encoded is visible beside the activity that should have formed it"
   ]
 }

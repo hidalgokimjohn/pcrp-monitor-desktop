@@ -29,11 +29,32 @@ S.changelogSearch = '';
 
 var CHANGELOG_DATA = [
   {
-    version: '2.16.1',
-    date: 'November 24, 2026',
+    version: '2.17.0',
+    date: 'December 11, 2026',
     tag: 'Latest Release',
     tagColor: 'bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-700',
     spotlight: true,
+    items: [
+      { type: 'feature', label: 'Guides: walkthroughs inside the tool', text: 'Guides in the header walks you through the tool one page at a time: importing the KCIS exports, the region-wide municipality directory, one municipality\u2019s profile, and how to read the KPI page. Each step opens the view it is describing, so you follow along in your own data rather than in a picture of it.' },
+      { type: 'feature', label: 'Reports: every printout in one place', text: 'Reports in the header lists all six printable reports with the page each comes from. A report you can print opens its preview straight from the menu; one you cannot yet says what is missing \u2014 build the findings, import an export, open a municipality, pick a volunteer \u2014 and takes you to the page that fixes it.' },
+      { type: 'feature', label: 'ACT Clearance', text: 'A Clearance page decides whether a CEF, an AC or a PEA (encoder) has finished the activities their clearance covers, reading the same checks as the Municipality Profile. Prints the clearance with the M&amp;E Unit header and signature blocks, and a promissory note with a due date for anyone not cleared yet.' },
+      { type: 'feature', label: 'MResT from the KCIS MResT Profile', text: 'Import the MResT Profile export to see each municipality\u2019s MResT against KPI 1.10 \u2014 at least 40% women members and at least 30% of those women in leadership \u2014 with alternates counted as leaders when the principal leads. The checklist sorts, filters by met, not met, not formed, not in KCIS and blank sex, and the print and CSV follow what is on screen.' },
+      { type: 'feature', label: 'Household participation breakdown', text: 'The KPI page breaks household participation down by municipality and by barangay, with search, sorting, a filter for barangays below the 70% target, and its own printable report.' },
+      { type: 'feature', label: 'Fully complete in the region checklist', text: 'The Activity &amp; MOV checklist now carries Fully complete beside Overall: activity targets that are encoded, have attendees and have every required MOV attached. It is the one figure measured the same way for every municipality, so the table ranks on it and the printed report and CSV carry it. Overall, beside it, averages the separate rates and gives partial credit.' },
+      { type: 'feature', label: 'Printing and emailing reports', text: 'The municipality report, the region-wide Activity &amp; MOV checklist, the household participation breakdown and the MResT checklist each open a preview where you set paper, orientation, margins and scale before printing, saving as PDF or attaching to an email.' },
+      { type: 'feature', label: 'Stage 2 MOVs and Stage 3 activities', text: 'Stage 2 MOV requirements are tracked and the renumbered KCIS MOV types are read. The Stage 3 activities are mapped ahead of the field work, and Settings shows the KCIS activity prerequisite map.' },
+      { type: 'enhancement', label: 'Volunteer teams in the checklists', text: 'The volunteer teams each activity forms \u2014 the MResT, each barangay\u2019s BResT and SFMSC, the CSPMC and its sub-committees \u2014 appear as their own columns in both Activity &amp; MOV checklists and on the activity page, so a team that was never encoded is visible beside the activity that should have formed it.' },
+      { type: 'fix', label: 'Clearance says CLEARED or NOT CLEARED', text: 'The clearance verdict reported whether to sign. It now reports whether the work is complete \u2014 CLEARED or NOT CLEARED \u2014 and leaves signing to the approver, in the banner, the staff list, the printed form and the email alike.' },
+      { type: 'enhancement', label: 'Each progress figure says what it measures', text: 'The Municipality Profile\u2019s progress figures are labelled with what they count, so the strict all-or-nothing figure and the averaged one are no longer mistaken for each other.' },
+      { type: 'enhancement', label: 'Rebuilt internals', text: 'The three largest files were split into one module per page and per concern, behind a single page registry and action dispatcher. The build now refuses to publish on a duplicate function name, an unclaimed action or a module left out, and the in-app update checker was retired.' }
+    ]
+  },
+  {
+    version: '2.16.1',
+    date: 'November 24, 2026',
+    tag: 'Previous Release',
+    tagColor: 'bg-slate-100 text-slate-800 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+    spotlight: false,
     items: [
       { type: 'fix', label: 'New KCIS Committee Names', text: 'The Community Volunteer List now reads the committee names KCIS uses since November 2026: Barangay SFM Sub-Committee (formerly Stakeholders Feedback Mechanism Sub Committee) and Municipal SFM Committee. Without this, every barangay showed its SFMSC as not encoded. Older exports still read the same.', page: 'people', pageLabel: 'People' }
     ]

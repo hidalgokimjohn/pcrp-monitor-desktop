@@ -1,10 +1,21 @@
-# Caraga PCRP Progress Tracker Tool (v2.16.1)
+# Caraga PCRP Progress Tracker Tool (v2.17.0)
 
 **KALAHI-CIDSS PCRP · Caraga Region Offline Field Console**
 
 One offline file, `dist/PCRP Encoding and Data Quality Assessment Tool.html`, that displays the Encoding Monitor's analytics, compliance scorecards, and findings for KCIS exports you drop into it. Double-click it to open it in Microsoft Edge, Google Chrome, or any modern browser; it requires zero internet and no installation. Files are processed entirely in-memory on the computer and never uploaded to any remote server.
 
 ---
+
+## What's New in v2.17.0
+
+- 🧭 **Guides:** in-app walkthroughs for importing, the region-wide directory, one municipality and the KPI page. Each step opens the view it describes.
+- 🗂️ **Reports menu:** every printable report in one place, with the page it comes from and what is missing for the ones not ready.
+- ✅ **ACT Clearance:** whether a CEF, an AC or a PEA has finished their covered activities, printed with signature blocks, plus a promissory note for anyone not cleared yet.
+- 👥 **MResT from KCIS:** each MResT against KPI 1.10 (≥40% women members, ≥30% of those women leading), with a sortable, filterable checklist whose print and CSV follow the screen.
+- 🏠 **Household participation:** broken down by municipality and barangay, searchable and sortable, with a below-70% filter and its own report.
+- 📊 **Fully complete:** beside Overall in the Activity & MOV checklist — the one figure measured the same way for every municipality, and what the table ranks on.
+- 🖨️ **Print previews:** paper, orientation, margins and scale set before printing, saving as PDF or emailing.
+- 🧱 **Stage 2 MOVs and Stage 3 activities** tracked and mapped.
 
 ## What's New in v2.16.1
 
