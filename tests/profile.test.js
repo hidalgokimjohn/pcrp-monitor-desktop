@@ -296,8 +296,9 @@ test('printed Activity & MOV checklist: the table as shown, split into blocks th
  c.PROFILE_DIR.format='frac';c.PROFILE_DIR.search='';c.PROFILE_DIR.mshow='all';c.PROFILE_DIR.msort='high';
  const a4={paper:'a4',orient:'landscape',margin:'normal',scale:100};
  const html=c.profileDirMatrixReportHtml(a4);
- assert.match(html,/<h1>Activity &amp; MOV checklist<\/h1>/);assert.match(html,/Stage 1 · \d+ municipalities · Highest Overall first · Values as done\/target/);
- assert.match(html,/<span>Region overall \(average\)<\/span><strong[^>]*>\d+%<\/strong><small>Average of Encoded, With attendees and MOVs submitted · \d+ of \d+ municipalities at 100%<\/small>/,'the strip carries the region figures');
+ assert.match(html,/<h1>Activity &amp; MOV checklist<\/h1>/);assert.match(html,/Stage 1 · \d+ municipalities · Most fully complete first · Values as done\/target/);
+ assert.match(html,/<span>Region overall \(average\)<\/span><strong[^>]*>\d+%<\/strong><small>Average of Encoded, With attendees and MOVs submitted<\/small>/,'the strip carries the region figures');
+ assert.match(html,/<span>Region fully complete<\/span><strong[^>]*>\d+%<\/strong><small>\d+ of \d+ activity targets complete · \d+ of \d+ municipalities at 100%<\/small>/,'and the count of municipalities with everything done sits on the strict figure');
  assert.match(html,/<table class="prep-table prep-pdm">/);assert.match(html,/<th rowspan="2" class="prep-pdm-overall">Overall<\/th>/);
  assert.match(html,/<tr><th scope="row">Town<small>Province A<\/small><\/th>/,'ranked rows name the province');
  assert.match(html,/<td class="pdm-[a-z]+ prep-pdm-first">1\/2<\/td>/);assert.match(html,/>2\/12<\/td>/);assert.match(html,/<tr class="prep-pdm-total"><th scope="row">Region total<\/th>/);
@@ -315,8 +316,8 @@ test('printed Activity & MOV checklist: the table as shown, split into blocks th
  assert.match(f,/>50%<\/td>/);assert.match(f,/Total shown/);
  const lines=Array.from(c.profileDirMatrixEmailSummary());
  // Fully complete leads, then the average: the email says which figure can be compared.
- assert.match(lines[0],/^- Shown fully complete: \d+% \(\d+ of \d+ activity targets complete\)$/);
- assert.match(lines[1],/^- Shown overall \(average\): \d+% \(\d+ of 1 municipalities at 100%\)$/);assert.match(lines.join('\n'),/- Encoded: \d+% \(\d+ of \d+\)/);assert.match(lines.join('\n'),/matching “province a”: 1 of 2/);
+ assert.match(lines[0],/^- Shown fully complete: \d+% \(\d+ of \d+ activity targets complete; \d+ of 1 municipalities at 100%\)$/);
+ assert.match(lines[1],/^- Shown overall \(average\): \d+% \(Average of [^)]+\)$/);assert.match(lines.join('\n'),/- Encoded: \d+% \(\d+ of \d+\)/);assert.match(lines.join('\n'),/matching “province a”: 1 of 2/);
  c.PROFILE_DIR.search='nowhere';assert.match(c.profileDirMatrixReportHtml(a4),/No municipalities match “nowhere”/);
  c.PROFILE_DIR.search='';c.PROFILE_DIR.msort='high';c.PROFILE_DIR.format='frac';
 });
@@ -332,7 +333,7 @@ test('checklist summary, below-100% filter and the row orders work on the same f
  assert.match(html,/<i class="pdm-bar" aria-hidden="true"><b style="width:\d+%">/);
  const table=h=>h.slice(h.indexOf('<table'));
  // The list opens with the highest Overall on top: no province groups, the province named on each row.
- assert.equal(c.PROFILE_DIR.msort,'high');assert.match(html,/data-act="profile-dir-matrix-sort" data-v="high" aria-pressed="true">Highest first/);
+ assert.equal(c.PROFILE_DIR.msort,'high');assert.match(html,/data-act="profile-dir-matrix-sort" data-v="high" aria-pressed="true">Most complete first/);
  assert.doesNotMatch(html,/class="pdm-prov"/);assert.match(html,/pdm-table pdm-ranked/);assert.match(html,/<span class="pdm-sub">Province A<\/span>/);
  assert.ok(table(html).indexOf('data-v="Province A|Town"')<table(html).indexOf('data-v="Province B|Town"'));
  // Lowest first puts the weakest on top.
@@ -345,11 +346,12 @@ test('checklist summary, below-100% filter and the row orders work on the same f
  assert.ok(table(html).indexOf('data-v="Province A|Town"')<table(html).indexOf('data-v="Province B|Town"'));
  // In either ranked order a municipality that is not assessed stays last.
  const rates={'Province A|Town':null,'Province B|Town':0.4},keep=c.profileDirMatrixValues;
- c.profileDirMatrixValues=(m,code)=>{const v=keep(m,code);if(v&&v.overall&&rates[m.key]===null)v.overall={...v.overall,assessed:false};return v;};
+ c.profileDirMatrixValues=(m,code)=>{const v=keep(m,code);if(v&&v.overall&&rates[m.key]===null){v.overall={...v.overall,assessed:false};v.complete={...v.complete,assessed:false};}return v;};
  for(const order of ['high','low']){c.PROFILE_DIR.msort=order;html=c.profileDirMatrixHtml(all,all);assert.ok(table(html).indexOf('data-v="Province B|Town"')<table(html).indexOf('data-v="Province A|Town"'),order);}
  c.profileDirMatrixValues=keep;c.PROFILE_DIR.msort='low';
  // A municipality at 100% leaves the below-100% list, and the footer then totals only what is shown.
- const done=all[0].model;c.profileStageActivities(done,1).forEach(a=>{a.tally.encoded=a.tally.complete=a.tally.expected;a.tally.movSubmitted=a.tally.movRequired;});
+ const done=all[0].model;c.profileStageActivities(done,1).forEach(a=>{a.tally.encoded=a.tally.complete=a.tally.expected;a.tally.movSubmitted=a.tally.movRequired;
+   a.rows.forEach(r=>{if(r.expected){r.encoded=true;r.withAttendees=true;if(r.group)r.group.ready=true;}});});
  c.PROFILE_DIR.mshow='behind';html=c.profileDirMatrixHtml(all,all);
  assert.match(html,/1 of 2 municipalities at 100%/);assert.match(html,/Total shown/);assert.doesNotMatch(table(html),/data-act="profile-open-muni" data-v="Province A\|Town"/);
  c.profileDirSaveView();c.PROFILE_DIR.mshow='all';c.PROFILE_DIR.msort='province';c.PROFILE_DIR.viewLoaded=false;c.profileDirLoadView();

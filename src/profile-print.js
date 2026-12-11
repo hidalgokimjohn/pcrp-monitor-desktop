@@ -4,7 +4,7 @@
 // ===================================================================
 
 // ---- Printed Activity & MOV checklist: the region table as shown (search, Below 100% filter, order, x/y or %).
-var PROFILE_MATRIX_ORDERS = { high: 'Highest Overall first', low: 'Lowest Overall first', province: 'By province' };
+var PROFILE_MATRIX_ORDERS = { high: 'Most fully complete first', low: 'Least fully complete first', province: 'By province' };
 var PROFILE_MATRIX_PRINT = { prefKey: 'checklistPrint', orient: 'landscape' };
 /** The municipalities the checklist starts from: the directory search applied, by province then municipality. */
 function profileDirMatrixRows() {
@@ -46,8 +46,9 @@ function profileDirMatrixReportHtml(settings) {
   if (mx.empty) return '<article class="prep">' + head + '<p>No municipalities match “' + esc(PROFILE_DIR.search) + '”.</p>' + foot + '</article>';
   var names = PROFILE_DIR_NAMES, noun = PROFILE_DIR_NOUN;
   var strip = '<section class="prep-strip">' +
-    profileReportCell((mx.whole ? 'Region' : 'Shown') + ' fully complete', pct(mx.regionComplete), profileDirStrictCount(mx.regionComplete), tone(mx.regionComplete)) +
-    profileReportCell((mx.whole ? 'Region' : 'Shown') + ' overall (average)', pct(mx.regionOverall), profileDirAvgNote(mx.regionOverall) + ' · ' + n(mx.full) + ' of ' + n(mx.lines.length) + ' municipalities at 100%', tone(mx.regionOverall)) +
+    profileReportCell((mx.whole ? 'Region' : 'Shown') + ' fully complete', pct(mx.regionComplete),
+      profileDirStrictCount(mx.regionComplete) + ' · ' + n(mx.full) + ' of ' + n(mx.lines.length) + ' municipalities at 100%', tone(mx.regionComplete)) +
+    profileReportCell((mx.whole ? 'Region' : 'Shown') + ' overall (average)', pct(mx.regionOverall), profileDirAvgNote(mx.regionOverall), tone(mx.regionOverall)) +
     mx.cols[0].parts.filter(function (p) { return (p[0] !== 'movs' || mx.movs) && (p[0] !== 'cv' || mx.cvs); }).map(function (p) {
       var x = mx.region[PROFILE_DIR_OVERALL + '|' + p[0]];
       return profileReportCell(names[p[0]], pct(x), x ? n(x.v) + ' of ' + n(x.t) + ' ' + noun[p[0]] : 'Not assessed', tone(x));
@@ -83,8 +84,8 @@ function profileDirMatrixEmailSummary() {
   var src = profileDirMatrixRows(), mx = profileDirMatrixModel(src.rows, src.all);
   if (mx.empty) return [];
   function pct(x) { return x && x.assessed && (x.rate !== undefined ? x.rate !== null : x.t > 0) ? Math.round((x.rate !== undefined ? x.rate : x.v / x.t) * 100) + '%' : 'not assessed'; }
-  var lines = ['- ' + (mx.whole ? 'Region' : 'Shown') + ' fully complete: ' + pct(mx.regionComplete) + ' (' + profileDirStrictCount(mx.regionComplete) + ')',
-    '- ' + (mx.whole ? 'Region' : 'Shown') + ' overall (average): ' + pct(mx.regionOverall) + ' (' + n(mx.full) + ' of ' + n(mx.lines.length) + ' municipalities at 100%)'];
+  var lines = ['- ' + (mx.whole ? 'Region' : 'Shown') + ' fully complete: ' + pct(mx.regionComplete) + ' (' + profileDirStrictCount(mx.regionComplete) + '; ' + n(mx.full) + ' of ' + n(mx.lines.length) + ' municipalities at 100%)',
+    '- ' + (mx.whole ? 'Region' : 'Shown') + ' overall (average): ' + pct(mx.regionOverall) + ' (' + profileDirAvgNote(mx.regionOverall) + ')'];
   var names = PROFILE_DIR_NAMES;
   mx.cols[0].parts.filter(function (p) { return (p[0] !== 'movs' || mx.movs) && (p[0] !== 'cv' || mx.cvs); }).forEach(function (p) {
     var x = mx.region[PROFILE_DIR_OVERALL + '|' + p[0]];

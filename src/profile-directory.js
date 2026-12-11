@@ -464,8 +464,11 @@ function profileDirMatrixModel(rows, all) {
   var lines = rows.map(function (c) {
     var vals = {}; cols.forEach(function (col) { vals[col.act.code] = profileDirMatrixValues(c.model, col.act.code); });
     var o = vals[PROFILE_DIR_OVERALL] && vals[PROFILE_DIR_OVERALL].overall;
-    return { c: c, vals: vals, overall: o, complete: vals[PROFILE_DIR_OVERALL] && vals[PROFILE_DIR_OVERALL].complete,
-      rate: o && o.assessed ? o.rate : null };
+    var k = vals[PROFILE_DIR_OVERALL] && vals[PROFILE_DIR_OVERALL].complete;
+    // Ranked on Fully complete, not on Overall: Overall gives partial credit and averages a different number of
+    // measures per municipality, so ordering by it would put two unlike figures in one list.
+    return { c: c, vals: vals, overall: o, complete: k, rate: k && k.assessed && k.t ? k.v / k.t : null,
+      orate: o && o.assessed ? o.rate : -1 };
   });
   // Totals add counts and targets, so each percentage is the region's own rate, not an average of municipal rates.
   // Overall's region figure combines the region's own Encoded, With attendees and MOVs rates the same way.
@@ -495,7 +498,11 @@ function profileDirMatrixModel(rows, all) {
   // Ranked either way, a municipality that is not assessed stays at the bottom.
   if (ranked) shown = shown.slice().sort(function (a, b) {
     if ((a.rate === null) !== (b.rate === null)) return a.rate === null ? 1 : -1;
-    return (sort === 'low' ? a.rate - b.rate : b.rate - a.rate) || a.c.model.municipality.localeCompare(b.c.model.municipality);
+    // Many municipalities sit at nothing fully complete early in a stage; Overall separates them without
+    // deciding the order, so the list still reads from furthest ahead to furthest behind.
+    return (sort === 'low' ? a.rate - b.rate : b.rate - a.rate) ||
+      (sort === 'low' ? a.orate - b.orate : b.orate - a.orate) ||
+      a.c.model.municipality.localeCompare(b.c.model.municipality);
   });
   var totals = shown === lines ? region : sum(shown);
   return { cols: cols, tracker: tracker, movs: movs, cvs: cvs, hasMovCols: hasMovCols, hasCvCols: hasCvCols, lines: lines, whole: rows.length === all.length, region: region, regionOverall: overallOf(region),
@@ -517,8 +524,9 @@ function profileDirMatrixHtml(rows, all) {
   var lines = mx.lines, whole = mx.whole, region = mx.region, regionOverall = mx.regionOverall, behind = mx.behind, full = mx.full;
   var noun = PROFILE_DIR_NOUN, names = PROFILE_DIR_NAMES;
   var summary = '<div class="pdm-summary" aria-label="' + (whole ? 'Region' : 'Shown municipalities') + ' summary, Stage ' + PROFILE_STATE.stage + '">' +
-    profileDirTile((whole ? 'Region' : 'Shown') + ' fully complete · Stage ' + PROFILE_STATE.stage, mx.regionComplete, profileDirStrictTitle(mx.regionComplete)) +
-    profileDirTile((whole ? 'Region' : 'Shown') + ' overall (average) · Stage ' + PROFILE_STATE.stage, regionOverall, profileDirAvgNote(regionOverall) + ' · ' + n(full) + ' of ' + n(lines.length) + ' municipalities at 100%', true) +
+    profileDirTile((whole ? 'Region' : 'Shown') + ' fully complete · Stage ' + PROFILE_STATE.stage, mx.regionComplete,
+      profileDirStrictCount(mx.regionComplete) + ' · ' + n(full) + ' of ' + n(lines.length) + ' municipalities at 100%', true) +
+    profileDirTile((whole ? 'Region' : 'Shown') + ' overall (average) · Stage ' + PROFILE_STATE.stage, regionOverall, profileDirAvgNote(regionOverall)) +
     cols[0].parts.filter(function (p) { return (p[0] !== 'movs' || movs) && (p[0] !== 'cv' || mx.cvs); }).map(function (p) {
       var x = region[PROFILE_DIR_OVERALL + '|' + p[0]];
       return profileDirTile(names[p[0]], x, x ? n(x.v) + ' of ' + n(x.t) + ' ' + noun[p[0]] : '');
@@ -529,7 +537,7 @@ function profileDirMatrixHtml(rows, all) {
   }
   var toolbar = '<div class="pdm-toolbar"><div class="pmap-legend pdm-legend" aria-label="Checklist legend"><span><i class="pdm-swatch pdm-ok"></i>100%</span><span><i class="pdm-swatch pdm-mid"></i>50–99%</span><span><i class="pdm-swatch pdm-low"></i>Below 50%</span><span><i class="pdm-swatch pdm-na"></i>Not assessed or no target</span></div>' +
     '<div class="pdm-tools">' + seg('Show municipalities', 'profile-dir-matrix-show', [['all', 'All <b>' + n(lines.length) + '</b>'], ['behind', 'Below 100% <b>' + n(behind.length) + '</b>']], show) +
-    seg('Order', 'profile-dir-matrix-sort', [['high', 'Highest first'], ['low', 'Lowest first'], ['province', 'By province']], sort) + '</div></div>';
+    seg('Order', 'profile-dir-matrix-sort', [['high', 'Most complete first'], ['low', 'Least complete first'], ['province', 'By province']], sort) + '</div></div>';
   var shown = mx.shown;
   var perProvince = {}; shown.forEach(function (l) { perProvince[l.c.model.province] = (perProvince[l.c.model.province] || 0) + 1; });
   var province = null, span = 1 + cols.reduce(function (t, c) { return t + c.measures.length; }, 0);
