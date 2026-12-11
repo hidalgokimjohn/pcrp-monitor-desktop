@@ -4887,6 +4887,10 @@ html.dark table.grid.mrest-ck td.pdm-low { background-color:#5c2318; color:#f8d0
 .guide-menu-more { font-size:11.5px; color:var(--text-muted); margin:6px 10px 4px; }
 /* The Reports menu reuses the Guides menu, plus a line naming where each report lives. */
 .reports-menu { width:min(390px, calc(100vw - 24px)); overflow-y:auto; overscroll-behavior:contain; }
+/* Fully complete reads as a figure, not a drill-down, so it carries no button; the heavier divider closes the pair. */
+table.grid.pdm-table td.pdm-strict { padding:5px 6px; text-align:center; font-variant-numeric:tabular-nums; }
+.prep .prep-pdm .prep-pdm-overall:not(.prep-pdm-strict) { border-right:1px dashed #8b93a1; }
+
 .reports-item .reports-where { font-size:11px; font-weight:600; letter-spacing:.02em; text-transform:uppercase; color:var(--accent,#0b4fd9); margin-top:1px; }
 .reports-item.is-blocked b, .reports-item.is-blocked .reports-where { opacity:.75; }
 .reports-item.is-blocked span:last-child { color:var(--text-muted); }

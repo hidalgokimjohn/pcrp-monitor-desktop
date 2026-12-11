@@ -41,11 +41,13 @@ function profileDirMatrixReportHtml(settings) {
     'Pull date ' + esc(prefs().evalDate || today()), 'Printed ' + esc(today())].filter(Boolean).join(' · ');
   var head = '<header class="prep-head"><div><p class="prep-eyebrow">PCRP · KALAHI-CIDSS · Stage ' + stage + ' activity &amp; MOV checklist</p><h1>Activity &amp; MOV checklist</h1><p class="prep-meta">' + meta + '</p></div>' +
     '<div class="prep-sources"><p' + (tracker ? '' : ' class="prep-muted"') + '>Activity Tracker · ' + (tracker ? 'imported' : 'not imported') + '</p><p' + (movsLoaded ? '' : ' class="prep-muted"') + '>MOV attachments · ' + (movsLoaded ? 'imported' : 'not imported') + '</p></div></header>';
-  var foot = '<footer class="prep-foot"><span>Enc (Encoded) and Att (With attendees) count against each activity’s target: its barangays, or the municipality for municipal activities. MOV counts the required MOV forms submitted. MResT, BResT, SFMSC and CV (the 2nd BA CSPMC and sub-committees) count the volunteer teams with members encoded in KCIS. Overall averages a municipality’s Encoded, With attendees, MOVs and CV rates; totals add counts and targets.</span><span class="prep-foot-id">PCRP Activity &amp; MOV checklist · Stage ' + stage + '</span></footer>';
+  var foot = '<footer class="prep-foot"><span>Fully complete counts a target only when it is encoded, has attendees and has every required MOV attached, so it means the same for every municipality and can be compared. Overall is the average of the rates beside it and gives partial credit. Enc (Encoded) and Att (With attendees) count against each activity’s target: its barangays, or the municipality for municipal activities. MOV counts the required MOV forms submitted. MResT, BResT, SFMSC and CV (the 2nd BA CSPMC and sub-committees) count the volunteer teams with members encoded in KCIS. Overall averages a municipality’s Encoded, With attendees, MOVs and CV rates; totals add counts and targets.</span><span class="prep-foot-id">PCRP Activity &amp; MOV checklist · Stage ' + stage + '</span></footer>';
   if (!mx.cols.length) return '<article class="prep">' + head + '<p>No activities are configured for this stage.</p>' + foot + '</article>';
   if (mx.empty) return '<article class="prep">' + head + '<p>No municipalities match “' + esc(PROFILE_DIR.search) + '”.</p>' + foot + '</article>';
   var names = PROFILE_DIR_NAMES, noun = PROFILE_DIR_NOUN;
-  var strip = '<section class="prep-strip">' + profileReportCell((mx.whole ? 'Region' : 'Shown') + ' overall (average)', pct(mx.regionOverall), profileDirAvgNote(mx.regionOverall) + ' · ' + n(mx.full) + ' of ' + n(mx.lines.length) + ' municipalities at 100%', tone(mx.regionOverall)) +
+  var strip = '<section class="prep-strip">' +
+    profileReportCell((mx.whole ? 'Region' : 'Shown') + ' fully complete', pct(mx.regionComplete), profileDirStrictCount(mx.regionComplete), tone(mx.regionComplete)) +
+    profileReportCell((mx.whole ? 'Region' : 'Shown') + ' overall (average)', pct(mx.regionOverall), profileDirAvgNote(mx.regionOverall) + ' · ' + n(mx.full) + ' of ' + n(mx.lines.length) + ' municipalities at 100%', tone(mx.regionOverall)) +
     mx.cols[0].parts.filter(function (p) { return (p[0] !== 'movs' || mx.movs) && (p[0] !== 'cv' || mx.cvs); }).map(function (p) {
       var x = mx.region[PROFILE_DIR_OVERALL + '|' + p[0]];
       return profileReportCell(names[p[0]], pct(x), x ? n(x.v) + ' of ' + n(x.t) + ' ' + noun[p[0]] : 'Not assessed', tone(x));
@@ -55,8 +57,8 @@ function profileDirMatrixReportHtml(settings) {
   var blocks = profileDirMatrixBlocks(mx.cols, settings, format);
   function cell(x, extra) { return '<td class="' + profileDirMatrixCss(x) + (extra || '') + '">' + profileDirMatrixText(x, format) + '</td>'; }
   var sections = blocks.map(function (block, b) {
-    var span = 2 + block.reduce(function (t, c) { return t + c.measures.length; }, 0);
-    var head1 = '<tr><th rowspan="2" class="prep-pdm-name">Municipality</th><th rowspan="2" class="prep-pdm-overall">Overall</th>' + block.map(function (c) {
+    var span = 3 + block.reduce(function (t, c) { return t + c.measures.length; }, 0);
+    var head1 = '<tr><th rowspan="2" class="prep-pdm-name">Municipality</th><th rowspan="2" class="prep-pdm-overall">Overall</th><th rowspan="2" class="prep-pdm-overall prep-pdm-strict">Fully complete</th>' + block.map(function (c) {
       return '<th colspan="' + c.measures.length + '" class="prep-pdm-act prep-pdm-first"><span>Activity ' + esc(c.act.seq) + (c.act.level === 'Municipal' ? ' · Municipal' : '') + '</span>' + esc(c.act.label) + '</th>';
     }).join('') + '</tr>';
     var head2 = '<tr>' + block.map(function (c) { return c.measures.map(function (m, i) { return '<th class="prep-pdm-measure' + (i === 0 ? ' prep-pdm-first' : '') + '">' + esc(m[2]) + '</th>'; }).join(''); }).join('') + '</tr>';
@@ -64,10 +66,10 @@ function profileDirMatrixReportHtml(settings) {
     var body = mx.shown.map(function (l) {
       var m = l.c.model, out = '';
       if (mx.sort === 'province' && m.province !== province) { province = m.province; out += '<tr class="prep-group"><th colspan="' + span + '">' + esc(province) + '</th></tr>'; }
-      return out + '<tr><th scope="row">' + esc(m.municipality) + (mx.ranked ? '<small>' + esc(m.province) + '</small>' : '') + '</th>' + cell(l.overall, ' prep-pdm-overall') +
+      return out + '<tr><th scope="row">' + esc(m.municipality) + (mx.ranked ? '<small>' + esc(m.province) + '</small>' : '') + '</th>' + cell(l.overall, ' prep-pdm-overall') + cell(l.complete, ' prep-pdm-overall prep-pdm-strict') +
         block.map(function (c) { var v = l.vals[c.act.code]; return c.measures.map(function (ms, i) { return cell(v && v[ms[0]], i === 0 ? ' prep-pdm-first' : ''); }).join(''); }).join('') + '</tr>';
     }).join('');
-    var total = '<tr class="prep-pdm-total"><th scope="row">' + (mx.shown.length === mx.allCount ? 'Region total' : 'Total shown') + '</th>' + cell(mx.totalsOverall, ' prep-pdm-overall') +
+    var total = '<tr class="prep-pdm-total"><th scope="row">' + (mx.shown.length === mx.allCount ? 'Region total' : 'Total shown') + '</th>' + cell(mx.totalsOverall, ' prep-pdm-overall') + cell(mx.totalsComplete, ' prep-pdm-overall prep-pdm-strict') +
       block.map(function (c) { return c.measures.map(function (ms, i) { return cell(mx.totals[c.act.code + '|' + ms[0]], i === 0 ? ' prep-pdm-first' : ''); }).join(''); }).join('') + '</tr>';
     var title = blocks.length === 1 ? 'Stage ' + stage + ' activities' : 'Activities ' + esc(block[0].act.seq) + '–' + esc(block[block.length - 1].act.seq) + ' · part ' + (b + 1) + ' of ' + blocks.length;
     return '<section class="prep-section prep-pdm-sec' + (b ? ' prep-checklist-sec' : '') + '"><h2>' + title + '</h2>' +
@@ -81,7 +83,8 @@ function profileDirMatrixEmailSummary() {
   var src = profileDirMatrixRows(), mx = profileDirMatrixModel(src.rows, src.all);
   if (mx.empty) return [];
   function pct(x) { return x && x.assessed && (x.rate !== undefined ? x.rate !== null : x.t > 0) ? Math.round((x.rate !== undefined ? x.rate : x.v / x.t) * 100) + '%' : 'not assessed'; }
-  var lines = ['- ' + (mx.whole ? 'Region' : 'Shown') + ' overall: ' + pct(mx.regionOverall) + ' (' + n(mx.full) + ' of ' + n(mx.lines.length) + ' municipalities at 100%)'];
+  var lines = ['- ' + (mx.whole ? 'Region' : 'Shown') + ' fully complete: ' + pct(mx.regionComplete) + ' (' + profileDirStrictCount(mx.regionComplete) + ')',
+    '- ' + (mx.whole ? 'Region' : 'Shown') + ' overall (average): ' + pct(mx.regionOverall) + ' (' + n(mx.full) + ' of ' + n(mx.lines.length) + ' municipalities at 100%)'];
   var names = PROFILE_DIR_NAMES;
   mx.cols[0].parts.filter(function (p) { return (p[0] !== 'movs' || mx.movs) && (p[0] !== 'cv' || mx.cvs); }).forEach(function (p) {
     var x = mx.region[PROFILE_DIR_OVERALL + '|' + p[0]];
@@ -103,7 +106,7 @@ function profileDirMatrixExportRows() {
   var all = profileDirectoryRows(), cols = profileDirMatrixColumns(all.map(function (c) { return c.model; }));
   var head = ['Province', 'Municipality'];
   cols.forEach(function (c) {
-    if (c.act.overall) { head.push('Overall (Stage ' + PROFILE_STATE.stage + ') %'); return; }
+    if (c.act.overall) { head.push('Overall (Stage ' + PROFILE_STATE.stage + ') %', 'Fully complete', 'Fully complete target', 'Fully complete %'); return; }
     var l = c.act.seq + ' ' + c.act.label;
     head.push(l + ' · Encoded', l + ' · With attendees', l + ' · Target');
     var has = function (k) { return c.measures.some(function (m) { return m[0] === k; }); };
@@ -114,7 +117,12 @@ function profileDirMatrixExportRows() {
     var line = [c.model.province, c.model.municipality];
     cols.forEach(function (col) {
       var v = profileDirMatrixValues(c.model, col.act.code) || {};
-      if (col.act.overall) { line.push(v.overall && v.overall.assessed ? Math.round(v.overall.rate * 1000) / 10 : 'Not assessed'); return; }
+      if (col.act.overall) {
+        line.push(v.overall && v.overall.assessed ? Math.round(v.overall.rate * 1000) / 10 : 'Not assessed');
+        var k = v.complete;
+        line.push(k && k.assessed ? k.v : 'Not assessed', k && k.assessed ? k.t : '', k && k.assessed && k.t ? Math.round(k.v / k.t * 1000) / 10 : '');
+        return;
+      }
       function val(x, key) { return x && x.assessed ? x[key] : 'Not assessed'; }
       line.push(val(v.encoded, 'v'), val(v.attendees, 'v'), v.encoded ? v.encoded.t : '');
       var has = function (k) { return col.measures.some(function (m) { return m[0] === k; }); };

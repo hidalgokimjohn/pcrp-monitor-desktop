@@ -233,14 +233,36 @@ test('MOV progress counts each submitted form, so partial uploads show before a 
  assert.match(c.profileMeasures(m,t,1),/MOVs submitted <b>2\/\d+ forms<\/b>/);assert.match(c.profileMeasures(m,t,1),/MOVs ready <b>0\//);
  assert.match(c.profileMeasures(m,t,2),/MOVs submitted <b>2\/\d+ forms<\/b>/);assert.match(c.profileMeasures(m,t,3),/MOVs submitted <b>Not assessed<\/b>/);
 });
+test('the checklist carries Fully complete beside Overall: the strict count, the same one the municipality list ranks on', () => {
+ const c=context(),m=load(c,[tracker(c)],[attachment(c,'29'),attachment(c,'30')]);c.esc=v=>String(v??'');c.attr=c.esc;
+ // Fully complete is the all-or-nothing count: a target counts only when it is encoded, has attendees and has its MOVs.
+ const acts=c.profileStageActivities(m,1), mix=c.profileMixSum(acts.map(a=>c.profileMix(m,a)));
+ const k=c.profileDirMatrixValues(m,'__overall').complete;
+ assert.deepEqual(plain(k),{v:mix.complete,t:mix.total,assessed:true},'the matrix and the list count it the same way');
+ // It is not the Overall average, which gives partial credit for encoding alone.
+ const o=c.profileDirMatrixValues(m,'__overall').overall;
+ assert.ok(o.rate>k.v/Math.max(1,k.t),'with work encoded but MOVs missing, the average reads higher than the strict count');
+ // Overall averages a different number of measures where a municipality has no MOV or volunteer target, so only
+ // Fully complete compares like with like. That is why both are shown.
+ assert.ok(o.keys.length>=2);
+ // The cell states the figure and does not open a panel.
+ const cell=c.profileDirStrictCell(k,'Town','frac');
+ assert.match(cell,/^<td class="pdm-cell pdm-strict /);assert.ok(cell.indexOf('<button')===-1,'no drill-down');
+ assert.match(cell,new RegExp('title="Town \u00b7 Fully complete: '+k.v+' of '+k.t+' activity targets complete'));
+ assert.equal(c.profileDirMatrixText(k,'frac'),k.v+'/'+k.t);assert.equal(c.profileDirMatrixText(k,'pct'),Math.round(k.v/k.t*100)+'%');
+ // Not assessed without the tracker, rather than a bare 0.
+ assert.equal(c.profileDirStrictTitle({v:0,t:0,assessed:false}),'not assessed');
+ assert.equal(c.profileDirStrictTitle({v:0,t:0,assessed:true}),'no target for this stage');
+});
 test('municipal Activity & MOV checklist: municipalities as rows, activity groups of encoded, attendees and MOVs, as x/y or %',()=>{
  const c=context(),m=load(c,[tracker(c)],[attachment(c,'29'),attachment(c,'30')]);c.esc=v=>String(v??'');c.attr=c.esc;
  const rows=[{key:m.key,model:m}];
  const cols=c.profileDirMatrixColumns([m]);
  // Overall comes first, then the stage's activities in sequence.
  assert.deepEqual(plain(cols.map(x=>x.act.code)),['__overall'].concat(plain(c.profileStageActivities(m,1).map(a=>a.code))));
- // Overall is one column: the equal-weight average of the stage's Encoded, With attendees and MOVs rates.
- assert.deepEqual(plain(cols[0].measures.map(x=>x[0])),['overall']);assert.deepEqual(plain(cols[0].parts.map(x=>x[0])),['encoded','attendees','cv','movs']);
+ // Two columns stand apart from the activities: Overall, the equal-weight average of the stage's rates, and
+ // Fully complete, the strict count the municipality list ranks on. They are not interchangeable.
+ assert.deepEqual(plain(cols[0].measures.map(x=>x[0])),['overall','complete']);assert.deepEqual(plain(cols[0].parts.map(x=>x[0])),['encoded','attendees','cv','movs']);
  const sum=c.activityProgressSum(c.profileStageActivities(m,1).map(a=>a.tally)),o=c.profileDirMatrixValues(m,'__overall').overall;
  const expected=(sum.encoded/sum.expected+sum.complete/sum.expected+sum.movSubmitted/sum.movRequired)/3;
  assert.equal(o.assessed,true);assert.ok(Math.abs(o.rate-expected)<1e-9);
@@ -250,8 +272,8 @@ test('municipal Activity & MOV checklist: municipalities as rows, activity group
  assert.deepEqual(plain(v),{encoded:{v:1,t:2,assessed:true},attendees:{v:1,t:2,assessed:true},movs:{v:2,t:12,assessed:true},cv:{v:0,t:4,assessed:false},"cv:BResT":{v:0,t:2,assessed:false},"cv:SFMSC":{v:0,t:2,assessed:false}},"BA1 forms the BResT and SFMSC of each of its 2 barangays; not assessed without a Volunteer List");
  c.PROFILE_DIR.format='frac';let html=c.profileDirMatrixHtml(rows,rows);
  assert.match(html,/<th scope="col" rowspan="2" class="pdm-name">Municipality<\/th>/);assert.match(html,/class="pdm-measure pdm-first" title="Encoded"><abbr[^>]*>Enc<\/abbr><\/th><th scope="col" class="pdm-measure" title="With attendees"><abbr[^>]*>Att<\/abbr><\/th><th scope="col" class="pdm-measure" title="MOVs"><abbr[^>]*>MOV<\/abbr><\/th>/);
- assert.match(html,/<th scope="col" rowspan="2" class="pdm-act pdm-overall pdm-overall-end pdm-first"[^>]*><span class="pdm-seq">Stage 1<\/span><span class="pdm-label">Overall<\/span>/);
- assert.match(html,/pdm-overall pdm-overall-end"><button type="button" data-act="profile-dir-cell" data-v="[^"]*" data-code="" title="Town · Overall: \d+%, the average of Encoded \d+% \(\d+ of \d+\), With attendees \d+% \(\d+ of \d+\), MOVs \d+% \(2 of \d+\)"[^>]*>\d+%</);
+ assert.match(html,/<th scope="col" rowspan="2" class="pdm-act pdm-overall pdm-first"[^>]*><span class="pdm-seq">Stage 1<\/span><span class="pdm-label">Overall<\/span>/);
+ assert.match(html,/pdm-overall"><button type="button" data-act="profile-dir-cell" data-v="[^"]*" data-code="" title="Town · Overall: \d+%, the average of Encoded \d+% \(\d+ of \d+\), With attendees \d+% \(\d+ of \d+\), MOVs \d+% \(2 of \d+\)"[^>]*>\d+%</);
  assert.match(html,/data-code="BA1" title="Town · [^"]*Encoded: 1 of 2"[^>]*>1\/2</);assert.match(html,/MOVs: 2 of 12 required MOV forms"[^>]*>2\/12</);assert.match(html,/Region total/);
  c.PROFILE_DIR.format='pct';html=c.profileDirMatrixHtml(rows,rows);
  assert.match(html,/Encoded: 1 of 2"[^>]*>50%</);assert.match(html,/MOVs: 2 of 12 required MOV forms"[^>]*>17%</);
@@ -292,7 +314,9 @@ test('printed Activity & MOV checklist: the table as shown, split into blocks th
  assert.match(f,/1 of 2 municipalities matching “province a” · By province · Values as percentages/);assert.match(f,/<tr class="prep-group"><th colspan="\d+">Province A<\/th><\/tr>/);
  assert.match(f,/>50%<\/td>/);assert.match(f,/Total shown/);
  const lines=Array.from(c.profileDirMatrixEmailSummary());
- assert.match(lines[0],/^- Shown overall: \d+% \(\d+ of 1 municipalities at 100%\)$/);assert.match(lines.join('\n'),/- Encoded: \d+% \(\d+ of \d+\)/);assert.match(lines.join('\n'),/matching “province a”: 1 of 2/);
+ // Fully complete leads, then the average: the email says which figure can be compared.
+ assert.match(lines[0],/^- Shown fully complete: \d+% \(\d+ of \d+ activity targets complete\)$/);
+ assert.match(lines[1],/^- Shown overall \(average\): \d+% \(\d+ of 1 municipalities at 100%\)$/);assert.match(lines.join('\n'),/- Encoded: \d+% \(\d+ of \d+\)/);assert.match(lines.join('\n'),/matching “province a”: 1 of 2/);
  c.PROFILE_DIR.search='nowhere';assert.match(c.profileDirMatrixReportHtml(a4),/No municipalities match “nowhere”/);
  c.PROFILE_DIR.search='';c.PROFILE_DIR.msort='high';c.PROFILE_DIR.format='frac';
 });

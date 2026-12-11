@@ -286,7 +286,7 @@ function profileDirMatrixColumns(models) {
       .concat(withMovs ? [['movs', 'MOVs', 'MOV']] : []);
   }
   var overall = { act: { code: PROFILE_DIR_OVERALL, label: 'Overall', seq: 'Stage ' + stage, level: '', overall: true, requirements: [] },
-    measures: [['overall', 'Overall', '%']], parts: measures(acts.some(function (a) { return a.requirements.length; }), acts.some(function (a) { return PROFILE_CV_OUTPUT[a.code]; })) };
+    measures: [['overall', 'Overall', '%'], ['complete', 'Fully complete', 'Done']], parts: measures(acts.some(function (a) { return a.requirements.length; }), acts.some(function (a) { return PROFILE_CV_OUTPUT[a.code]; })) };
   return [overall].concat(acts.map(function (a) { return { act: a, measures: measures(a.requirements.length > 0, PROFILE_CV_OUTPUT[a.code] ? a.code : false) }; }));
 }
 // ---- Community volunteer outputs: the teams an activity produces, encoded in KCIS.
@@ -376,11 +376,22 @@ function profileDirCombine(parts, keys) {
   if (!used.length) return { rate: null, assessed: false, parts: parts, keys: keys };
   return { rate: used.reduce(function (s, x) { return s + x.v / x.t; }, 0) / used.length, assessed: true, parts: parts, keys: keys, used: used.length };
 }
+/**
+ * Fully complete: activity targets where everything is done at once — encoded, with attendees and every required
+ * MOV attached. All-or-nothing per target, so it means the same thing for every municipality and can be ranked.
+ * Overall beside it is an average of rates, which gives partial credit and averages a different number of
+ * measures where a municipality has no MOV or volunteer target. The two are not interchangeable.
+ */
+function profileDirStrict(model) {
+  var acts = profileStageActivities(model, PROFILE_STATE.stage);
+  var mix = profileMixSum(acts.map(function (a) { return profileMix(model, a); }));
+  return { v: mix.complete, t: mix.total, assessed: !!model.trackerImported };
+}
 function profileDirMatrixValues(model, code) {
   var parts = profileDirMatrixParts(model, code); if (!parts) return null;
   if (code !== PROFILE_DIR_OVERALL) return parts;
   var keys = ['encoded', 'attendees'].concat(parts.movs.assessed ? ['movs'] : []).concat(parts.cv.assessed && parts.cv.t ? ['cv'] : []);
-  return { overall: profileDirCombine(parts, keys) };
+  return { overall: profileDirCombine(parts, keys), complete: profileDirStrict(model) };
 }
 /** Overall's cells are set apart, with a heavier divider after its last column. */
 function profileDirOverallCss(col, i) { return col.act.overall ? ' pdm-overall' + (i === col.measures.length - 1 ? ' pdm-overall-end' : '') : ''; }
@@ -389,6 +400,20 @@ function profileDirMatrixText(x, format) {
   if (x.rate !== undefined) return Math.round(x.rate * 100) + '%';   // Overall is always a percentage
   if (!x.t) return format === 'pct' ? 'N/A' : '0/0';
   return format === 'pct' ? Math.round(x.v / x.t * 100) + '%' : n(x.v) + '/' + n(x.t);
+}
+/** Fully complete reads as a figure, not a drill-down: the segmented bar on the municipality's page is its breakdown. */
+function profileDirStrictCount(x) {
+  if (!x || !x.assessed) return 'not assessed';
+  if (!x.t) return 'no target for this stage';
+  return n(x.v) + ' of ' + n(x.t) + ' activity targets complete';
+}
+function profileDirStrictTitle(x) {
+  var c = profileDirStrictCount(x);
+  return x && x.assessed && x.t ? c + ' (' + Math.round(x.v / x.t * 100) + '%)' : c;
+}
+function profileDirStrictCell(x, who, format, cls) {
+  var t = who + ' · Fully complete: ' + profileDirStrictTitle(x);
+  return '<td class="pdm-cell pdm-strict ' + profileDirMatrixCss(x) + (cls || '') + '" title="' + attr(t) + '" aria-label="' + attr(t) + '">' + profileDirMatrixText(x, format) + '</td>';
 }
 function profileDirMatrixCss(x) {
   if (!x || !x.assessed) return 'pdm-na';
@@ -405,6 +430,7 @@ function profileDirOverallTitle(x) {
   }).join(', ');
 }
 /** One summary tile: a rate with its counts and a meter, coloured like the cells below it. */
+var PROFILE_DIR_STRICT_NOTE = 'Activity targets where everything is done: encoded, with attendees and every required MOV attached. The same rule for every municipality, so this is the figure to compare.';
 var PROFILE_DIR_NAMES = { encoded: 'Encoded', attendees: 'With attendees', movs: 'MOVs submitted', cv: 'Volunteer teams encoded' };
 var PROFILE_DIR_NOUN = { encoded: 'activity targets', attendees: 'activity targets', movs: 'required MOV forms', cv: 'required volunteer teams' };
 /** "Average of Encoded, With attendees and MOVs submitted": what an Overall figure is made of. */
@@ -438,7 +464,8 @@ function profileDirMatrixModel(rows, all) {
   var lines = rows.map(function (c) {
     var vals = {}; cols.forEach(function (col) { vals[col.act.code] = profileDirMatrixValues(c.model, col.act.code); });
     var o = vals[PROFILE_DIR_OVERALL] && vals[PROFILE_DIR_OVERALL].overall;
-    return { c: c, vals: vals, overall: o, rate: o && o.assessed ? o.rate : null };
+    return { c: c, vals: vals, overall: o, complete: vals[PROFILE_DIR_OVERALL] && vals[PROFILE_DIR_OVERALL].complete,
+      rate: o && o.assessed ? o.rate : null };
   });
   // Totals add counts and targets, so each percentage is the region's own rate, not an average of municipal rates.
   // Overall's region figure combines the region's own Encoded, With attendees and MOVs rates the same way.
@@ -447,7 +474,10 @@ function profileDirMatrixModel(rows, all) {
     function add(k, x) { if (x && x.assessed) { totals[k] = totals[k] || { v: 0, t: 0, assessed: true }; totals[k].v += x.v; totals[k].t += x.t; } }
     list.forEach(function (l) {
       cols.forEach(function (col) {
-        if (col.act.overall) { if (l.overall) l.overall.keys.forEach(function (k) { add(PROFILE_DIR_OVERALL + '|' + k, l.overall.parts[k]); }); }
+        if (col.act.overall) {
+          if (l.overall) l.overall.keys.forEach(function (k) { add(PROFILE_DIR_OVERALL + '|' + k, l.overall.parts[k]); });
+          add(PROFILE_DIR_OVERALL + '|complete', l.complete);
+        }
         else col.measures.forEach(function (ms) { add(col.act.code + '|' + ms[0], l.vals[col.act.code] && l.vals[col.act.code][ms[0]]); });
       });
     });
@@ -469,7 +499,8 @@ function profileDirMatrixModel(rows, all) {
   });
   var totals = shown === lines ? region : sum(shown);
   return { cols: cols, tracker: tracker, movs: movs, cvs: cvs, hasMovCols: hasMovCols, hasCvCols: hasCvCols, lines: lines, whole: rows.length === all.length, region: region, regionOverall: overallOf(region),
-    behind: behind, full: full, show: show, sort: sort, ranked: ranked, shown: shown, totals: totals, totalsOverall: overallOf(totals), allCount: all.length };
+    behind: behind, full: full, show: show, sort: sort, ranked: ranked, shown: shown, totals: totals, totalsOverall: overallOf(totals),
+    regionComplete: region[PROFILE_DIR_OVERALL + '|complete'], totalsComplete: totals[PROFILE_DIR_OVERALL + '|complete'], allCount: all.length };
 }
 function profileDirMatrixHtml(rows, all) {
   var format = PROFILE_DIR.format, mx = profileDirMatrixModel(rows, all), cols = mx.cols;
@@ -478,13 +509,15 @@ function profileDirMatrixHtml(rows, all) {
   var tracker = mx.tracker, movs = mx.movs, hasMovCols = mx.hasMovCols;
   // Overall is a single column, so its heading spans both header rows like the Municipality heading.
   var head1 = '<tr><th scope="col" rowspan="2" class="pdm-name">Municipality</th>' + cols.map(function (c) {
-    if (c.act.overall) return '<th scope="col" rowspan="2" class="pdm-act pdm-overall pdm-overall-end pdm-first" title="' + attr('Average of ' + c.parts.map(function (p) { return p[1]; }).join(', ') + ' across all Stage ' + PROFILE_STATE.stage + ' activities') + '"><span class="pdm-seq">' + esc(c.act.seq) + '</span><span class="pdm-label">Overall</span></th>';
+    if (c.act.overall) return '<th scope="col" rowspan="2" class="pdm-act pdm-overall pdm-first" title="' + attr('Average of ' + c.parts.map(function (p) { return p[1]; }).join(', ') + ' across all Stage ' + PROFILE_STATE.stage + ' activities') + '"><span class="pdm-seq">' + esc(c.act.seq) + '</span><span class="pdm-label">Overall</span></th>' +
+      '<th scope="col" rowspan="2" class="pdm-act pdm-overall pdm-overall-end" title="' + attr(PROFILE_DIR_STRICT_NOTE) + '"><span class="pdm-seq">Strict</span><span class="pdm-label">Fully complete</span></th>';
     return '<th scope="colgroup" colspan="' + c.measures.length + '" class="pdm-act" title="' + attr(c.act.label) + '"><span class="pdm-seq">Activity ' + esc(c.act.seq) + (c.act.level === 'Municipal' ? ' · Municipal' : '') + '</span><span class="pdm-label">' + esc(c.act.label) + '</span></th>';
   }).join('') + '</tr>';
   var head2 = '<tr>' + cols.filter(function (c) { return !c.act.overall; }).map(function (c) { return c.measures.map(function (m, i) { return '<th scope="col" class="pdm-measure' + (i === 0 ? ' pdm-first' : '') + '" title="' + attr(m[1]) + '"><abbr title="' + attr(m[1]) + '" aria-label="' + attr(m[1]) + '">' + esc(m[2]) + '</abbr></th>'; }).join(''); }).join('') + '</tr>';
   var lines = mx.lines, whole = mx.whole, region = mx.region, regionOverall = mx.regionOverall, behind = mx.behind, full = mx.full;
   var noun = PROFILE_DIR_NOUN, names = PROFILE_DIR_NAMES;
   var summary = '<div class="pdm-summary" aria-label="' + (whole ? 'Region' : 'Shown municipalities') + ' summary, Stage ' + PROFILE_STATE.stage + '">' +
+    profileDirTile((whole ? 'Region' : 'Shown') + ' fully complete · Stage ' + PROFILE_STATE.stage, mx.regionComplete, profileDirStrictTitle(mx.regionComplete)) +
     profileDirTile((whole ? 'Region' : 'Shown') + ' overall (average) · Stage ' + PROFILE_STATE.stage, regionOverall, profileDirAvgNote(regionOverall) + ' · ' + n(full) + ' of ' + n(lines.length) + ' municipalities at 100%', true) +
     cols[0].parts.filter(function (p) { return (p[0] !== 'movs' || movs) && (p[0] !== 'cv' || mx.cvs); }).map(function (p) {
       var x = region[PROFILE_DIR_OVERALL + '|' + p[0]];
@@ -507,7 +540,8 @@ function profileDirMatrixHtml(rows, all) {
       var vals = l.vals[col.act.code];
       if (col.act.overall) {
         var o = l.overall, ot = m.municipality + ' · Overall: ' + profileDirOverallTitle(o);
-        return '<td class="pdm-cell ' + profileDirMatrixCss(o) + ' pdm-first' + profileDirOverallCss(col, 0) + '"><button type="button" data-act="profile-dir-cell" data-v="' + attr(c.key) + '" data-code="" title="' + attr(ot) + '" aria-label="' + attr(ot) + '">' + profileDirMatrixText(o, format) + (l.rate !== null ? '<i class="pdm-bar" aria-hidden="true"><b style="width:' + Math.round(l.rate * 100) + '%"></b></i>' : '') + '</button></td>';
+        return '<td class="pdm-cell ' + profileDirMatrixCss(o) + ' pdm-first' + profileDirOverallCss(col, 0) + '"><button type="button" data-act="profile-dir-cell" data-v="' + attr(c.key) + '" data-code="" title="' + attr(ot) + '" aria-label="' + attr(ot) + '">' + profileDirMatrixText(o, format) + (l.rate !== null ? '<i class="pdm-bar" aria-hidden="true"><b style="width:' + Math.round(l.rate * 100) + '%"></b></i>' : '') + '</button></td>' +
+          profileDirStrictCell(l.complete, m.municipality, format, profileDirOverallCss(col, 1));
       }
       return col.measures.map(function (ms, i) {
         var x = vals && vals[ms[0]];
@@ -521,7 +555,8 @@ function profileDirMatrixHtml(rows, all) {
   var foot = '<tr class="pdm-total"><th scope="row" class="pdm-name">' + (shown.length === all.length ? 'Region total' : 'Total shown') + '</th>' + cols.map(function (col) {
     if (col.act.overall) {
       var o = mx.totalsOverall;
-      return '<td class="pdm-cell ' + profileDirMatrixCss(o) + ' pdm-first' + profileDirOverallCss(col, 0) + '" title="' + attr('Overall: ' + profileDirOverallTitle(o)) + '">' + profileDirMatrixText(o, format) + '</td>';
+      return '<td class="pdm-cell ' + profileDirMatrixCss(o) + ' pdm-first' + profileDirOverallCss(col, 0) + '" title="' + attr('Overall: ' + profileDirOverallTitle(o)) + '">' + profileDirMatrixText(o, format) + '</td>' +
+        profileDirStrictCell(mx.totalsComplete, mx.shown.length === mx.allCount ? 'Region total' : 'Total shown', format, profileDirOverallCss(col, 1));
     }
     return col.measures.map(function (ms, i) { var x = totals[col.act.code + '|' + ms[0]]; return '<td class="pdm-cell ' + profileDirMatrixCss(x) + (i === 0 ? ' pdm-first' : '') + '">' + profileDirMatrixText(x, format) + '</td>'; }).join('');
   }).join('') + '</tr>';
