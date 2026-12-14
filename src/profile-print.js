@@ -98,6 +98,22 @@ function profileDirMultiModel(stages) {
     var keys = ['encoded', 'attendees', 'movs', 'cv'].filter(function (k) { return parts[k] && parts[k].assessed && parts[k].t; });
     return profileDirCombine(parts, keys);
   }
+  /** Across multiple stages, weight each stage's Overall by its activity targets (the same weights Fully complete uses) so a single stage's large CV/MOV count cannot pull Overall below Fully complete. */
+  function combineStagesOverall(stageMap, parts) {
+    if (stages.length <= 1) return combineParts(parts);
+    var keys = ['encoded', 'attendees', 'movs', 'cv'].filter(function (k) { return parts[k] && parts[k].assessed && parts[k].t; });
+    var wSum = 0, wTot = 0;
+    perStage.forEach(function (ps) {
+      var st = stageMap[ps.stage];
+      if (!st || !st.overall || !st.overall.assessed || st.overall.rate === null) return;
+      var w = st.weight || (st.complete && st.complete.t) || 0;
+      if (!w) return;
+      wSum += st.overall.rate * w;
+      wTot += w;
+    });
+    if (!wTot) return { rate: null, assessed: false, parts: parts, keys: keys, weighted: true };
+    return { rate: wSum / wTot, assessed: true, parts: parts, keys: keys, used: keys.length, weighted: true };
+  }
   function addPart(dst, k, x) {
     if (!x || !x.assessed) return;
     dst[k] = dst[k] || { v: 0, t: 0, assessed: true };
@@ -118,13 +134,13 @@ function profileDirMultiModel(stages) {
         });
       });
     });
-    var overall = combineParts(parts);
+    var overall = combineStagesOverall(byStage, parts);
     return { c: c, parts: parts, overall: overall, complete: complete, byStage: byStage, actCells: actCells,
       rate: complete.assessed && complete.t ? complete.v / complete.t : null, orate: overall && overall.assessed ? overall.rate : -1 };
   });
   function sumLines(list) {
     var parts = {}, complete = { v: 0, t: 0, assessed: tracker }, stageTotals = {}, actTotals = {};
-    perStage.forEach(function (ps) { stageTotals[ps.stage] = { parts: {}, complete: { v: 0, t: 0, assessed: tracker } }; });
+    perStage.forEach(function (ps) { stageTotals[ps.stage] = { parts: {}, complete: { v: 0, t: 0, assessed: tracker }, weight: 0 }; });
     list.forEach(function (l) {
       ['encoded', 'attendees', 'movs', 'cv'].forEach(function (k) { addPart(parts, k, l.parts[k]); });
       if (l.complete.assessed) { complete.v += l.complete.v; complete.t += l.complete.t; }
@@ -132,7 +148,10 @@ function profileDirMultiModel(stages) {
         var sl = l.byStage[ps.stage], st = stageTotals[ps.stage];
         if (!sl) return;
         if (sl.overall && sl.overall.parts) ['encoded', 'attendees', 'movs', 'cv'].forEach(function (k) { addPart(st.parts, k, sl.overall.parts[k]); });
-        if (sl.complete && sl.complete.assessed) { st.complete.v += sl.complete.v; st.complete.t += sl.complete.t; }
+        if (sl.complete) {
+          st.weight += sl.complete.t || 0;
+          if (sl.complete.assessed) { st.complete.v += sl.complete.v; st.complete.t += sl.complete.t; }
+        }
       });
       actList.forEach(function (it) {
         var k = it.stage + '|' + it.act.code, x = l.actCells[k];
@@ -140,7 +159,7 @@ function profileDirMultiModel(stages) {
       });
     });
     perStage.forEach(function (ps) { stageTotals[ps.stage].overall = combineParts(stageTotals[ps.stage].parts); });
-    return { parts: parts, overall: combineParts(parts), complete: complete, stageTotals: stageTotals, actTotals: actTotals };
+    return { parts: parts, overall: combineStagesOverall(stageTotals, parts), complete: complete, stageTotals: stageTotals, actTotals: actTotals };
   }
   var region = sumLines(lines);
   var behind = lines.filter(function (l) { return l.rate !== null && l.rate < 1 - 1e-9; });
@@ -175,13 +194,16 @@ function profileDirMatrixReportHtml(settings) {
     'Pull date ' + esc(prefs().evalDate || today()), 'Printed ' + esc(today())].filter(Boolean).join(' · ');
   var head = '<header class="prep-head"><div><p class="prep-eyebrow">PCRP · KALAHI-CIDSS · ' + esc(stageLabel) + ' activity &amp; MOV checklist</p><h1>Activity &amp; MOV checklist</h1><p class="prep-meta">' + meta + '</p></div>' +
     '<div class="prep-sources"><p' + (mm.tracker ? '' : ' class="prep-muted"') + '>Activity Tracker · ' + (mm.tracker ? 'imported' : 'not imported') + '</p><p' + (mm.movsLoaded ? '' : ' class="prep-muted"') + '>MOV attachments · ' + (mm.movsLoaded ? 'imported' : 'not imported') + '</p><p' + (mm.volsLoaded ? '' : ' class="prep-muted"') + '>Volunteer List · ' + (mm.volsLoaded ? 'imported' : 'not imported') + '</p></div></header>';
-  var foot = '<footer class="prep-foot"><span>Fully complete counts a target only when it is encoded, has attendees, has every required MOV attached and (once the Volunteer List is imported) has its required volunteer teams encoded in KCIS — the same rule as PEA Clearance. Overall averages Encoded, With attendees, MOVs and CV rates across ' + esc(stageLabel.toLowerCase()) + '; totals add counts and targets.</span><span class="prep-foot-id">PCRP Activity &amp; MOV checklist · ' + esc(stageLabel) + '</span></footer>';
+  var overallNote = multi ? 'Weighted average of ' + stageLabel + ' overall rates by activity targets' : profileDirAvgNote(mm.region.overall);
+  var foot = '<footer class="prep-foot"><span>Fully complete counts a target only when it is encoded, has attendees, has every required MOV attached and (once the Volunteer List is imported) has its required volunteer teams encoded in KCIS — the same rule as PEA Clearance. ' +
+    (multi ? 'Combined Overall weights each stage\u2019s overall rate by its activity targets; totals add counts and targets.' : 'Overall averages Encoded, With attendees, MOVs and CV rates across ' + esc(stageLabel.toLowerCase()) + '; totals add counts and targets.') +
+    '</span><span class="prep-foot-id">PCRP Activity &amp; MOV checklist · ' + esc(stageLabel) + '</span></footer>';
   if (mm.empty) return '<article class="prep">' + head + '<p>No municipalities match “' + esc(PROFILE_DIR.search) + '”.</p>' + foot + '</article>';
   var names = PROFILE_DIR_NAMES, noun = PROFILE_DIR_NOUN;
   var strip = '<section class="prep-strip">' +
     profileReportCell((mm.whole ? 'Region' : 'Shown') + ' fully complete', pct(mm.region.complete),
       profileDirStrictCount(mm.region.complete) + ' · ' + n(mm.full) + ' of ' + n(mm.lines.length) + ' municipalities at 100%', tone(mm.region.complete)) +
-    profileReportCell((mm.whole ? 'Region' : 'Shown') + ' overall (average)', pct(mm.region.overall), profileDirAvgNote(mm.region.overall), tone(mm.region.overall)) +
+    profileReportCell((mm.whole ? 'Region' : 'Shown') + ' overall (average)', pct(mm.region.overall), overallNote, tone(mm.region.overall)) +
     (multi ? mm.perStage.map(function (ps) {
       var st = mm.region.stageTotals[ps.stage];
       return profileReportCell('Stage ' + ps.stage + ' complete', pct(st.complete),
@@ -349,7 +371,7 @@ function profileDirMatrixEmailSummary(settings) {
     var mm = profileDirMultiModel(stages);
     if (mm.empty) return [];
     var ml = ['- ' + (mm.whole ? 'Region' : 'Shown') + ' fully complete (' + profilePrintStageLabel(stages) + '): ' + pct(mm.region.complete) + ' (' + profileDirStrictCount(mm.region.complete) + '; ' + n(mm.full) + ' of ' + n(mm.lines.length) + ' municipalities at 100%)',
-      '- ' + (mm.whole ? 'Region' : 'Shown') + ' overall (average): ' + pct(mm.region.overall) + ' (' + profileDirAvgNote(mm.region.overall) + ')'];
+      '- ' + (mm.whole ? 'Region' : 'Shown') + ' overall (average): ' + pct(mm.region.overall) + ' (weighted average of ' + profilePrintStageLabel(stages) + ' overall rates by activity targets)'];
     mm.perStage.forEach(function (ps) {
       var st = mm.region.stageTotals[ps.stage];
       ml.push('- Stage ' + ps.stage + ': ' + pct(st.complete) + ' fully complete (' + n(st.complete.v) + ' of ' + n(st.complete.t) + '), ' + pct(st.overall) + ' overall');

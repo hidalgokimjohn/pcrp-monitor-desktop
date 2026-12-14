@@ -793,3 +793,32 @@ test('print preview Stages and Layout modes fit all stages via Summary, Compact 
  assert.match(mAll,/<h2>Stage 1 · /);assert.match(mAll,/<h2>Stage 2 · /);assert.match(mAll,/<h2>Stage 3 · /);
  assert.equal(c.PROFILE_STATE.stage,1,'municipal multi-stage report restores active stage');
 });
+test('multi-stage print Overall weights each stage by activity targets so Stage 2 CV volume cannot pull Overall below Fully complete',()=>{
+ const c=context();c.esc=v=>String(v??'');c.attr=c.esc;
+ // Load Volunteer List (Stage 1 BResT/SFMSC encoded, Stage 2 CSPMC & 9 sub-committees at 0) and complete all Stage 1 activities for Province A|Town.
+ const BR='Barangay Resilience Team', SF='Stakeholders Feedback Mechanism Sub Committee (SFMSC - Barangay)', MR='Municipal Resilience Team (MResT)';
+ volunteers(c,[
+  ['','','Mayor','One',MR,'Chairperson','male'],
+  ['Village A','1001','Ana','Cruz',BR,'Chairperson','female'],
+  ['Village A','1001','Ben','Reyes',SF,'Chairperson','male'],
+  ['Village B','1002','Cara','Diaz',BR,'Chairperson','female'],
+  ['Village B','1002','Dan','Lim',SF,'Chairperson','male']
+ ]);
+ const m=load(c,[tracker(c)],[]);
+ // Mark every Stage 1 target of Province A|Town complete (encoded, attendees, MOVs ready) while Stage 2 stays at 0.
+ c.profileStageActivities(m,1).forEach(a=>{
+  a.tally.encoded=a.tally.complete=a.tally.expected;
+  a.tally.movSubmitted=a.tally.movRequired;
+  a.rows.forEach(r=>{if(r.expected){r.encoded=true;r.withAttendees=true;if(r.group)r.group.ready=true;}});
+ });
+ const mm=c.profileDirMultiModel([1,2]);
+ const town=mm.lines.find(l=>l.c.key==='Province A|Town');
+ const s1Line=town.byStage[1], s2Line=town.byStage[2];
+ const expectedRate=(s1Line.overall.rate*s1Line.complete.t + s2Line.overall.rate*s2Line.complete.t)/(s1Line.complete.t+s2Line.complete.t);
+ assert.ok(Math.abs(town.overall.rate-expectedRate)<1e-9,'combined Overall matches target-weighted average of stage Overalls');
+ assert.ok(town.overall.rate>=town.rate-1e-9,'combined Overall ('+town.overall.rate+') is not lower than Fully complete ('+town.rate+')');
+ const regExpected=(mm.region.stageTotals[1].overall.rate*mm.region.stageTotals[1].complete.t + mm.region.stageTotals[2].overall.rate*mm.region.stageTotals[2].complete.t)/(mm.region.stageTotals[1].complete.t+mm.region.stageTotals[2].complete.t);
+ assert.ok(Math.abs(mm.region.overall.rate-regExpected)<1e-9,'region Overall matches target-weighted average of stage Overalls');
+ const html=c.profileDirMatrixReportHtml({paper:'a4',orient:'landscape',margin:'normal',scale:100,stages:'started',layout:'compact'});
+ assert.match(html,/Weighted average of Stages 1–2 overall rates by activity targets/);
+});
