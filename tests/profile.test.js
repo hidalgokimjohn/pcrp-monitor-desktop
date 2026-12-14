@@ -755,3 +755,41 @@ test('Stage 2 BA2 CSPMC & sub-committees cell is clickable and renders a modal l
  c.PROFILE_RESTORED=false;c.profileRestore();
  assert.equal(c.PROFILE_STATE.panel.kind,'cv');
 });
+test('print preview Stages and Layout modes fit all stages via Summary, Compact (1 cell/activity), and Full detail',()=>{
+ const c=context();c.esc=v=>String(v??'');c.attr=c.esc;
+ const ba2Name=c.DEFAULT_ACTIVITIES.find(a=>a.code==='BA2').name;
+ const m=load(c,[tracker(c),tracker(c,{'CRIP/MC09 Activity':ba2Name})],['29','30','31','37','35','36'].map(t=>attachment(c,t)));
+ c.PROFILE_STATE.stage=1;c.PROFILE_DIR.format='frac';c.PROFILE_DIR.search='';c.PROFILE_DIR.mshow='all';c.PROFILE_DIR.msort='high';
+ // Extra preview controls save and validate without changing default profilePrintSettings() shape when omitted.
+ const doc={prefKey:'checklistPrint',orient:'landscape',extras:c.profilePrintStageExtras(1,true)};
+ assert.deepEqual(plain(c.profilePrintSettings(doc)),{paper:'a4',orient:'landscape',margin:'normal',scale:100,stages:'current',layout:'full'});
+ c.profileSavePrintSettings({paper:'a4',orient:'landscape',margin:'normal',scale:100,stages:'started',layout:'compact'},doc);
+ assert.equal(c.profilePrintSettings(doc).stages,'started');assert.equal(c.profilePrintSettings(doc).layout,'compact');
+ // 1. Regional Summary only (Stages 1-2): fits on 1 page with Combined + Stage 1 + Stage 2 columns.
+ const sumHtml=c.profileDirMatrixReportHtml({paper:'a4',orient:'landscape',margin:'normal',scale:100,stages:'started',layout:'summary'});
+ assert.match(sumHtml,/Stages 1–2 summary by municipality/);
+ assert.match(sumHtml,/<span>Stage 1<\/span>Assessment & Planning/);assert.match(sumHtml,/<span>Stage 2<\/span>Sub-Project Development/);
+ assert.doesNotMatch(sumHtml,/prep-checklist-sec/,'summary stays on one sheet');
+ // 2. Regional Compact (Stages 1-2, 15 activities): fits all 15 activities across 1 A4 landscape sheet (1 cell/activity).
+ const cmpHtml=c.profileDirMatrixReportHtml({paper:'a4',orient:'landscape',margin:'normal',scale:100,stages:'started',layout:'compact'});
+ assert.match(cmpHtml,/prep-pdm-compact/);assert.match(cmpHtml,/Stages 1–2 · Fully complete by activity/);
+ assert.doesNotMatch(cmpHtml,/prep-checklist-sec/,'all 15 Stage 1-2 activities fit on 1 landscape page');
+ assert.match(cmpHtml,/<span>2<\/span>1st BA/);assert.match(cmpHtml,/<span>6<\/span>2nd BA/);
+ // 3. Regional Full detail (All stages 1-3): Page 1 summary + stage-by-stage Enc/Att/MOV blocks cleanly page-broken.
+ const fullHtml=c.profileDirMatrixReportHtml({paper:'a4',orient:'landscape',margin:'normal',scale:100,stages:'all',layout:'full'});
+ assert.match(fullHtml,/All stages \(1–3\) summary by municipality/);
+ assert.match(fullHtml,/Stage 1 · Activities/);assert.match(fullHtml,/Stage 2 · Activities|Stage 2 activities/);assert.match(fullHtml,/Stage 3 activities/);
+ assert.equal(c.PROFILE_STATE.stage,1,'multi-stage rendering restores active stage');
+ // Email summary reflects multi-stage scope.
+ const emailLines=Array.from(c.profileDirMatrixEmailSummary({stages:'started'}));
+ assert.match(emailLines[0],/Stages 1–2/);assert.ok(emailLines.some(l=>/^- Stage 1:/.test(l)));assert.ok(emailLines.some(l=>/^- Stage 2:/.test(l)));
+ // 4. Single-municipality report: Summary omits checklists; All stages stacks Stage 1, 2 & 3 with dividers.
+ const mSum=c.profileReportHtml(m,{paper:'a4',orient:'landscape',margin:'normal',scale:100,stages:'started',layout:'summary'});
+ assert.match(mSum,/Stages 1–2 monitoring report/);assert.match(mSum,/Stage 1 complete/);assert.match(mSum,/Stage 2 complete/);
+ assert.match(mSum,/Stage 1 · Assessment & Planning/);assert.match(mSum,/Stage 2 · Sub-Project Development/);
+ assert.doesNotMatch(mSum,/prep-checklist-sec/,'summary layout omits multi-page MOV checklists');
+ const mAll=c.profileReportHtml(m,{paper:'a4',orient:'landscape',margin:'normal',scale:100,stages:'all',layout:'full'});
+ assert.match(mAll,/All stages \(1–3\) monitoring report/);assert.match(mAll,/Stage 3 · Sub-Project Implementation/);
+ assert.match(mAll,/<h2>Stage 1 · /);assert.match(mAll,/<h2>Stage 2 · /);assert.match(mAll,/<h2>Stage 3 · /);
+ assert.equal(c.PROFILE_STATE.stage,1,'municipal multi-stage report restores active stage');
+});

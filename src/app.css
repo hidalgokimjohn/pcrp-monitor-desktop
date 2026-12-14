@@ -4319,6 +4319,11 @@ td.prep-neg { font-weight:700; }
 .prep-pdm tr.prep-group th { padding:4px 6px 3px; background:#f4f7fc; border:0; border-top:1px solid #11151c; font:700 7.6pt var(--font-head); break-after:avoid; }
 .prep-pdm tr.prep-pdm-total > * { border-top:1.5px solid #11151c; font-weight:700; }
 .prep-pdm-sec > h2:first-child { margin-top:0; }
+.prep-pdm-summary { width:100%; }
+.prep-pdm-compact th, .prep-pdm-compact td { padding:2px 3px; }
+.prep-pdm-compact-col { font:600 5.8pt/1.2 var(--font-sans); white-space:nowrap; }
+.prep-pdm-compact-col span { display:block; font:600 5.4pt var(--font-mono); color:#5b6373; }
+.prep-seq-table tr.prep-group th { padding:4px 6px 3px; background:#f4f7fc; border-top:1px solid #11151c; font:700 7.4pt var(--font-head); text-align:left; break-after:avoid; }
 /* Household participation report (KPI page): places down the side, one column per assembly, the count under each rate. */
 .prep-hh th.kpi-hh-col { width:19%; text-align:center; }
 .prep-hh .kpi-hh-col span { display:block; font-weight:500; letter-spacing:.06em; }
