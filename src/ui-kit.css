@@ -624,6 +624,12 @@ html.dark .app-footer {
 .footer-credit strong,
 html.dark .footer-credit strong { color: var(--ink); border-bottom: 1px solid var(--negative); padding-bottom: 1px; }
 
+/* ----- Cloud Sync account & modal (kit skin overrides) ----- */
+.btn.ghost.sync-account-btn { padding: 4px 10px 4px 4px; text-transform: none; letter-spacing: 0; border-color: var(--rule); background: var(--paper); }
+.btn.ghost.sync-account-btn:hover:not(:disabled) { background: var(--paper-2); border-color: var(--ink); color: var(--ink); }
+.btn.ghost.sync-signout-btn { color: var(--negative); border-color: var(--negative); }
+.btn.ghost.sync-signout-btn:hover:not(:disabled) { background: var(--negative); color: #fff; border-color: var(--negative); }
+
 /* ----- Responsive (the kit's breakpoints) ----- */
 @media (max-width: 1480px) {
   /* eight tabs with live badges: keep them on one band row on 1366-1440px laptops */

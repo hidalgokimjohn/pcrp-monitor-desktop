@@ -218,12 +218,12 @@ function renderTrends() {
   var latest = series.length ? series[series.length - 1] : null;
 
   var kpiStrip = latest ? '<div class="sync-summary-grid" style="margin-bottom:16px">' +
-    '<div><strong>' + pct(latest.fullyPct) + '</strong><span>Fully complete (' + esc(latest.pullDate) + ')</span></div>' +
-    '<div><strong>' + pct(latest.overallPct) + '</strong><span>Overall progress</span></div>' +
-    '<div><strong>' + n(latest.movBacklog) + '</strong><span>MOV backlog</span></div>' +
-    '<div><strong>' + n(latest.dqaOpen) + '</strong><span>Open DQA findings</span></div>' +
-    '<div><strong>' + pct(latest.hhQuorumPct) + '</strong><span>HH quorum ≥70%</span></div>' +
-    '<div><strong>' + pct(latest.mrestKpi110Pct) + '</strong><span>KPI 1.10 MResTs</span></div>' +
+    '<div class="accent-good"><span>Fully complete (' + esc(latest.pullDate) + ')</span><strong>' + pct(latest.fullyPct) + '</strong></div>' +
+    '<div><span>Overall progress</span><strong>' + pct(latest.overallPct) + '</strong></div>' +
+    '<div class="accent-bad"><span>MOV backlog</span><strong>' + n(latest.movBacklog) + '</strong></div>' +
+    '<div class="accent-warn"><span>Open DQA findings</span><strong>' + n(latest.dqaOpen) + '</strong></div>' +
+    '<div><span>HH quorum ≥70%</span><strong>' + pct(latest.hhQuorumPct) + '</strong></div>' +
+    '<div class="accent-good"><span>KPI 1.10 MResTs</span><strong>' + pct(latest.mrestKpi110Pct) + '</strong></div>' +
   '</div>' : '';
 
   var chartHtml = '';
