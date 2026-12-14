@@ -93,3 +93,20 @@ test('session cookies sign, verify, reject tampering and expire properly', () =>
   assert.match(cookie, /HttpOnly/);
   assert.match(cookie, /SameSite=Lax/);
 });
+
+test('every Vercel API endpoint module loads cleanly with valid relative requires', () => {
+  const endpoints = [
+    '../api/auth/me.js',
+    '../api/auth/google.js',
+    '../api/auth/logout.js',
+    '../api/admin/users.js',
+    '../api/publish.js',
+    '../api/monitoring.js',
+    '../api/trends.js',
+    '../api/compliance.js'
+  ];
+  endpoints.forEach(ep => {
+    const fn = require(ep);
+    assert.equal(typeof fn, 'function', ep + ' should export a handler function');
+  });
+});

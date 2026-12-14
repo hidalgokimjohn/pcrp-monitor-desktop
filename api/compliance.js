@@ -1,5 +1,5 @@
-const { getSql } = require('../_lib/db');
-const { requireUser, sendJson, readJsonBody } = require('../_lib/auth');
+const { getSql } = require('./_lib/db');
+const { requireUser, sendJson, readJsonBody } = require('./_lib/auth');
 
 const VALID_TYPES = ['verify_tag', 'mrest_eo', 'clearance'];
 

@@ -1,6 +1,6 @@
 const crypto = require('node:crypto');
-const { getSql } = require('../_lib/db');
-const { requireUser, sendJson, readJsonBody } = require('../_lib/auth');
+const { getSql } = require('./_lib/db');
+const { requireUser, sendJson, readJsonBody } = require('./_lib/auth');
 const {
   EXPORT_KINDS,
   normIsoDate,
@@ -9,7 +9,7 @@ const {
   mergeSnapshotPayload,
   mergeTrendPoint,
   authorizePublishTargets
-} = require('../_lib/merge');
+} = require('./_lib/merge');
 
 function numOrNull(v) {
   if (v === null || v === undefined || v === '') return null;

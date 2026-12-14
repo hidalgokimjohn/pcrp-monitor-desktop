@@ -1,6 +1,6 @@
-const { getSql } = require('../_lib/db');
-const { requireUser, sendJson } = require('../_lib/auth');
-const { computeSnapshotEtag, normIsoDate } = require('../_lib/merge');
+const { getSql } = require('./_lib/db');
+const { requireUser, sendJson } = require('./_lib/auth');
+const { computeSnapshotEtag, normIsoDate } = require('./_lib/merge');
 
 module.exports = async function handler(req, res) {
   if (req.method !== 'GET') return sendJson(res, 405, { error: 'Method not allowed.' });
