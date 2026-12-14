@@ -153,4 +153,19 @@ test('enhanced Cloud Sync Account modal shows avatar, position, editable profile
   assert.match(body.innerHTML, /id="sync-prof-pos"/);
   assert.match(body.innerHTML, /data-act="sync-save-profile"/);
   assert.match(body.innerHTML, /Findings ready to publish/);
+  assert.match(body.innerHTML, /bgv-eyebrow/);
+  assert.match(body.innerHTML, /bgv-flag/);
+  assert.match(body.innerHTML, /bgv-btn-solid/);
+  assert.match(body.innerHTML, /bgv-arrow-link/);
+  assert.match(body.innerHTML, /bgv-input/);
+
+  const trendsRoot = { innerHTML: '' };
+  const signedOutCtx = makeContext({
+    $: id => id === 'trends-body' ? trendsRoot : null
+  });
+  signedOutCtx.SYNC_STATE.configured = true;
+  signedOutCtx.SYNC_STATE.user = null;
+  signedOutCtx.renderTrends();
+  assert.match(trendsRoot.innerHTML, /bgv-notice/);
+  assert.match(trendsRoot.innerHTML, /bgv-eyebrow/);
 });

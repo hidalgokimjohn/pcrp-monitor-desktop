@@ -329,6 +329,15 @@ function syncCollectComplianceRecords(allowedMuniKey) {
 // ---- Cloud session, Google Sign-In & data fetches ---------------------------
 
 function syncInit() {
+  // Bind backdrop click to close dialog (BetterGov ReportHotlineModal pattern)
+  var dlg = syncDialogEl();
+  if (dlg && dlg.addEventListener && !dlg._bgvBound) {
+    dlg._bgvBound = true;
+    dlg.addEventListener('click', function (ev) {
+      if (ev.target === dlg) syncCloseDialog();
+    });
+  }
+
   // Hydrate cached monitoring/trends for instant offline viewing
   SYNC_STATE.monitoring = syncCacheRead('monitoring');
   SYNC_STATE.trends = syncCacheRead('trends:1:0:');
@@ -575,7 +584,7 @@ function syncRenderHeader() {
   wrap.hidden = false;
   var u = SYNC_STATE.user;
   if (!u) {
-    wrap.innerHTML = '<button class="btn ghost" type="button" data-act="sync-open-auth" title="Sign in with your approved Google account to publish or view live monitoring">' +
+    wrap.innerHTML = '<button class="bgv-btn bgv-btn-ghost" type="button" data-act="sync-open-auth" title="Sign in with your approved Google account to publish or view live monitoring">' +
       icon('user') + ' <span>Sign in</span></button>';
     return;
   }
@@ -584,7 +593,7 @@ function syncRenderHeader() {
   var subTag = u.position || (u.role === 'rpmo' ? 'RPMO' : (u.muniKey ? u.muniKey.split('|')[1] : u.role));
   var tip = [u.displayName, u.position, u.email, syncRoleLabel(u.role)].filter(Boolean).join(' · ');
   wrap.innerHTML =
-    (canPub ? '<button class="btn ghost" type="button" data-act="sync-publish" title="Publish your local findings to the shared monitoring database">' +
+    (canPub ? '<button class="bgv-btn bgv-btn-ghost" type="button" data-act="sync-publish" title="Publish your local findings to the shared monitoring database">' +
       icon('upload-cloud') + ' <span>Publish</span></button>' : '') +
     '<button class="btn ghost sync-account-btn" type="button" data-act="sync-open-auth" title="' + attr(tip) + '">' +
       '<span class="sync-avatar-wrap">' + syncAvatarHtml(u, 'sm') + '<span class="sync-dot" aria-hidden="true"></span></span>' +
@@ -610,14 +619,15 @@ function syncRenderAuthDialog() {
   if (!u) {
     body.innerHTML =
       '<div class="sync-dlg-head"><div>' +
-        '<div class="sync-eyebrow">KALAHI-CIDSS PCRP · CLOUD SYNC</div>' +
+        '<span class="bgv-eyebrow bgv-eyebrow-navy">KALAHI-CIDSS PCRP · CLOUD SYNC</span>' +
         '<h2>Sign in to Cloud Monitoring</h2>' +
         '<div class="tiny">Offline local processing never requires sign-in. Sign in with your approved Google account to publish findings or view live regional trends.</div>' +
       '</div><button class="btn ghost icon-btn" type="button" data-act="sync-close" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="sync-dlg-body">' +
         (SYNC_STATE.lastError ? '<div class="msg bad" style="margin:0 0 14px">' + esc(SYNC_STATE.lastError) + '</div>' : '') +
         '<div id="sync-gsi-btn" class="sync-gsi-slot"></div>' +
-        '<div class="msg" style="margin:0"><div class="tiny">Only your verified email, display name, and profile photo (basic Google sign-in) are checked against the RPMO allowlist. No Drive or Gmail permissions are requested.</div></div>' +
+        '<div class="bgv-notice"><span class="bgv-eyebrow bgv-eyebrow-navy">Data Privacy · Basic OIDC</span>' +
+        '<p>Only your verified email, display name, and profile photo (basic Google sign-in) are checked against the RPMO allowlist. No Drive or Gmail permissions are requested.</p></div>' +
       '</div>';
     if (!dlg.open) dlg.showModal();
     if (SYNC_STATE.googleClientId) {
@@ -641,52 +651,52 @@ function syncRenderAuthDialog() {
 
   body.innerHTML =
     '<div class="sync-dlg-head"><div>' +
-      '<div class="sync-eyebrow">KALAHI-CIDSS PCRP · ACCOUNT &amp; CLOUD SYNC</div>' +
+      '<span class="bgv-eyebrow bgv-eyebrow-navy">KALAHI-CIDSS PCRP · ACCOUNT &amp; CLOUD SYNC</span>' +
       '<h2>Cloud Sync Account</h2>' +
     '</div><button class="btn ghost icon-btn" type="button" data-act="sync-close" aria-label="Close">' + icon('x') + '</button></div>' +
-    (SYNC_STATE.lastError ? '<div class="msg bad" style="margin:12px 22px 0">' + esc(SYNC_STATE.lastError) + '</div>' : '') +
+    (SYNC_STATE.lastError ? '<div class="msg bad" style="margin:12px 24px 0">' + esc(SYNC_STATE.lastError) + '</div>' : '') +
     '<div class="sync-profile-hero">' +
       '<div class="sync-avatar-wrap">' + syncAvatarHtml(u, 'lg') + '<span class="sync-dot sync-dot-lg" aria-hidden="true"></span></div>' +
       '<div class="sync-profile-info">' +
         '<div class="sync-profile-name">' + esc(u.displayName) + '</div>' +
-        '<div class="sync-profile-pos">' + (u.position ? esc(u.position) : '<span class="muted">NO POSITION SET</span>') + '</div>' +
         '<div class="sync-profile-email">' + esc(u.email) + '</div>' +
         '<div class="sync-profile-pills">' +
-          '<span class="pill good">' + esc(syncRoleLabel(u.role)) + '</span>' +
-          '<span class="pill idle">' + esc(scopeText) + '</span>' +
+          (u.position ? '<span class="bgv-flag bgv-flag-navy">' + esc(u.position) + '</span>' : '<span class="bgv-flag bgv-flag-outline">No position set</span>') +
+          '<span class="bgv-flag bgv-flag-sage">' + esc(syncRoleLabel(u.role)) + '</span>' +
+          '<span class="bgv-flag bgv-flag-outline">' + esc(scopeText) + '</span>' +
         '</div>' +
       '</div>' +
     '</div>' +
     '<div class="sync-status-cards">' +
       '<div class="sync-status-card ' + (isComputed ? 'accent-good' : '') + '">' +
-        '<span class="sync-section-label">Local Offline Workspace</span>' +
+        '<span class="bgv-eyebrow">Local Offline Workspace</span>' +
         '<strong>' + (isComputed ? 'Findings ready to publish' : (loadedCount ? loadedCount + ' export' + (loadedCount === 1 ? '' : 's') + ' loaded' : 'No local exports loaded')) + '</strong>' +
         '<span class="sync-status-sub">' + (isComputed ? 'Pull date ' + esc(evalDate) + ' · ' + loadedCount + ' KCIS export' + (loadedCount === 1 ? '' : 's') : 'Import files in Settings &amp; Setup to publish') + '</span>' +
       '</div>' +
       '<div class="sync-status-card accent-good">' +
-        '<span class="sync-section-label">Cloud Database</span>' +
+        '<span class="bgv-eyebrow">Cloud Database</span>' +
         '<strong>Neon Postgres · Connected</strong>' +
         '<span class="sync-status-sub">Last sign-in: ' + esc(lastLoginText) + '</span>' +
       '</div>' +
     '</div>' +
     '<div class="sync-profile-edit">' +
-      '<div class="sync-section-label">Profile Details</div>' +
+      '<span class="bgv-eyebrow" style="margin-bottom:10px">Profile Details</span>' +
       '<div class="sync-edit-grid">' +
-        '<label class="field sync-field"><span class="label">Display Name</span><input type="text" id="sync-prof-name" maxlength="80" value="' + attr(u.displayName || '') + '" placeholder="Your full name"></label>' +
-        '<label class="field sync-field"><span class="label">Position / Designation</span><input type="text" id="sync-prof-pos" maxlength="80" value="' + attr(u.position || '') + '" placeholder="e.g., PEO III, PEA, MDM"></label>' +
+        '<label class="field sync-field"><span class="label">Display Name</span><input type="text" class="bgv-input" id="sync-prof-name" maxlength="80" value="' + attr(u.displayName || '') + '" placeholder="Your full name"></label>' +
+        '<label class="field sync-field"><span class="label">Position / Designation</span><input type="text" class="bgv-input" id="sync-prof-pos" maxlength="80" value="' + attr(u.position || '') + '" placeholder="e.g., PEO III, PEA, MDM"></label>' +
       '</div>' +
       '<div class="sync-edit-foot">' +
         '<span class="tiny muted">Shown on your masthead badge and publish audit log.</span>' +
-        '<button type="button" class="btn btn-sm" data-act="sync-save-profile"' + (SYNC_STATE.busy ? ' disabled' : '') + '>' + (SYNC_STATE.busy ? 'Saving…' : 'Save Profile') + '</button>' +
+        '<button type="button" class="bgv-btn bgv-btn-ghost" data-act="sync-save-profile"' + (SYNC_STATE.busy ? ' disabled' : '') + '>' + (SYNC_STATE.busy ? 'Saving…' : 'Save Profile') + '</button>' +
       '</div>' +
     '</div>' +
     '<div class="sync-account-foot">' +
       '<div class="sync-account-actions">' +
-        (u.role !== 'viewer' ? '<button type="button" class="btn primary btn-sm" data-act="sync-publish">' + icon('upload-cloud') + ' <span>Publish Findings</span></button>' : '') +
-        '<button type="button" class="btn ghost btn-sm" data-act="sync-open-trends">' + icon('trending-up') + ' <span>Trends</span></button>' +
-        (u.role === 'rpmo' ? '<button type="button" class="btn ghost btn-sm" data-act="sync-admin-open">' + icon('users') + ' <span>Allowlist</span></button>' : '') +
+        (u.role !== 'viewer' ? '<button type="button" class="bgv-btn bgv-btn-solid" data-act="sync-publish">' + icon('upload-cloud') + ' <span>Publish Findings</span></button>' : '') +
+        (u.role === 'rpmo' ? '<button type="button" class="bgv-btn bgv-btn-subtle" data-act="sync-admin-open">' + icon('users') + ' <span>Manage Allowlist</span></button>' : '') +
+        '<button type="button" class="bgv-arrow-link" data-act="sync-open-trends">View Trends →</button>' +
       '</div>' +
-      '<button type="button" class="btn ghost btn-sm sync-signout-btn" data-act="sync-logout">Sign Out</button>' +
+      '<button type="button" class="bgv-btn bgv-btn-danger" data-act="sync-logout">Sign Out</button>' +
     '</div>';
   if (!dlg.open) dlg.showModal();
 }
@@ -696,7 +706,7 @@ function syncRenderPublishDialog() {
   if (!dlg || !body) return;
   var dr = SYNC_STATE.dryRun, u = SYNC_STATE.user, b = SYNC_STATE.pendingBundle;
   var html = '<div class="sync-dlg-head"><div>' +
-    '<div class="sync-eyebrow">PUBLISH TO MONITORING · ' + esc(b ? b.pullDate : '') + '</div>' +
+    '<span class="bgv-eyebrow bgv-eyebrow-navy">PUBLISH TO MONITORING · ' + esc(b ? b.pullDate : '') + '</span>' +
     '<h2>' + (u && u.role === 'rpmo' ? 'RPMO Region-Wide Publish' : esc((u && u.muniKey || 'Municipality').replace('|', ' · '))) + '</h2>' +
     '</div><button class="btn ghost icon-btn" type="button" data-act="sync-close" aria-label="Close">' + icon('x') + '</button></div>';
 
@@ -722,17 +732,17 @@ function syncRenderPublishDialog() {
 
     html += '<div class="sync-table-wrap"><table class="grid" style="margin:0"><thead><tr><th>Municipality</th><th>Current</th><th>Action</th></tr></thead><tbody>' +
       (dr.results || []).map(function (r) {
-        var pill = r.action === 'advance' ? 'good' : r.action === 'merge' ? 'idle' : r.action === 'override' ? 'warn' : 'bad';
+        var flagCls = r.action === 'advance' ? 'bgv-flag-sage' : r.action === 'merge' ? 'bgv-flag-outline' : r.action === 'override' ? 'bgv-flag-gold' : 'bgv-flag-red';
         return '<tr><td><strong>' + esc(r.municipality) + '</strong><div class="tiny">' + esc(r.province) + '</div></td>' +
           '<td>' + esc(r.currentPullDate || 'None') + '</td>' +
-          '<td><span class="pill ' + pill + '">' + esc(r.action) + '</span><div class="tiny">' + esc(r.reason) + '</div></td></tr>';
+          '<td><span class="bgv-flag ' + flagCls + '">' + esc(r.action) + '</span><div class="tiny" style="margin-top:4px">' + esc(r.reason) + '</div></td></tr>';
       }).join('') + '</tbody></table></div>';
 
     html += '<p class="tiny muted" style="margin:10px 0 0">Only computed summaries, counts, and verification tags are published. Raw KCIS rows and personal rosters stay on your PC.</p></div>';
     var actionable = (c.advance || 0) + (c.merge || 0) + (c.override || 0);
     html += '<div class="sync-account-foot" style="justify-content:flex-end">' +
-      '<button type="button" class="btn ghost btn-sm" data-act="sync-close">Cancel</button>' +
-      '<button type="button" class="btn primary btn-sm" data-act="sync-confirm-publish"' + (SYNC_STATE.busy || !actionable ? ' disabled' : '') + '>' +
+      '<button type="button" class="bgv-btn bgv-btn-subtle" data-act="sync-close">Cancel</button>' +
+      '<button type="button" class="bgv-btn bgv-btn-solid" data-act="sync-confirm-publish"' + (SYNC_STATE.busy || !actionable ? ' disabled' : '') + '>' +
         (SYNC_STATE.busy ? 'Publishing…' : 'Confirm & Publish (' + actionable + ')') + '</button></div>';
   }
   body.innerHTML = html;
@@ -766,36 +776,36 @@ function syncRenderAdminDialog() {
 
   var rows = (SYNC_STATE.adminUsers || []).map(function (u) {
     return '<tr><td><div class="sync-adm-user">' + syncAvatarHtml(u, 'xs') + '<div><strong>' + esc(u.display_name || u.email) + '</strong>' +
-      (u.position ? ' <span class="pill idle" style="font-size:9.5px;padding:1px 5px">' + esc(u.position) + '</span>' : '') +
+      (u.position ? ' <span class="bgv-flag bgv-flag-navy">' + esc(u.position) + '</span>' : '') +
       '<div class="tiny">' + esc(u.email) + '</div></div></div></td>' +
-      '<td><span class="pill ' + (u.role === 'rpmo' ? 'good' : 'idle') + '">' + esc(u.role) + '</span></td>' +
+      '<td><span class="bgv-flag ' + (u.role === 'rpmo' ? 'bgv-flag-sage' : 'bgv-flag-outline') + '">' + esc(u.role) + '</span></td>' +
       '<td>' + esc((u.muni_key || 'Region-wide').replace('|', ' · ')) + '</td>' +
-      '<td><button type="button" class="btn ghost btn-sm" data-act="sync-admin-toggle" data-v="' + attr(u.email) + '" data-active="' + (u.active ? '1' : '0') + '">' +
+      '<td><button type="button" class="bgv-btn bgv-btn-subtle" data-act="sync-admin-toggle" data-v="' + attr(u.email) + '" data-active="' + (u.active ? '1' : '0') + '">' +
         (u.active ? 'Deactivate' : 'Reactivate') + '</button></td></tr>';
   }).join('');
 
   body.innerHTML =
     '<div class="sync-dlg-head"><div>' +
-      '<div class="sync-eyebrow">RPMO ACCESS CONTROL · GOOGLE ALLOWLIST</div>' +
+      '<span class="bgv-eyebrow bgv-eyebrow-navy">RPMO ACCESS CONTROL · GOOGLE ALLOWLIST</span>' +
       '<h2>Approved Google Accounts</h2>' +
     '</div><button class="btn ghost icon-btn" type="button" data-act="sync-close" aria-label="Close">' + icon('x') + '</button></div>' +
     '<div class="sync-dlg-body">' +
       (SYNC_STATE.lastError ? '<div class="msg bad" style="margin:0 0 10px">' + esc(SYNC_STATE.lastError) + '</div>' : '') +
       '<div class="sync-admin-form">' +
-        '<input type="email" id="sync-adm-email" placeholder="user@dswd.gov.ph or gmail.com">' +
-        '<input type="text" id="sync-adm-name" placeholder="Name (optional)">' +
-        '<input type="text" id="sync-adm-pos" placeholder="Position (PEO III, PEA)">' +
-        '<select id="sync-adm-role"><option value="pea_mdm">PEA / MDM</option><option value="rpmo">RPMO</option><option value="viewer">Viewer</option></select>' +
-        '<select id="sync-adm-muni">' + muniOpts + '</select>' +
-        '<button type="button" class="btn primary btn-sm" data-act="sync-admin-add">Add / Save</button>' +
+        '<input type="email" class="bgv-input" id="sync-adm-email" placeholder="user@dswd.gov.ph or gmail.com">' +
+        '<input type="text" class="bgv-input" id="sync-adm-name" placeholder="Name (optional)">' +
+        '<input type="text" class="bgv-input" id="sync-adm-pos" placeholder="Position (PEO III, PEA)">' +
+        '<select class="bgv-select" id="sync-adm-role"><option value="pea_mdm">PEA / MDM</option><option value="rpmo">RPMO</option><option value="viewer">Viewer</option></select>' +
+        '<select class="bgv-select" id="sync-adm-muni">' + muniOpts + '</select>' +
+        '<button type="button" class="bgv-btn bgv-btn-solid" data-act="sync-admin-add">Add / Save</button>' +
       '</div>' +
       '<div class="sync-table-wrap"><table class="grid" style="margin:0"><thead><tr><th>Account</th><th>Role</th><th>Scope</th><th></th></tr></thead><tbody>' +
         (rows || '<tr><td colspan="4" class="muted">' + (SYNC_STATE.busy ? 'Loading…' : 'No accounts yet.') + '</td></tr>') +
       '</tbody></table></div>' +
     '</div>' +
     '<div class="sync-account-foot">' +
-      '<button type="button" class="btn ghost btn-sm" data-act="sync-open-auth">← Back to Account</button>' +
-      '<button type="button" class="btn ghost btn-sm" data-act="sync-close">Close</button>' +
+      '<button type="button" class="bgv-arrow-link" data-act="sync-open-auth">← Back to Account</button>' +
+      '<button type="button" class="bgv-btn bgv-btn-subtle" data-act="sync-close">Close</button>' +
     '</div>';
   if (!dlg.open) dlg.showModal();
 }

@@ -156,20 +156,21 @@ function renderTrends() {
 
   if (u && u.role === 'pea_mdm' && u.muniKey) TRENDS_UI.muni = u.muniKey;
 
-  var header = '<div class="card" style="margin-bottom:16px"><div class="card-head" style="align-items:center;gap:12px;flex-wrap:wrap">' +
-    '<div><h2 style="margin:0">Progress Trends &amp; Live Monitoring · Stage ' + stage + '</h2>' +
-    '<div class="muted">' + (u ? 'Signed in as <strong>' + esc(u.displayName) + '</strong>' + (u.position ? ' · ' + esc(u.position) : '') + ' (' + esc(u.role === 'rpmo' ? 'RPMO Region-wide' : u.muniKey || u.role) + ')' : 'Track compliance progress, burn-down, SM7 KPIs, and reporting freshness across KCIS pulls.') + '</div></div>' +
-    '<div class="row-actions" style="margin:0">' +
-      (u && u.role !== 'viewer' ? '<button type="button" class="btn primary btn-sm" data-act="sync-publish">' + icon('upload-cloud') + ' <span>Publish Local Findings</span></button>' : '') +
-      (u ? '<button type="button" class="btn ghost btn-sm" data-act="trd-refresh">' + icon('rotate-ccw') + ' <span>Refresh</span></button>'
-         : configured ? '<button type="button" class="btn primary btn-sm" data-act="sync-open-auth">' + icon('user') + ' <span>Sign in with Google</span></button>' : '') +
+  var header = '<div class="card" style="margin-bottom:16px"><div class="bgv-section-head" style="margin-bottom:0">' +
+    '<div><span class="bgv-eyebrow bgv-eyebrow-navy">Live Monitoring · Stage ' + stage + '</span>' +
+    '<h2 style="margin:4px 0 2px">Progress Trends &amp; Live Monitoring</h2>' +
+    '<div class="muted">' + (u ? 'Signed in as <strong>' + esc(u.displayName) + '</strong>' + (u.position ? ' <span class="bgv-flag bgv-flag-navy" style="margin-left:4px">' + esc(u.position) + '</span>' : '') + ' · ' + esc(u.role === 'rpmo' ? 'RPMO Region-wide' : u.muniKey || u.role) : 'Track compliance progress, burn-down, SM7 KPIs, and reporting freshness across KCIS pulls.') + '</div></div>' +
+    '<div class="row-actions" style="margin:0 0 0 auto">' +
+      (u && u.role !== 'viewer' ? '<button type="button" class="bgv-btn bgv-btn-solid" data-act="sync-publish">' + icon('upload-cloud') + ' <span>Publish Local Findings</span></button>' : '') +
+      (u ? '<button type="button" class="bgv-btn bgv-btn-subtle" data-act="trd-refresh">' + icon('rotate-ccw') + ' <span>Refresh</span></button>'
+         : configured ? '<button type="button" class="bgv-btn bgv-btn-solid" data-act="sync-open-auth">' + icon('user') + ' <span>Sign in with Google</span></button>' : '') +
     '</div></div></div>';
 
-  // If cloud DB is not configured or user is signed out, show clear guidance + local current snapshot preview
+  // If cloud DB is not configured or user is signed out, show calm BetterGov Notice + local preview
   if (!u) {
     var localNote = !configured
-      ? '<div class="msg idle" style="margin-bottom:14px"><div><strong>Offline / Local Mode:</strong> Cloud sync (Neon Postgres + Google Sign-In) is not configured on this instance yet. Set <code>DATABASE_URL</code>, <code>GOOGLE_CLIENT_ID</code>, and <code>SESSION_SECRET</code> in Vercel to enable shared live monitoring and multi-pull trends.</div></div>'
-      : '<div class="msg idle" style="margin-bottom:14px"><div><strong>Sign in to view Published Monitoring:</strong> Click <b>Sign in with Google</b> with your approved email to view live trends and publish your municipality’s findings. Your local offline workspace stays available anytime without signing in.</div></div>';
+      ? '<div class="bgv-notice" style="margin-bottom:14px"><span class="bgv-eyebrow bgv-eyebrow-navy">Offline / Local Mode</span><p class="bgv-notice-title">Cloud sync is not configured on this instance</p><p>Set <code>DATABASE_URL</code>, <code>GOOGLE_CLIENT_ID</code>, and <code>SESSION_SECRET</code> in Vercel to enable shared live monitoring and multi-pull trends. Local offline processing works without cloud sync.</p></div>'
+      : '<div class="bgv-notice" style="margin-bottom:14px"><span class="bgv-eyebrow bgv-eyebrow-navy">Cloud Monitoring</span><p class="bgv-notice-title">Sign in to view Published Monitoring</p><p>Click <strong>Sign in with Google</strong> with your approved email to view live trends and publish your municipality’s findings. Your local offline workspace stays available anytime without signing in.</p></div>';
     var localBundle = (typeof STATE !== 'undefined' && STATE.computed && typeof syncBuildPublishBundle === 'function')
       ? syncBuildPublishBundle({}) : null;
     var localPts = [];
@@ -180,7 +181,7 @@ function renderTrends() {
       });
     }
     var localTable = localPts.length
-      ? '<div class="card"><h3>Current Local Workspace Preview (Not Yet Published)</h3><table class="grid"><thead><tr><th>Municipality</th><th>Pull Date</th><th>Fully Complete</th><th>Overall</th><th>MOV Backlog</th><th>Open DQA</th></tr></thead><tbody>' +
+      ? '<div class="card"><div class="bgv-section-head"><h3>Current Local Workspace Preview</h3><span class="bgv-section-meta">Not yet published</span></div><table class="grid"><thead><tr><th>Municipality</th><th>Pull Date</th><th>Fully Complete</th><th>Overall</th><th>MOV Backlog</th><th>Open DQA</th></tr></thead><tbody>' +
           localPts.map(function (p) {
             return '<tr><td><strong>' + esc(p.municipality) + '</strong> <span class="tiny">' + esc(p.province) + '</span></td>' +
               '<td>' + esc(p.pull_date) + '</td><td>' + pct(p.fully_complete_pct) + '</td><td>' + pct(p.overall_pct) + '</td>' +
@@ -205,12 +206,12 @@ function renderTrends() {
   }).join('');
 
   var controls = '<div class="toolbar-row" style="margin-bottom:14px">' +
-    (u.role !== 'pea_mdm' ? '<label class="field"><span>Area</span><select data-act="trd-muni">' + muniOpts + '</select></label>' : '') +
+    (u.role !== 'pea_mdm' ? '<label class="field"><span>Area</span><select class="bgv-select" data-act="trd-muni">' + muniOpts + '</select></label>' : '') +
     '<label class="sync-check" style="margin:0"><input type="checkbox" data-act="trd-cutoff"' + (TRENDS_UI.cutoffOnly ? ' checked' : '') + '> <span>Official Regional Cut-offs only</span></label>' +
     '<div class="row-actions" style="margin:0 0 0 auto">' +
-      '<button type="button" class="btn ' + (TRENDS_UI.metric === 'progress' ? 'primary' : 'ghost') + ' btn-sm" data-act="trd-tab" data-v="progress">Compliance</button>' +
-      '<button type="button" class="btn ' + (TRENDS_UI.metric === 'burndown' ? 'primary' : 'ghost') + ' btn-sm" data-act="trd-tab" data-v="burndown">Burn-Down</button>' +
-      '<button type="button" class="btn ' + (TRENDS_UI.metric === 'kpi' ? 'primary' : 'ghost') + ' btn-sm" data-act="trd-tab" data-v="kpi">SM7 KPIs</button>' +
+      '<button type="button" class="bgv-btn ' + (TRENDS_UI.metric === 'progress' ? 'bgv-btn-solid' : 'bgv-btn-subtle') + '" data-act="trd-tab" data-v="progress">Compliance</button>' +
+      '<button type="button" class="bgv-btn ' + (TRENDS_UI.metric === 'burndown' ? 'bgv-btn-solid' : 'bgv-btn-subtle') + '" data-act="trd-tab" data-v="burndown">Burn-Down</button>' +
+      '<button type="button" class="bgv-btn ' + (TRENDS_UI.metric === 'kpi' ? 'bgv-btn-solid' : 'bgv-btn-subtle') + '" data-act="trd-tab" data-v="kpi">SM7 KPIs</button>' +
     '</div></div>';
 
   var series = trendsAggregateByDate(td.points || [], TRENDS_UI.muni);
@@ -229,37 +230,37 @@ function renderTrends() {
   var chartHtml = '';
   if (TRENDS_UI.metric === 'progress') {
     chartHtml = trendsSvgLineChart([
-      { label: 'Fully Complete %', color: '#1d7a46', values: series.map(function (s) { return s.fullyPct; }) },
+      { label: 'Fully Complete %', color: '#4a6b5a', values: series.map(function (s) { return s.fullyPct; }) },
       { label: 'Overall Progress %', color: '#0b4fd9', values: series.map(function (s) { return s.overallPct; }) },
-      { label: 'MOVs Ready %', color: '#8a5e22', values: series.map(function (s) { return s.movReadyPct; }) }
+      { label: 'MOVs Ready %', color: '#b8893a', values: series.map(function (s) { return s.movReadyPct; }) }
     ], labels, { isPct: true, title: 'Compliance progress over time' });
   } else if (TRENDS_UI.metric === 'burndown') {
     chartHtml = trendsSvgLineChart([
-      { label: 'MOV Backlog (forms lacking)', color: '#b8341f', values: series.map(function (s) { return s.movBacklog; }) },
-      { label: 'Open DQA Findings', color: '#b07d3a', values: series.map(function (s) { return s.dqaOpen; }) },
-      { label: 'Zero-Att Past 3 Days', color: '#6b46c1', values: series.map(function (s) { return s.zeroAttPast3d; }) }
+      { label: 'MOV Backlog (forms lacking)', color: '#c8102e', values: series.map(function (s) { return s.movBacklog; }) },
+      { label: 'Open DQA Findings', color: '#b8893a', values: series.map(function (s) { return s.dqaOpen; }) },
+      { label: 'Zero-Att Past 3 Days', color: '#0b4fd9', values: series.map(function (s) { return s.zeroAttPast3d; }) }
     ], labels, { isPct: false, title: 'Compliance burn-down over time' });
   } else {
     chartHtml = trendsSvgLineChart([
       { label: 'HH Quorum ≥70% (Brgys)', color: '#0b4fd9', values: series.map(function (s) { return s.hhQuorumPct; }) },
-      { label: 'KPI 1.10 (MResTs Met)', color: '#1d7a46', values: series.map(function (s) { return s.mrestKpi110Pct; }) }
+      { label: 'KPI 1.10 (MResTs Met)', color: '#4a6b5a', values: series.map(function (s) { return s.mrestKpi110Pct; }) }
     ], labels, { isPct: true, targetValue: 0.3, targetLabel: '2026 KPI 1.10 target (30%)', title: 'SM7 KPIs over time' });
   }
 
   var freshRows = freshness.filter(function (f) { return !TRENDS_UI.muni || f.muniKey === TRENDS_UI.muni; }).map(function (f) {
     var days = trendsDaysAgo(f.latestPullDate);
-    var pill = days === null ? 'idle' : days <= 7 ? 'good' : days <= 14 ? 'warn' : 'bad';
-    var badge = f.isOfficialCutoff ? '<span class="pill good">Official Cut-off</span>' : '<span class="pill idle">' + esc(f.sourceScope.toUpperCase()) + '</span>';
+    var freshCls = days === null ? 'bgv-flag-outline' : days <= 7 ? 'bgv-flag-sage' : days <= 14 ? 'bgv-flag-gold' : 'bgv-flag-red';
+    var badge = f.isOfficialCutoff ? '<span class="bgv-flag bgv-flag-navy">Official Cut-off</span>' : '<span class="bgv-flag bgv-flag-outline">' + esc(f.sourceScope.toUpperCase()) + '</span>';
     return '<tr><td><strong>' + esc(f.municipality) + '</strong><div class="tiny">' + esc(f.province) + '</div></td>' +
       '<td>' + esc(f.latestPullDate) + '</td>' +
-      '<td><span class="pill ' + pill + '">' + (days === null ? '—' : days === 0 ? 'Today' : days + 'd ago') + '</span></td>' +
+      '<td><span class="bgv-flag ' + freshCls + '">' + (days === null ? '—' : days === 0 ? 'Today' : days + 'd ago') + '</span></td>' +
       '<td>' + badge + '</td>' +
       '<td class="tiny">' + esc(f.publishedBy) + '</td></tr>';
   }).join('');
 
   root.innerHTML = header + controls + kpiStrip +
     '<div class="card" style="margin-bottom:16px">' + chartHtml + '</div>' +
-    '<div class="card"><h3 style="margin-top:0">Submission Freshness</h3>' +
+    '<div class="card"><div class="bgv-section-head"><h3>Submission Freshness</h3><span class="bgv-section-meta">' + freshness.length + ' published municipalities</span></div>' +
       '<table class="grid"><thead><tr><th>Municipality</th><th>Latest KCIS Pull</th><th>Freshness</th><th>Source</th><th>Published By</th></tr></thead><tbody>' +
       (freshRows || '<tr><td colspan="5" class="muted">No municipalities have published yet.</td></tr>') +
     '</tbody></table></div>';
