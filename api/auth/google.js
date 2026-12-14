@@ -10,7 +10,7 @@ module.exports = async function handler(req, res) {
 
     const sql = getSql();
     const rows = await sql`
-      SELECT id, email, display_name, role, muni_key, active
+      SELECT id, email, display_name, position, avatar_url, role, muni_key, active
       FROM users
       WHERE LOWER(email) = ${googleUser.email}
       LIMIT 1
@@ -22,10 +22,12 @@ module.exports = async function handler(req, res) {
     }
     const row = rows[0];
     const displayName = row.display_name || googleUser.name || row.email;
+    const avatarUrl = googleUser.picture || row.avatar_url || '';
     await sql`
       UPDATE users
       SET google_sub = COALESCE(google_sub, ${googleUser.sub}),
           display_name = CASE WHEN display_name = '' THEN ${displayName} ELSE display_name END,
+          avatar_url = CASE WHEN ${googleUser.picture} <> '' THEN ${googleUser.picture} ELSE avatar_url END,
           last_login_at = NOW()
       WHERE id = ${row.id}
     `;
@@ -35,8 +37,11 @@ module.exports = async function handler(req, res) {
       id: row.id,
       email: row.email,
       displayName,
+      position: row.position || '',
+      avatarUrl,
       role: row.role,
-      muniKey: row.muni_key || null
+      muniKey: row.muni_key || null,
+      lastLoginAt: new Date().toISOString()
     };
     return sendJson(res, 200, { user }, { 'Set-Cookie': buildSessionCookie(token, false) });
   } catch (err) {

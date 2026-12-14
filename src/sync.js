@@ -539,7 +539,30 @@ function syncConfirmPublish() {
   });
 }
 
-// ---- Header & Dialog UI -----------------------------------------------------
+// ---- Avatar, Header & Dialog UI ---------------------------------------------
+
+function syncInitials(name, email) {
+  var raw = String(name || '').trim();
+  if (!raw || raw.indexOf('@') !== -1) raw = String(email || '').split('@')[0].replace(/[._-]+/g, ' ').trim();
+  var parts = raw.split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) return (parts[0].charAt(0) + parts[parts.length - 1].charAt(0)).toUpperCase();
+  return (raw.slice(0, 2) || 'U').toUpperCase();
+}
+
+function syncAvatarHtml(u, size) {
+  var cls = size === 'lg' ? 'sync-avatar sync-avatar-lg' : size === 'xs' ? 'sync-avatar sync-avatar-xs' : 'sync-avatar sync-avatar-sm';
+  var ini = syncInitials(u && (u.displayName || u.display_name), u && u.email);
+  var url = String((u && (u.avatarUrl || u.avatar_url)) || '').trim();
+  var safeUrl = /^https:\/\//i.test(url) ? url : '';
+  return '<span class="' + cls + '" aria-hidden="true"><span class="sync-avatar-ini">' + esc(ini) + '</span>' +
+    (safeUrl ? '<img src="' + attr(safeUrl) + '" alt="" referrerpolicy="no-referrer" onerror="this.remove()">' : '') + '</span>';
+}
+
+function syncRoleLabel(role) {
+  if (role === 'rpmo') return 'RPMO · Region-wide';
+  if (role === 'pea_mdm') return 'PEA / MDM';
+  return 'Viewer (Read-only)';
+}
 
 function syncRenderHeader() {
   var wrap = document.getElementById('sync-header-wrap');
@@ -557,11 +580,16 @@ function syncRenderHeader() {
     return;
   }
   var canPub = u.role === 'pea_mdm' || u.role === 'rpmo';
+  var firstName = (u.displayName || u.email).split(' ')[0];
+  var subTag = u.position || (u.role === 'rpmo' ? 'RPMO' : (u.muniKey ? u.muniKey.split('|')[1] : u.role));
+  var tip = [u.displayName, u.position, u.email, syncRoleLabel(u.role)].filter(Boolean).join(' · ');
   wrap.innerHTML =
     (canPub ? '<button class="btn ghost" type="button" data-act="sync-publish" title="Publish your local findings to the shared monitoring database">' +
       icon('upload-cloud') + ' <span>Publish</span></button>' : '') +
-    '<button class="btn ghost" type="button" data-act="sync-open-auth" title="' + attr(u.email + ' · ' + (u.role === 'rpmo' ? 'RPMO Region-wide' : u.muniKey || u.role)) + '">' +
-      '<span class="sync-dot"></span> <span>' + esc((u.displayName || u.email).split(' ')[0]) + '</span></button>';
+    '<button class="btn ghost sync-account-btn" type="button" data-act="sync-open-auth" title="' + attr(tip) + '">' +
+      '<span class="sync-avatar-wrap">' + syncAvatarHtml(u, 'sm') + '<span class="sync-dot" aria-hidden="true"></span></span>' +
+      '<span class="sync-account-meta"><strong>' + esc(firstName) + '</strong>' +
+      (subTag ? '<span>' + esc(subTag) + '</span>' : '') + '</span></button>';
 }
 
 function syncDialogEl() { return document.getElementById('sync-dialog'); }
@@ -586,7 +614,7 @@ function syncRenderAuthDialog() {
       '<button class="btn ghost icon-btn" type="button" data-act="sync-close" aria-label="Close">' + icon('x') + '</button></div>' +
       (SYNC_STATE.lastError ? '<div class="msg bad" style="margin:12px 0">' + esc(SYNC_STATE.lastError) + '</div>' : '') +
       '<div id="sync-gsi-btn" style="margin:18px 0;display:flex;justify-content:center;min-height:44px"></div>' +
-      '<p class="tiny muted">Only your verified email and name (basic Google sign-in) are checked against the RPMO allowlist. No Drive or Gmail permissions are requested.</p>';
+      '<p class="tiny muted">Only your verified email, display name, and profile photo (basic Google sign-in) are checked against the RPMO allowlist. No Drive or Gmail permissions are requested.</p>';
     if (!dlg.open) dlg.showModal();
     if (SYNC_STATE.googleClientId) {
       syncEnsureGsi().then(function (g) {
@@ -601,20 +629,59 @@ function syncRenderAuthDialog() {
     return;
   }
 
+  var loadedCount = typeof LOADED !== 'undefined' ? Object.keys(LOADED).filter(function (k) { return !!LOADED[k]; }).length : 0;
+  var isComputed = typeof STATE !== 'undefined' && !!STATE.computed;
+  var evalDate = (typeof prefs === 'function' && prefs().evalDate) || (typeof today === 'function' ? today() : '');
+  var lastLoginText = u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString() : 'Active session';
+  var scopeText = u.muniKey ? u.muniKey.replace('|', ' · ') : 'All monitored municipalities (Caraga)';
+
   body.innerHTML =
     '<div class="dialog-head"><div><h2>Cloud Sync Account</h2>' +
-    '<div class="tiny">' + esc(u.displayName) + ' · ' + esc(u.email) + '</div></div>' +
+    '<div class="tiny">Google Sign-In · Neon Postgres Monitoring</div></div>' +
     '<button class="btn ghost icon-btn" type="button" data-act="sync-close" aria-label="Close">' + icon('x') + '</button></div>' +
-    '<div class="card" style="margin:12px 0;padding:12px 14px">' +
-      '<div><strong>Role:</strong> ' + esc(u.role === 'rpmo' ? 'RPMO (Region-wide)' : u.role === 'pea_mdm' ? 'PEA / MDM' : 'Viewer (Read-only)') + '</div>' +
-      (u.muniKey ? '<div style="margin-top:4px"><strong>Assigned Municipality:</strong> ' + esc(u.muniKey.replace('|', ' · ')) + '</div>' : '') +
+    (SYNC_STATE.lastError ? '<div class="msg bad" style="margin:10px 0">' + esc(SYNC_STATE.lastError) + '</div>' : '') +
+    '<div class="sync-profile-hero">' +
+      '<div class="sync-avatar-wrap">' + syncAvatarHtml(u, 'lg') + '<span class="sync-dot sync-dot-lg" aria-hidden="true"></span></div>' +
+      '<div class="sync-profile-info">' +
+        '<div class="sync-profile-name">' + esc(u.displayName) + '</div>' +
+        '<div class="sync-profile-pos">' + (u.position ? esc(u.position) : '<span class="muted">No position set yet</span>') + '</div>' +
+        '<div class="sync-profile-email">' + esc(u.email) + '</div>' +
+        '<div class="sync-profile-pills">' +
+          '<span class="pill good">' + esc(syncRoleLabel(u.role)) + '</span>' +
+          '<span class="pill idle">' + esc(scopeText) + '</span>' +
+        '</div>' +
+      '</div>' +
     '</div>' +
-    '<div class="row-actions" style="justify-content:space-between;margin-top:14px">' +
-      '<span style="display:flex;gap:8px;flex-wrap:wrap">' +
-        (u.role === 'rpmo' ? '<button type="button" class="btn ghost btn-sm" data-act="sync-admin-open">Manage Allowlist</button>' : '') +
-        (u.role !== 'viewer' ? '<button type="button" class="btn primary btn-sm" data-act="sync-publish">Publish Local Findings</button>' : '') +
-      '</span>' +
-      '<button type="button" class="btn ghost btn-sm" data-act="sync-logout">Sign out</button>' +
+    '<div class="sync-profile-edit">' +
+      '<div class="sync-section-label">Profile Details</div>' +
+      '<div class="sync-edit-grid">' +
+        '<label class="sync-field"><span>Display Name</span><input type="text" id="sync-prof-name" maxlength="80" value="' + attr(u.displayName || '') + '" placeholder="Your full name"></label>' +
+        '<label class="sync-field"><span>Position / Designation</span><input type="text" id="sync-prof-pos" maxlength="80" value="' + attr(u.position || '') + '" placeholder="e.g., PEO III, PEA, MDM"></label>' +
+      '</div>' +
+      '<div class="sync-edit-foot">' +
+        '<span class="tiny muted">Shown on your header pill and publish audit trail.</span>' +
+        '<button type="button" class="btn ghost btn-sm" data-act="sync-save-profile"' + (SYNC_STATE.busy ? ' disabled' : '') + '>' + (SYNC_STATE.busy ? 'Saving…' : 'Save profile') + '</button>' +
+      '</div>' +
+    '</div>' +
+    '<div class="sync-status-cards">' +
+      '<div class="sync-status-card">' +
+        '<span class="sync-section-label">Local Offline Workspace</span>' +
+        '<strong>' + (isComputed ? 'Findings ready to publish' : (loadedCount ? loadedCount + ' export' + (loadedCount === 1 ? '' : 's') + ' loaded' : 'No local exports loaded')) + '</strong>' +
+        '<span class="tiny muted">' + (isComputed ? 'Pull date ' + esc(evalDate) + ' · ' + loadedCount + ' KCIS export' + (loadedCount === 1 ? '' : 's') : 'Import files in Settings &amp; Setup to publish') + '</span>' +
+      '</div>' +
+      '<div class="sync-status-card">' +
+        '<span class="sync-section-label">Cloud Connection</span>' +
+        '<strong>Connected · Free Tier</strong>' +
+        '<span class="tiny muted">Last sign-in: ' + esc(lastLoginText) + '</span>' +
+      '</div>' +
+    '</div>' +
+    '<div class="sync-account-foot">' +
+      '<div class="sync-account-actions">' +
+        (u.role !== 'viewer' ? '<button type="button" class="btn primary btn-sm" data-act="sync-publish">' + icon('upload-cloud') + ' <span>Publish Findings</span></button>' : '') +
+        '<button type="button" class="btn ghost btn-sm" data-act="sync-open-trends">' + icon('trending-up') + ' <span>Trends</span></button>' +
+        (u.role === 'rpmo' ? '<button type="button" class="btn ghost btn-sm" data-act="sync-admin-open">' + icon('users') + ' <span>Manage Allowlist</span></button>' : '') +
+      '</div>' +
+      '<button type="button" class="btn ghost btn-sm sync-signout-btn" data-act="sync-logout">Sign out</button>' +
     '</div>';
   if (!dlg.open) dlg.showModal();
 }
@@ -692,7 +759,9 @@ function syncRenderAdminDialog() {
   }).join('');
 
   var rows = (SYNC_STATE.adminUsers || []).map(function (u) {
-    return '<tr><td><strong>' + esc(u.email) + '</strong><div class="tiny">' + esc(u.display_name || '') + '</div></td>' +
+    return '<tr><td><div class="sync-adm-user">' + syncAvatarHtml(u, 'xs') + '<div><strong>' + esc(u.display_name || u.email) + '</strong>' +
+      (u.position ? ' <span class="pill idle" style="font-size:10px;padding:0 5px">' + esc(u.position) + '</span>' : '') +
+      '<div class="tiny">' + esc(u.email) + '</div></div></div></td>' +
       '<td>' + esc(u.role) + '</td><td>' + esc((u.muni_key || 'Region-wide').replace('|', ' · ')) + '</td>' +
       '<td><button type="button" class="btn ghost btn-sm" data-act="sync-admin-toggle" data-v="' + attr(u.email) + '" data-active="' + (u.active ? '1' : '0') + '">' +
         (u.active ? 'Deactivate' : 'Reactivate') + '</button></td></tr>';
@@ -706,14 +775,36 @@ function syncRenderAdminDialog() {
     '<div class="sync-admin-form">' +
       '<input type="email" id="sync-adm-email" placeholder="user@dswd.gov.ph or gmail.com">' +
       '<input type="text" id="sync-adm-name" placeholder="Name (optional)">' +
+      '<input type="text" id="sync-adm-pos" placeholder="Position (e.g., PEO III, PEA)">' +
       '<select id="sync-adm-role"><option value="pea_mdm">PEA / MDM</option><option value="rpmo">RPMO</option><option value="viewer">Viewer</option></select>' +
       '<select id="sync-adm-muni">' + muniOpts + '</select>' +
       '<button type="button" class="btn primary btn-sm" data-act="sync-admin-add">Add / Update</button>' +
     '</div>' +
-    '<div style="max-height:260px;overflow:auto;margin-top:10px;border:1px solid var(--border-subtle);border-radius:6px"><table class="grid" style="margin:0"><thead><tr><th>Email</th><th>Role</th><th>Scope</th><th></th></tr></thead><tbody>' +
+    '<div style="max-height:260px;overflow:auto;margin-top:10px;border:1px solid var(--border-subtle);border-radius:6px"><table class="grid" style="margin:0"><thead><tr><th>Account</th><th>Role</th><th>Scope</th><th></th></tr></thead><tbody>' +
       (rows || '<tr><td colspan="4" class="muted">' + (SYNC_STATE.busy ? 'Loading…' : 'No accounts yet.') + '</td></tr>') +
     '</tbody></table></div>';
   if (!dlg.open) dlg.showModal();
+}
+
+function syncSaveProfile() {
+  if (!SYNC_STATE.user || SYNC_STATE.busy) return;
+  var displayName = ((document.getElementById('sync-prof-name') || {}).value || '').trim();
+  var position = ((document.getElementById('sync-prof-pos') || {}).value || '').trim();
+  SYNC_STATE.busy = true;
+  SYNC_STATE.lastError = '';
+  syncRenderAuthDialog();
+  syncApi('/api/auth/me', { method: 'PATCH', body: { displayName: displayName, position: position } }).then(function (data) {
+    SYNC_STATE.busy = false;
+    if (data && data.user) SYNC_STATE.user = data.user;
+    syncRenderHeader();
+    syncRenderAuthDialog();
+    if (typeof toast === 'function') toast('Profile updated.');
+    if (typeof STATE !== 'undefined' && STATE.page === 'trends' && typeof renderTrends === 'function') renderTrends();
+  }).catch(function (err) {
+    SYNC_STATE.busy = false;
+    SYNC_STATE.lastError = err.message || 'Could not save profile.';
+    syncRenderAuthDialog();
+  });
 }
 
 registerActions('sync.js', {
@@ -722,15 +813,18 @@ registerActions('sync.js', {
     if (act === 'sync-open-auth') syncOpenAuthDialog();
     else if (act === 'sync-close') syncCloseDialog();
     else if (act === 'sync-logout') syncLogout();
+    else if (act === 'sync-save-profile') syncSaveProfile();
+    else if (act === 'sync-open-trends') { syncCloseDialog(); if (typeof go === 'function') go('trends'); }
     else if (act === 'sync-publish') syncOpenPublish();
     else if (act === 'sync-confirm-publish') syncConfirmPublish();
     else if (act === 'sync-admin-open') syncOpenAdmin();
     else if (act === 'sync-admin-add') {
       var email = (document.getElementById('sync-adm-email') || {}).value || '';
       var name = (document.getElementById('sync-adm-name') || {}).value || '';
+      var position = (document.getElementById('sync-adm-pos') || {}).value || '';
       var role = (document.getElementById('sync-adm-role') || {}).value || 'pea_mdm';
       var muniKey = (document.getElementById('sync-adm-muni') || {}).value || '';
-      syncApi('/api/admin/users', { method: 'POST', body: { email: email, displayName: name, role: role, muniKey: muniKey } }).then(function () {
+      syncApi('/api/admin/users', { method: 'POST', body: { email: email, displayName: name, position: position, role: role, muniKey: muniKey } }).then(function () {
         if (typeof toast === 'function') toast('Saved ' + email + ' to allowlist.');
         syncOpenAdmin();
       }).catch(function (err) {

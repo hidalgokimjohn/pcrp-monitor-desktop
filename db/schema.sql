@@ -9,12 +9,17 @@ CREATE TABLE IF NOT EXISTS users (
   email         TEXT NOT NULL UNIQUE,
   google_sub    TEXT,
   display_name  TEXT NOT NULL DEFAULT '',
+  position      TEXT NOT NULL DEFAULT '',
+  avatar_url    TEXT NOT NULL DEFAULT '',
   role          TEXT NOT NULL CHECK (role IN ('pea_mdm', 'rpmo', 'viewer')),
   muni_key      TEXT,                         -- 'Province|Municipality' (required for pea_mdm)
   active        BOOLEAN NOT NULL DEFAULT TRUE,
   created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   last_login_at TIMESTAMPTZ
 );
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS position TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN IF NOT EXISTS avatar_url TEXT NOT NULL DEFAULT '';
 
 CREATE INDEX IF NOT EXISTS idx_users_role_active ON users (role, active);
 

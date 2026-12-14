@@ -107,3 +107,50 @@ test('trends aggregates multi-municipality points by pull_date and renders inlin
   assert.match(svg, /Target 70%/);
   assert.ok(c.pageFor('trends'), 'trends page is registered in router');
 });
+
+test('account avatar renders Google photo with initials fallback, and rejects non-https URLs', () => {
+  const c = makeContext();
+  assert.equal(c.syncInitials('Kim John Hidalgo', 'k@gmail.com'), 'KH');
+  assert.equal(c.syncInitials('Admin', 'a@gmail.com'), 'AD');
+  assert.equal(c.syncInitials('', 'juan.dela@dswd.gov.ph'), 'JD');
+
+  const withPhoto = c.syncAvatarHtml({ displayName: 'Kim John Hidalgo', email: 'k@gmail.com', avatarUrl: 'https://lh3.googleusercontent.com/a/photo' }, 'lg');
+  assert.match(withPhoto, /sync-avatar-lg/);
+  assert.match(withPhoto, />KH<\/span>/);
+  assert.match(withPhoto, /<img src="https:\/\/lh3\.googleusercontent\.com\/a\/photo"/);
+  assert.match(withPhoto, /onerror="this\.remove\(\)"/);
+
+  const noPhoto = c.syncAvatarHtml({ displayName: 'Kim John Hidalgo', email: 'k@gmail.com', avatarUrl: '' }, 'sm');
+  assert.doesNotMatch(noPhoto, /<img /);
+  assert.match(noPhoto, />KH<\/span>/);
+
+  const unsafePhoto = c.syncAvatarHtml({ displayName: 'Kim', email: 'k@gmail.com', avatarUrl: 'javascript:alert(1)' }, 'sm');
+  assert.doesNotMatch(unsafePhoto, /<img /);
+});
+
+test('enhanced Cloud Sync Account modal shows avatar, position, editable profile fields and workspace status', () => {
+  const body = { innerHTML: '' }, dlg = { open: false, showModal() { this.open = true; } };
+  const c = makeContext({
+    document: {
+      addEventListener() {},
+      getElementById: id => id === 'sync-dialog' ? dlg : id === 'sync-dialog-body' ? body : null
+    }
+  });
+  c.SYNC_STATE.configured = true;
+  c.SYNC_STATE.user = {
+    email: 'kimpoyhidalgo@gmail.com',
+    displayName: 'Kim John Hidalgo',
+    position: 'PEO III',
+    avatarUrl: '',
+    role: 'rpmo',
+    muniKey: null
+  };
+  c.syncRenderAuthDialog();
+  assert.equal(dlg.open, true);
+  assert.match(body.innerHTML, /sync-profile-hero/);
+  assert.match(body.innerHTML, />KH<\/span>/);
+  assert.match(body.innerHTML, /PEO III/);
+  assert.match(body.innerHTML, /id="sync-prof-pos"/);
+  assert.match(body.innerHTML, /data-act="sync-save-profile"/);
+  assert.match(body.innerHTML, /Findings ready to publish/);
+});

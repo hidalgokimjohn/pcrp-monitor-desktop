@@ -158,7 +158,7 @@ function renderTrends() {
 
   var header = '<div class="card" style="margin-bottom:16px"><div class="card-head" style="align-items:center;gap:12px;flex-wrap:wrap">' +
     '<div><h2 style="margin:0">Progress Trends &amp; Live Monitoring · Stage ' + stage + '</h2>' +
-    '<div class="muted">' + (u ? 'Signed in as <strong>' + esc(u.displayName) + '</strong> (' + esc(u.role === 'rpmo' ? 'RPMO Region-wide' : u.muniKey || u.role) + ')' : 'Track compliance progress, burn-down, SM7 KPIs, and reporting freshness across KCIS pulls.') + '</div></div>' +
+    '<div class="muted">' + (u ? 'Signed in as <strong>' + esc(u.displayName) + '</strong>' + (u.position ? ' · ' + esc(u.position) : '') + ' (' + esc(u.role === 'rpmo' ? 'RPMO Region-wide' : u.muniKey || u.role) + ')' : 'Track compliance progress, burn-down, SM7 KPIs, and reporting freshness across KCIS pulls.') + '</div></div>' +
     '<div class="row-actions" style="margin:0">' +
       (u && u.role !== 'viewer' ? '<button type="button" class="btn primary btn-sm" data-act="sync-publish">' + icon('upload-cloud') + ' <span>Publish Local Findings</span></button>' : '') +
       (u ? '<button type="button" class="btn ghost btn-sm" data-act="trd-refresh">' + icon('rotate-ccw') + ' <span>Refresh</span></button>'

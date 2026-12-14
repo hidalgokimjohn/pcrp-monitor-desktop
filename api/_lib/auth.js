@@ -85,7 +85,8 @@ async function verifyGoogleIdToken(idToken, expectedClientId) {
   return {
     sub: String(payload.sub || ''),
     email: String(payload.email).trim().toLowerCase(),
-    name: String(payload.name || payload.email)
+    name: String(payload.name || payload.email),
+    picture: String(payload.picture || '')
   };
 }
 
@@ -131,7 +132,7 @@ async function getAuthenticatedUser(req, sql) {
   const session = verifySession(cookies[COOKIE_NAME], secret);
   if (!session) return null;
   const rows = await sql`
-    SELECT id, email, display_name, role, muni_key, active
+    SELECT id, email, display_name, position, avatar_url, role, muni_key, active, last_login_at
     FROM users
     WHERE email = ${session.email} AND active = TRUE
     LIMIT 1
@@ -142,8 +143,11 @@ async function getAuthenticatedUser(req, sql) {
     id: u.id,
     email: u.email,
     displayName: u.display_name || u.email,
+    position: u.position || '',
+    avatarUrl: u.avatar_url || '',
     role: u.role,
-    muniKey: u.muni_key || null
+    muniKey: u.muni_key || null,
+    lastLoginAt: u.last_login_at || null
   };
 }
 
