@@ -26,6 +26,14 @@
   --positive: #3a6b3a;
   --negative: #b8341f;
   --warning: #a86b00;
+  /* Sequential warm stage palette from bettergovph/ai-budget */
+  --stage-1: #ecdcb8;
+  --stage-2: #ddc188;
+  --stage-3: #c89b54;
+  --stage-4: #b07d3a;
+  --stage-5: #8c5e2a;
+  --stage-6: #5e3f1c;
+  --stage-7: #2e1f0e;
   --container: 1504px;
   --gutter: 32px;
   --band-row: 46px;   /* one row of the tab band */
@@ -114,7 +122,7 @@ body {
   display: block;
   padding: 0 var(--gutter);
   background: var(--paper);
-  border-bottom: none;
+  border-bottom: 1.5px solid var(--ink);
 }
 .top > .masthead-top,
 .top > .logo-row { max-width: var(--container); margin: 0 auto; }
@@ -1146,6 +1154,419 @@ button.sfm-tile:hover {
   background: var(--ed-paper-2);
   border-color: var(--ed-rule);
   box-shadow: inset 0 3px 0 var(--ed-navy);
+}
+
+/* ==========================================================================
+   BetterGov.ph AI-Budget Complete Component System
+   Ported from vendor/bettergov-ai-budget-ui/ (bettergovph/ai-budget, MIT)
+   Applies square editorial geometry, hairline rules, Figtree/Inter/Mono
+   hierarchy, and full dark-mode parity to every remaining app view.
+   ========================================================================== */
+
+/* ----- Reusable ai-budget primitives (available to all views) ----- */
+.bgv-hero {
+  background: var(--accent-deep);
+  color: #fff;
+  padding: 26px 28px 30px;
+  margin-bottom: 24px;
+}
+.bgv-hero-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.74);
+  margin: 0 0 8px;
+}
+.bgv-hero-title {
+  font-family: var(--font-hero);
+  font-weight: 700;
+  font-size: clamp(26px, 3vw, 40px);
+  line-height: 1.06;
+  letter-spacing: -0.025em;
+  margin: 0;
+  color: #fff;
+}
+.bgv-hero-dek {
+  font-family: var(--font-body);
+  font-size: 14.5px;
+  line-height: 1.55;
+  color: rgba(255, 255, 255, 0.82);
+  margin: 10px 0 0;
+  max-width: 72ch;
+}
+.bgv-hero-note {
+  margin: 14px 0 0;
+  padding: 9px 14px;
+  border-left: 3px solid rgba(255, 255, 255, 0.55);
+  background: rgba(255, 255, 255, 0.08);
+  font-size: 12.5px;
+  color: rgba(255, 255, 255, 0.88);
+  max-width: 720px;
+}
+.bgv-section-rule {
+  border: 0;
+  border-top: 1px solid var(--ink);
+  margin: 28px 0 18px;
+  height: 0;
+}
+.bgv-sk-bar {
+  display: inline-block;
+  height: 12px;
+  border-radius: 0;
+  background: linear-gradient(100deg, var(--paper-3) 30%, var(--accent-soft) 50%, var(--paper-3) 70%);
+  background-size: 220% 100%;
+  animation: bgv-sk-sheen 1.3s ease-in-out infinite;
+}
+@keyframes bgv-sk-sheen {
+  0% { background-position: 110% 0; }
+  100% { background-position: -110% 0; }
+}
+.bgv-busy-sweep {
+  display: inline-block;
+  vertical-align: middle;
+  width: 64px;
+  height: 3px;
+  margin-right: 8px;
+  background: var(--paper-3);
+  overflow: hidden;
+  position: relative;
+}
+.bgv-busy-sweep::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  width: 40%;
+  background: var(--accent);
+  animation: bgv-busy-slide 0.9s ease-in-out infinite alternate;
+}
+@keyframes bgv-busy-slide {
+  0% { transform: translateX(-30%); }
+  100% { transform: translateX(180%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bgv-sk-bar, .bgv-busy-sweep::after { animation: none; }
+}
+
+/* ----- Stage switcher on navy tab band (ai-budget sharp segmented control) ----- */
+.stage-switch {
+  padding: 0;
+  gap: 0;
+  border: 1px solid rgba(255, 255, 255, 0.32);
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.06);
+}
+.tabs .stage-switch button {
+  border-radius: 0;
+  border-right: 1px solid rgba(255, 255, 255, 0.22);
+  padding: 5px 11px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+.tabs .stage-switch button:last-child { border-right: 0; }
+.tabs .stage-switch button[aria-pressed="true"] {
+  background: #fff;
+  color: #0a44bd;
+}
+@media (max-width: 900px) {
+  .stage-dock { border-radius: 0; border: 1px solid rgba(255, 255, 255, 0.35); }
+}
+
+/* ----- Activity & MOV checklist controls (.year-tabs style) & directory cards ----- */
+.pdm-title,
+.psw-fieldcard-head h2 {
+  font-family: var(--font-hero);
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+  color: var(--ink);
+}
+.pdm-title small,
+.psw-fieldcard-head h2 small {
+  margin-left: 10px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.pdm-format {
+  display: inline-flex;
+  padding: 0;
+  gap: 0;
+  border: 1px solid var(--ink);
+  border-radius: 0;
+  background: var(--paper);
+}
+.pdm-format button {
+  border: 0;
+  border-right: 1px solid var(--rule);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink-3);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 12px;
+  min-width: 40px;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.pdm-format button:last-child { border-right: 0; }
+.pdm-format button:hover:not([aria-pressed="true"]) {
+  background: var(--paper-2);
+  color: var(--ink);
+}
+.pdm-format button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--paper);
+}
+.pdm-legend i.pdm-swatch { border-radius: 0; }
+.pdm-wrap {
+  border: 1px solid var(--rule);
+  border-top: 2px solid var(--ink);
+  border-radius: 0;
+}
+.pdm-table th.pdm-act { font-family: var(--font-hero); font-weight: 600; }
+.pdm-table tr.pdm-prov small { border-radius: 0; font-family: var(--font-mono); border: 1px solid var(--rule); }
+.pdm-bar { border-radius: 0; }
+
+/* ----- Field position & Race board cards (.hgab-lb-tile style) ----- */
+.psw-fieldcard,
+.psw-board-part {
+  border: 1px solid var(--rule);
+  border-top: 3px solid var(--ink);
+  border-radius: 0;
+  background: var(--paper);
+  padding: 16px 18px;
+}
+.psw-summary > span {
+  padding: 4px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 0;
+  background: var(--paper-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.psw-summary .psw-lead { border-color: var(--accent); background: var(--accent-soft); color: var(--ink); }
+.psw-dot {
+  border-radius: 0;
+  border: 1px solid var(--paper);
+  background: var(--accent);
+}
+.psw-rank { border-radius: 0; font-family: var(--font-mono); }
+.psw-meter,
+.psw-meter i { border-radius: 0; }
+.psw-marker {
+  border-radius: 0;
+  border: 1px solid var(--accent);
+  background: var(--paper);
+  box-shadow: none;
+  font-family: var(--font-mono);
+}
+.psw-wrap { border-top: 2px solid var(--ink); border-radius: 0; }
+
+/* ----- Municipality Profile header, chips, flags, steppers & checklists ----- */
+.pdir-head {
+  border-bottom: 1.5px solid var(--ink);
+  padding: 6px 0 18px;
+}
+.pdir-head h1 {
+  font-family: var(--font-hero);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+}
+.pchip {
+  border-radius: 0;
+  border: 1px solid var(--rule);
+  background: var(--paper);
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  padding: 5px 10px;
+}
+.pchip:hover { background: var(--paper-2); border-color: var(--ink); color: var(--ink); }
+.pchip.active,
+.pchip[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+.pflag {
+  border-radius: 0;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  padding: 2px 7px;
+}
+.pstepper-card {
+  border: 1px solid var(--rule);
+  border-top: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--paper);
+}
+.pstep > button { border-radius: 0; }
+.pstep.selected > button {
+  background: var(--paper-2);
+  border-color: var(--accent);
+  box-shadow: inset 0 -3px 0 var(--accent);
+}
+.pmap-wrap { border: 1px solid var(--rule); border-top: 2px solid var(--ink); border-radius: 0; }
+.pmap-tile { border-radius: 0; }
+.pfile,
+.pcv-muni-card {
+  border-radius: 0;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--ink);
+  background: var(--paper);
+}
+.pfile:hover,
+.pcv-muni-card:hover { background: var(--paper-2); border-color: var(--ink); }
+
+/* ----- KPI Dashboard & Info Popovers ----- */
+.kpi-dashboard-card {
+  border: 1px solid var(--rule);
+  border-top: 2px solid var(--ink);
+  border-radius: 0;
+  background: var(--paper);
+}
+.kpi-dashboard-card .kpi-note {
+  border-radius: 0;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--warning);
+  background: var(--paper-2);
+  color: var(--ink-2);
+}
+.head-info summary {
+  border-radius: 0;
+  font-family: var(--font-mono);
+  font-style: normal;
+  font-size: 11px;
+  border-color: var(--rule);
+}
+.head-info-body {
+  border: 1px solid var(--ink);
+  border-top: 3px solid var(--accent);
+  border-radius: 0;
+  background: var(--paper);
+  box-shadow: var(--shadow-lg);
+}
+
+/* ----- SFM Dashboard (ai-budget callouts & hairline cards) ----- */
+.sfm-check,
+.sfm-todo li {
+  border-radius: 0;
+  border: 1px solid var(--rule);
+  border-left-width: 4px;
+  background: var(--paper);
+}
+.sfm-check:hover { background: var(--paper-2); border-color: var(--ink); }
+.sfm-card,
+.sfm-report-side {
+  border-radius: 0;
+  border: 1px solid var(--rule);
+  border-top: 2px solid var(--ink);
+  background: var(--paper);
+}
+.sfm-clear,
+.sfm-note {
+  border-radius: 0;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--accent);
+  background: var(--paper-2);
+}
+.sfm-chip,
+.sfm-flag {
+  border-radius: 0;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+/* ----- ACT Clearance (editorial verdict banners & panels) ----- */
+.clr-banner {
+  border-radius: 0;
+  border: 1px solid var(--rule);
+  border-left-width: 4px;
+}
+.clr-banner .clr-verdict { font-family: var(--font-hero); letter-spacing: -0.02em; }
+.clr-brgys {
+  border-radius: 0;
+  border: 1px solid var(--rule);
+  border-top: 2px solid var(--ink);
+  background: var(--paper);
+}
+.clr-pn {
+  border-radius: 0;
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--accent);
+  background: var(--paper-2);
+}
+
+/* ----- Dropdown Menus (Reports & Guides), Tour Cards & Dialogs ----- */
+.guide-menu {
+  border: 1px solid var(--ink);
+  border-top: 3px solid var(--accent);
+  border-radius: 0;
+  background: var(--paper);
+  box-shadow: var(--shadow-lg);
+  padding: 6px;
+}
+.guide-menu-head {
+  font-family: var(--font-hero);
+  font-size: 13.5px;
+  border-bottom: 1px solid var(--rule-soft);
+  margin-bottom: 4px;
+}
+.guide-menu-item {
+  border-radius: 0;
+  border: 0;
+  border-left: 3px solid transparent;
+  border-bottom: 1px solid var(--rule-soft);
+  padding: 8px 10px;
+}
+.guide-menu-item:last-of-type { border-bottom: 0; }
+.guide-menu-item:hover,
+.guide-menu-item:focus-visible {
+  background: var(--paper-2);
+  border-left-color: var(--accent);
+  outline: none;
+}
+.reports-item .reports-where {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+}
+.guide-spot { border-radius: 0; }
+.guide-card {
+  border: 1px solid var(--ink);
+  border-top: 4px solid var(--accent);
+  border-radius: 0;
+  background: var(--paper);
+}
+.guide-eyebrow { font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.12em; }
+.guide-dots i { border-radius: 0; }
+.guide-req,
+.guide-opt { border-radius: 0; font-family: var(--font-mono); font-size: 10px; letter-spacing: 0.06em; }
+dialog:not(.sync-dialog) {
+  border: 1px solid var(--ink);
+  border-top: 3px solid var(--accent);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+}
+dialog::backdrop { background: rgba(17, 21, 28, 0.56); }
+
+/* ----- Trends charts (.trend editorial framing) ----- */
+#page-trends .card {
+  border: 1px solid var(--rule);
+  border-top: 2px solid var(--ink);
 }
 
 .prep-official-flag {

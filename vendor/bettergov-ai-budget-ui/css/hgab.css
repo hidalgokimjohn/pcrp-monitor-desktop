@@ -1,0 +1,1253 @@
+/* FY2027 House General Appropriations Bill section (/hgab).
+   A sibling of the /2027 microsite: same tokens (--ink, --rule, --accent,
+   --positive/--negative, --font-*), same hero band (.nep-dept-hero), same
+   tables (.nep-table) and section rhythm (.nep-section). Everything here is
+   scoped to .hgab-* so it cannot leak into the NEP or GAA views.
+
+   The hub (`/hgab/2027/:dataset`) and record pages add their own rules under
+   .hgab-ds-* / .hgab-rec-* in src/hgab-dataset.css, which imports this file. */
+
+:root {
+  /* One accent per bridge group. All but the violet are existing tokens or a
+     mix of them: insertions take the warm stage palette, deletions a muted
+     --negative, increases/decreases the portal's own up/down pair. */
+  --hgab-house-only: var(--stage-4);
+  --hgab-nep-only: color-mix(in srgb, var(--negative) 62%, var(--ink-3));
+  --hgab-unchanged: var(--ink-3);
+  --hgab-increased: var(--positive);
+  --hgab-decreased: var(--negative);
+  --hgab-scope-review: #5b4a9e;
+}
+
+/* Group → colour, read by tiles, chips and anything else that says
+   `is-<group>`. Set the custom property once; the components use it. */
+.is-house_only   { --hgab-group: var(--hgab-house-only); }
+.is-nep_only     { --hgab-group: var(--hgab-nep-only); }
+.is-unchanged    { --hgab-group: var(--hgab-unchanged); }
+.is-increased    { --hgab-group: var(--hgab-increased); }
+.is-decreased    { --hgab-group: var(--hgab-decreased); }
+.is-scope_review { --hgab-group: var(--hgab-scope-review); }
+
+/* --- hero ---------------------------------------------------------------- */
+
+/* Pages in this section reuse .nep-dept-hero; these only widen the dek for
+   the longer sentences the bill needs and style the breadcrumb eyebrow. */
+.hgab-hero .nep-dept-hero-dek { max-width: 840px; line-height: 1.55; }
+.hgab-hero .nep-dept-hero-title { max-width: 1100px; }
+.hgab-crumb { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 0 8px; }
+.hgab-crumb a {
+  color: inherit;
+  text-decoration: none;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.35);
+}
+.hgab-crumb a:hover { border-bottom-color: #fff; color: #fff; }
+.hgab-crumb-sep { opacity: 0.5; }
+.hgab-crumb-here { color: #fff; }
+
+/* --- stage strip: where this document sits in the budget cycle ----------- */
+
+/* --- budget-process timeline (overview) ---------------------------------
+   One track through a marker per stage: solid up to the current stage,
+   dashed after it. Columns on wide screens; a vertical line on phones. */
+
+.hgab-timeline {
+  --tl-node: 16px;          /* done and future markers */
+  --tl-node-current: 26px;  /* the current stage */
+  --tl-rail: 2px;
+  --tl-row: 30px;           /* height of the marker row */
+  margin: 4px 0 8px;
+  padding: 18px 0 6px;
+  border-top: 1px solid var(--ink);
+}
+.hgab-timeline-kicker {
+  margin: 0 0 14px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.hgab-timeline-track {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+}
+.hgab-tl-step {
+  position: relative;
+  display: grid;
+  grid-template-rows: auto var(--tl-row) auto;
+  align-content: start; /* shorter columns must not stretch the date row */
+  min-width: 0;
+  padding-right: 18px;
+}
+/* The rail from this marker to the next one (the column to the right). */
+.hgab-tl-step:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  left: calc(var(--tl-node-current) / 2);
+  right: calc(-1 * var(--tl-node-current) / 2);
+  top: calc(var(--tl-when-h, 22px) + var(--tl-row) / 2 - var(--tl-rail) / 2);
+  height: var(--tl-rail);
+  background: var(--accent);
+  z-index: 0;
+}
+.hgab-tl-step.is-current:not(:last-child)::after,
+.hgab-tl-step.is-future:not(:last-child)::after {
+  background: repeating-linear-gradient(90deg, var(--rule) 0 6px, transparent 6px 11px);
+}
+.hgab-tl-when {
+  display: block;
+  height: var(--tl-when-h, 22px);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  line-height: 22px;
+  color: var(--ink-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hgab-tl-step.is-current .hgab-tl-when { color: var(--accent); font-weight: 600; }
+.hgab-tl-step.is-future .hgab-tl-when { color: var(--ink-mute); }
+
+/* Markers sit centred in a fixed-width slot so every rail starts at a centre. */
+.hgab-tl-node {
+  position: relative;
+  z-index: 1;
+  align-self: center;
+  justify-self: start;
+  display: grid;
+  place-items: center;
+  width: var(--tl-node);
+  height: var(--tl-node);
+  margin-left: calc((var(--tl-node-current) - var(--tl-node)) / 2);
+  border-radius: 50%;
+  box-sizing: border-box;
+}
+.hgab-tl-step.is-done .hgab-tl-node {
+  background: var(--accent);
+  color: #fff;
+}
+.hgab-tl-step.is-future .hgab-tl-node {
+  background: var(--paper);
+  border: 2px solid var(--rule);
+}
+.hgab-tl-step.is-current .hgab-tl-node {
+  width: var(--tl-node-current);
+  height: var(--tl-node-current);
+  margin-left: 0;
+  background: var(--paper);
+  border: 3px solid var(--accent);
+  box-shadow: 0 0 0 6px var(--accent-soft);
+}
+.hgab-tl-step.is-current .hgab-tl-node::after {
+  content: "";
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .hgab-tl-step.is-current .hgab-tl-node { animation: hgab-tl-pulse 2.4s ease-out infinite; }
+  @keyframes hgab-tl-pulse {
+    0% { box-shadow: 0 0 0 0 rgba(11, 79, 217, 0.28); }
+    70% { box-shadow: 0 0 0 10px rgba(11, 79, 217, 0); }
+    100% { box-shadow: 0 0 0 6px var(--accent-soft); }
+  }
+}
+
+.hgab-tl-body { display: block; padding-top: 10px; min-width: 0; }
+.hgab-tl-name {
+  display: block;
+  font-family: var(--font-hero);
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  color: var(--ink);
+}
+a.hgab-tl-name { text-decoration: none; }
+a.hgab-tl-name:hover, a.hgab-tl-name:focus-visible { color: var(--accent); text-decoration: underline; }
+.hgab-tl-step.is-future .hgab-tl-name { color: var(--ink-3); }
+.hgab-tl-step.is-current .hgab-tl-name { color: var(--accent); font-size: 16px; }
+.hgab-tl-meta {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--ink-3);
+}
+.hgab-tl-step.is-future .hgab-tl-meta { color: var(--ink-mute); }
+.hgab-tl-here {
+  display: inline-block;
+  margin-top: 9px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+/* Tablets and phones: a vertical timeline, rail on the left. */
+@media (max-width: 900px) {
+  .hgab-timeline-track { grid-template-columns: 1fr; }
+  .hgab-tl-step {
+    grid-template-columns: var(--tl-node-current) minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    column-gap: 14px;
+    padding: 0 0 18px;
+  }
+  .hgab-tl-step:last-child { padding-bottom: 0; }
+  .hgab-tl-when { grid-column: 2; grid-row: 1; height: auto; line-height: 1.4; white-space: normal; }
+  .hgab-tl-node { grid-column: 1; grid-row: 1 / span 2; align-self: start; margin-top: 2px; }
+  .hgab-tl-step.is-current .hgab-tl-node { margin-top: -3px; }
+  .hgab-tl-body { grid-column: 2; grid-row: 2; padding-top: 2px; }
+  .hgab-tl-step:not(:last-child)::after {
+    left: calc(var(--tl-node-current) / 2 - var(--tl-rail) / 2);
+    right: auto;
+    top: 10px;
+    bottom: -10px;
+    width: var(--tl-rail);
+    height: auto;
+  }
+  .hgab-tl-step.is-current:not(:last-child)::after,
+  .hgab-tl-step.is-future:not(:last-child)::after {
+    background: repeating-linear-gradient(180deg, var(--rule) 0 6px, transparent 6px 11px);
+  }
+}
+
+/* --- dataset cards (overview) ------------------------------------------- */
+
+.hgab-cards {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  margin-top: 8px;
+}
+.hgab-card {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  padding: 20px 22px 18px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-top: 3px solid var(--ink);
+}
+.hgab-card-agency {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin: 0 0 6px;
+}
+.hgab-card-title {
+  font-family: var(--font-hero);
+  font-weight: 700;
+  font-size: 24px;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  margin: 0;
+}
+.hgab-card-title a { color: var(--ink); text-decoration: none; }
+.hgab-card-title a:hover { color: var(--accent); }
+
+.hgab-card-stages {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin: 0;
+  border-top: 1px solid var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+.hgab-card-stage {
+  min-width: 0;
+  padding: 12px 14px 12px 0;
+  margin-left: 14px;
+  border-right: 1px solid var(--rule-soft);
+}
+.hgab-card-stage:first-child { margin-left: 0; }
+.hgab-card-stage:last-child { border-right: none; }
+.hgab-card-stage dt {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin-bottom: 6px;
+}
+.hgab-card-stage dd { margin: 0; }
+.hgab-amt {
+  display: block;
+  font-family: var(--font-hero);
+  font-weight: 700;
+  font-size: 26px;
+  letter-spacing: -0.025em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.hgab-amt.is-empty { color: var(--ink-mute); }
+.hgab-rows {
+  display: block;
+  margin-top: 6px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.hgab-delta {
+  display: block;
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-mute);
+}
+.hgab-delta.is-up { color: var(--positive); }
+.hgab-delta.is-down { color: var(--negative); }
+/* "+3.6B (+22.7% vs NEP)" on one line under a stage figure. */
+.hgab-delta-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 4px;
+  margin-top: 4px;
+}
+.hgab-delta-line .hgab-delta { display: inline; margin-top: 0; }
+
+.hgab-card-scope {
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink-2);
+  margin: 0;
+}
+.hgab-card-ctas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 4px;
+}
+.hgab-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 14px;
+  border: 1.5px solid var(--ink);
+  border-radius: 3px;
+  font-family: var(--font-hero);
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--ink);
+  text-decoration: none;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.hgab-cta:hover { background: var(--ink); color: var(--paper); }
+.hgab-cta-primary { background: var(--ink); color: var(--paper); }
+.hgab-cta-primary:hover { background: var(--accent); border-color: var(--accent); }
+.hgab-cta-quiet { border-color: var(--rule); color: var(--ink-2); }
+.hgab-cta-quiet:hover { border-color: var(--ink); }
+
+/* --- the five-group bridge --------------------------------------------- */
+
+.hgab-bridge {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+}
+.hgab-bridge-cell {
+  --hgab-group: var(--ink-3);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 12px 11px;
+  background: var(--paper-2);
+  border: 1px solid var(--rule-soft);
+  border-left: 3px solid var(--hgab-group);
+}
+.hgab-bridge-label {
+  font-family: var(--font-hero);
+  font-weight: 600;
+  font-size: 12.5px;
+  letter-spacing: -0.005em;
+  line-height: 1.2;
+  color: var(--ink);
+}
+/* Sub-label in the hero eyebrow's small caps. */
+.hgab-bridge-sub {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-mute);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hgab-bridge-value {
+  margin-top: 6px;
+  font-family: var(--font-hero);
+  font-weight: 700;
+  font-size: 20px;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--hgab-group);
+}
+.hgab-bridge-rows {
+  margin-top: 4px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--ink-3);
+}
+.hgab-bridge-sides {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  color: var(--ink-mute);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hgab-bridge-net {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-top: 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.hgab-bridge-net strong {
+  font-weight: 600;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+.hgab-bridge-net .is-up { color: var(--positive); }
+.hgab-bridge-net .is-down { color: var(--negative); }
+.hgab-bridge-net .hgab-delta { display: inline; margin-top: 0; font-weight: 600; }
+/* Inside a half-width card six tiles crowd; two rows of three read better. */
+.hgab-card .hgab-bridge { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+
+/* --- status chips ------------------------------------------------------- */
+
+.hgab-chip {
+  --hgab-group: var(--ink-3);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 7px;
+  border: 1px solid color-mix(in srgb, var(--hgab-group) 45%, transparent);
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--hgab-group) 9%, var(--paper));
+  font-family: var(--font-hero);
+  font-weight: 600;
+  font-size: 10.5px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  line-height: 1.5;
+  color: var(--hgab-group);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Held out of the headline counts: fuzzy and ambiguous rows. */
+.hgab-chip.is-held {
+  border-style: dashed;
+  background: transparent;
+}
+
+/* --- stage amounts for one row ----------------------------------------- */
+
+.hgab-stages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 0;
+}
+.hgab-stages > div { display: flex; flex-direction: column; min-width: 0; }
+.hgab-stages dt {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-mute);
+}
+.hgab-stages dd {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink);
+}
+.hgab-stages .is-empty dd { color: var(--ink-mute); }
+
+/* --- disclaimer: a quiet paper box -------------------------------------- */
+
+/* "Under citizen review" (UnderReviewBanner): the whole-bill lines went live before a full
+   review. Loud on purpose: gold band, dark tag, at the top of each line-by-line page. */
+.hgab-review {
+  max-width: 900px;
+  margin: 0 0 28px;
+  padding: 16px 20px 18px;
+  background: #fbf2e1;
+  border: 1px solid var(--gold, #b07d3a);
+  border-left: 6px solid var(--gold, #b07d3a);
+  border-radius: 2px;
+  color: var(--ink, #121821);
+}
+.hgab-review p { font-family: var(--font-body); font-size: 14px; line-height: 1.6; margin: 0; }
+.hgab-review p + p { margin-top: 6px; }
+.hgab-review-tag {
+  display: inline-block;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #fff;
+  background: var(--gold-deep, #6b4a1f);
+  padding: 3px 8px 2px;
+  border-radius: 2px;
+}
+p.hgab-review-tag { margin-bottom: 10px; }
+.hgab-review p.hgab-review-head {
+  font-family: var(--font-display, var(--font-body));
+  font-size: 19px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+}
+.hgab-review-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.hgab-review-actions span { color: var(--ink-2); font-size: 13px; }
+.hgab-review .hgab-review-report {
+  color: var(--gold-deep, #6b4a1f);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.hgab-review-actions .hgab-review-report {
+  display: inline-block;
+  padding: 7px 14px;
+  background: #fff;
+  border: 1px solid var(--gold-deep, #6b4a1f);
+  border-radius: 2px;
+  text-decoration: none;
+}
+.hgab-review-actions .hgab-review-report:hover { background: var(--gold-deep, #6b4a1f); color: #fff; }
+.hgab-review.is-compact { padding: 10px 14px; margin: 0 0 18px; border-left-width: 4px; }
+.hgab-review.is-compact p { font-size: 13px; }
+.hgab-review.is-compact .hgab-review-tag { margin-right: 6px; font-size: 10px; padding: 2px 6px 1px; }
+/* Inside a leaderboard section head the banner sits under the blurb. */
+.hgab-lb-section-head .hgab-review { margin: 12px 0 0; }
+
+.hgab-disclaimer {
+  max-width: 900px;
+  margin-top: 44px;
+  padding: 16px 20px 18px;
+  background: var(--paper-2);
+  border: 1px solid var(--rule);
+  border-left: 3px solid var(--ink-3);
+}
+.hgab-disclaimer-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin: 0 0 6px;
+}
+.hgab-disclaimer p {
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  margin: 0;
+}
+.hgab-disclaimer a { color: var(--accent); }
+/* Titled paragraphs: "Independent and unofficial." and the disclaimers. */
+.hgab-disclaimer p.hgab-disclaimer-item + p.hgab-disclaimer-item { margin-top: 8px; }
+.hgab-disclaimer-item strong { color: var(--ink); font-weight: 600; }
+.hgab-disclaimer.is-compact { margin-top: 20px; padding: 10px 14px; }
+.hgab-disclaimer.is-compact .hgab-disclaimer-eyebrow { display: none; }
+.hgab-disclaimer.is-compact .hgab-disclaimer-eyebrow.is-heading { display: block; }
+.hgab-disclaimer.is-compact p { font-size: 12px; }
+
+/* --- dataset switch: a pill row --------------------------------------- */
+
+.hgab-dataset-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.hgab-dataset-switch a {
+  padding: 6px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  font-family: var(--font-body);
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ink-2);
+  text-decoration: none;
+  transition: border-color 0.12s, color 0.12s, background 0.12s;
+}
+.hgab-dataset-switch a:hover { border-color: var(--accent); color: var(--accent); }
+.hgab-dataset-switch a.active {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+
+/* --- mobile drawer: the section's links -------------------------------- */
+
+.hgab-drawer-nav .hgab-drawer-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--ink-mute);
+  margin: 0 0 4px;
+}
+.hgab-drawer-nav a {
+  padding: 6px 0;
+  font-family: var(--font-body);
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--ink-2);
+  text-decoration: none;
+}
+.hgab-drawer-nav a.active { color: var(--accent); font-weight: 600; }
+
+/* --- plain first, details on demand ------------------------------------ */
+
+/* "Details for analysts": the collapsed box every technical remark moves
+   into. Quiet by design — a thin rule, small mono summary, no fill — so the
+   plain surface above it stays the thing a reader sees first. Collapsed by
+   default (no `open`). */
+.hgab-details {
+  margin: 14px 0 0;
+  border-top: 1px solid var(--rule-soft);
+  padding-top: 8px;
+  font-family: var(--font-body);
+}
+.hgab-details > summary {
+  cursor: pointer;
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-mute);
+}
+.hgab-details > summary::-webkit-details-marker { display: none; }
+.hgab-details > summary::before {
+  content: '+';
+  display: inline-block;
+  width: 10px;
+  text-align: center;
+  color: var(--ink-mute);
+}
+.hgab-details[open] > summary::before { content: '−'; }
+.hgab-details > summary:hover { color: var(--ink-2); }
+.hgab-details-body {
+  margin-top: 8px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-3);
+  max-width: 900px;
+}
+.hgab-details-body p { margin: 0 0 6px; }
+.hgab-details-body p:last-child { margin-bottom: 0; }
+.hgab-details-body dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  gap: 4px 14px;
+  margin: 0;
+}
+.hgab-details-body dt {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--ink-mute);
+  padding-top: 2px;
+}
+.hgab-details-body dd { margin: 0; }
+.hgab-details-body code,
+.hgab-details-body pre {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  background: var(--paper-3);
+  border-radius: 3px;
+}
+.hgab-details-body code { padding: 1px 5px; }
+.hgab-details-body pre {
+  margin: 8px 0 0;
+  padding: 12px 14px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  overflow-x: auto;
+}
+.hgab-details-body ul { margin: 0; padding-left: 18px; }
+
+/* Caveats: the two or three things a reader needs before comparing. */
+.hgab-caveats {
+  margin: 12px 0 0;
+  padding: 0 0 0 18px;
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink-2);
+  max-width: 760px;
+}
+.hgab-caveats li { margin: 0 0 3px; }
+.hgab-caveats li::marker { color: var(--accent); }
+
+/* One line of plain explanation under a chart or strip. */
+.hgab-whatmeans {
+  margin: 10px 0 0;
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--ink-2);
+  max-width: 820px;
+}
+.hgab-whatmeans strong { color: var(--ink); font-weight: 600; }
+
+/* The two plain sentences that open each Methodology / Sources section. */
+.hgab-plain-intro {
+  font-family: var(--font-body);
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--ink);
+  max-width: 760px;
+  margin: 0 0 14px;
+}
+
+/* The reader-facing summary under a card title. */
+.hgab-card-summary {
+  font-family: var(--font-body);
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+  margin: 8px 0 0;
+}
+
+/* --- reconciliation (overview summary + methodology table) ------------- */
+
+.hgab-recon-note {
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  max-width: 760px;
+  margin: 0 0 8px;
+}
+/* The reconciliation section steps out of the 900px prose column to the
+   page's content width (1440 max, the same gutters as .nep-main). The extra
+   16px keeps the breakout inside the viewport when a scrollbar is present. */
+.hgab-prose .hgab-breakout {
+  width: min(calc(100vw - 80px), 1440px);
+  margin-left: calc(50% - min(50vw - 40px, 720px));
+}
+.hgab-prose .hgab-breakout > p { max-width: 900px; }
+@media (max-width: 720px) {
+  .hgab-prose .hgab-breakout {
+    width: calc(100vw - 44px);
+    margin-left: calc(50% - (50vw - 22px));
+  }
+}
+/* Seven columns, three of them full-peso figures: below its natural width the
+   table scrolls inside .nep-table-wrap rather than crushing the note column. */
+.hgab-recon-table { min-width: 1080px; }
+.hgab-recon-table td.num { white-space: nowrap; }
+.hgab-recon-table td:first-child,
+.hgab-recon-table td:nth-child(6) { white-space: nowrap; }
+.hgab-recon-table .nep-td-name { min-width: 200px; }
+/* The note carries the explanation, so it takes the width the figures leave. */
+.hgab-recon-table .hgab-td-note {
+  width: 38%;
+  min-width: 280px;
+  font-family: var(--font-body);
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+.nep-recon-info {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-mute);
+  font-weight: 500;
+}
+.nep-recon-explained {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--stage-5);
+  font-weight: 500;
+}
+
+/* --- documents (overview) ---------------------------------------------- */
+
+.hgab-docs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px;
+}
+.hgab-docs h3 {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+  margin: 0 0 10px;
+}
+.hgab-doc-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--rule);
+}
+.hgab-doc-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--rule-soft);
+}
+.hgab-doc-title {
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: var(--ink);
+}
+.hgab-doc-meta {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--ink-mute);
+}
+.hgab-doc-open {
+  font-family: var(--font-body);
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.hgab-doc-open:hover { color: var(--accent-deep); }
+
+/* --- sources page ------------------------------------------------------ */
+
+.hgab-sha {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-3);
+}
+.hgab-copy {
+  all: unset;
+  cursor: pointer;
+  padding: 1px 6px;
+  border: 1px solid var(--rule);
+  border-radius: 2px;
+  font-family: var(--font-body);
+  font-size: 10px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent);
+  transition: border-color 0.12s, color 0.12s;
+}
+.hgab-copy:hover { border-color: var(--accent); }
+.hgab-copy.is-done { color: var(--positive); border-color: var(--positive); }
+
+.hgab-downloads {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: 24px 32px;
+  margin-top: 8px;
+}
+.hgab-dl-group {
+  border-top: 2px solid var(--ink);
+  padding-top: 10px;
+  min-width: 0;
+}
+.hgab-dl-group h3 {
+  font-family: var(--font-hero);
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  margin: 0 0 2px;
+}
+.hgab-dl-group .hgab-dl-sub {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--ink-mute);
+  margin: 0 0 8px;
+}
+.hgab-dl-group ul { list-style: none; margin: 0; padding: 0; }
+.hgab-dl-group li {
+  padding: 6px 0;
+  border-bottom: 1px solid var(--rule-soft);
+  font-size: 13px;
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
+}
+.hgab-dl-group li a {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--accent);
+  text-decoration: none;
+  word-break: break-all;
+}
+.hgab-dl-group li a:hover { text-decoration: underline; }
+.hgab-dl-kind {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-mute);
+  white-space: nowrap;
+}
+
+.hgab-cite {
+  max-width: 900px;
+  margin-top: 8px;
+  padding: 18px 20px 20px;
+  border: 1px solid var(--ink);
+  background: var(--paper);
+}
+.hgab-cite p {
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  margin: 0 0 8px;
+}
+.hgab-cite pre {
+  margin: 10px 0 0;
+  padding: 12px 14px;
+  background: var(--paper-3);
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+.hgab-cite ol { padding-left: 20px; margin: 0; }
+.hgab-cite ol li {
+  font-family: var(--font-body);
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--ink-2);
+  margin-bottom: 4px;
+}
+
+/* --- methodology page -------------------------------------------------- */
+
+/* The sticky masthead would hide an anchored heading; leave room for it. */
+.hgab-prose section[id] { scroll-margin-top: 190px; }
+.hgab-vocab-table td:first-child { white-space: nowrap; }
+/* Inside the 900px prose column the long codes and chips would squeeze the
+   meaning column to nothing: let chips wrap, give the meaning a floor, and
+   let the wrapper scroll sideways if it still does not fit. */
+.hgab-vocab-table .nep-td-dim { max-width: none; min-width: 240px; white-space: normal; }
+.hgab-vocab-table .hgab-chip { white-space: normal; text-align: left; line-height: 1.3; }
+.hgab-vocab-table code { white-space: nowrap; }
+.hgab-trace-table td:nth-child(3) { white-space: nowrap; }
+.hgab-trace-table td:nth-child(2) { min-width: 150px; }
+.hgab-identity {
+  margin: 14px 0;
+  padding: 14px 18px;
+  background: var(--paper-2);
+  border-left: 3px solid var(--ink);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--ink);
+  overflow-x: auto;
+}
+.hgab-identity .is-house_only,
+.hgab-identity .is-nep_only,
+.hgab-identity .is-increased,
+.hgab-identity .is-decreased,
+.hgab-identity .is-scope_review { color: var(--hgab-group); font-weight: 600; }
+.hgab-notice h3 {
+  font-family: var(--font-hero);
+  font-weight: 700;
+  font-size: 16px;
+  letter-spacing: -0.01em;
+  margin: 22px 0 6px;
+}
+.hgab-notice p + h3 { margin-top: 22px; }
+/* The DEO mapping restrictions: a boxed subsection inside the disclaimers. */
+.hgab-deo-rules {
+  margin: 24px 0 8px;
+  padding: 4px 20px 14px;
+  background: var(--paper-2);
+  border-left: 3px solid var(--hgab-scope-review);
+}
+.hgab-deo-rules h4 {
+  margin: 16px 0 6px;
+  font-family: var(--font-mono);
+  font-weight: 600;
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.hgab-deo-conditions { margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; }
+.hgab-deo-conditions li { font-family: var(--font-body); font-size: 14px; line-height: 1.6; color: var(--ink-2); }
+.hgab-deo-conditions strong { color: var(--ink); }
+.hgab-notice-stamp {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-mute);
+}
+
+/* --- motion ------------------------------------------------------------ */
+
+@media (prefers-reduced-motion: reduce) {
+  .hgab-cta,
+  .hgab-copy,
+  .hgab-dataset-switch a { transition: none; }
+}
+
+/* --- responsive --------------------------------------------------------- */
+
+@media (max-width: 1100px) {
+  .hgab-cards { grid-template-columns: 1fr; }
+  .hgab-docs { grid-template-columns: 1fr; gap: 24px; }
+  .hgab-card .hgab-bridge { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+
+@media (max-width: 900px) {
+  .hgab-bridge,
+  .hgab-card .hgab-bridge { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+
+@media (max-width: 720px) {
+  .hgab-card { padding: 16px 14px 14px; }
+  .hgab-card-title { font-size: 20px; }
+  .hgab-amt { font-size: 20px; }
+  .hgab-card-stage { padding: 10px 8px 10px 0; margin-left: 8px; }
+  .hgab-card-stage dt { font-size: 9px; letter-spacing: 0.12em; }
+  .hgab-cta { padding: 7px 11px; font-size: 12px; }
+  .hgab-prose section[id] { scroll-margin-top: 120px; }
+}
+
+@media (max-width: 560px) {
+  .hgab-bridge,
+  .hgab-card .hgab-bridge { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hgab-card-stages { grid-template-columns: 1fr; }
+  .hgab-card-stage {
+    margin-left: 0;
+    padding: 8px 0;
+    border-right: none;
+    border-bottom: 1px solid var(--rule-soft);
+    display: grid;
+    grid-template-columns: 90px minmax(0, 1fr);
+    align-items: center;
+  }
+  .hgab-card-stage:last-child { border-bottom: none; }
+  .hgab-card-stage dt { margin-bottom: 0; }
+  .hgab-amt { font-size: 18px; }
+}
+
+/* ---- Section sub-nav: program dropdowns ------------------------------------
+ * Programs open a menu of their views (Overview, Projects, Changes, Map, …).
+ * The panel is position: fixed at the button (set inline by ProgramMenu), so
+ * the sideways-scrolling sub-nav on phones never clips it. */
+.hgab-subnav-item { position: relative; display: inline-flex; }
+/* Thirteen entries (Overview to About; Red Flags and Multi-purpose buildings shown again 2026-11-06, Foreign-assisted
+   added): a closer gap than the shared 26px, closer still and a point smaller below 1400px so they fit one row down to
+   1280px, and labels that never break onto two lines. Narrower desktops scroll the row sideways, as phones do
+   (site-header.css). */
+@media (min-width: 721px) {
+  .primary-subnav .view-tabs.section-tabs.hgab-subnav {
+    gap: 16px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+}
+@media (min-width: 721px) and (max-width: 1500px) {
+  .primary-subnav .view-tabs.section-tabs.hgab-subnav { gap: 11px; }
+}
+@media (min-width: 721px) and (max-width: 1400px) {
+  .primary-subnav .view-tabs.section-tabs.hgab-subnav { gap: 7px; }
+  .primary-subnav .view-tabs.section-tabs.hgab-subnav > a,
+  .primary-subnav .view-tabs.section-tabs.hgab-subnav > .hgab-subnav-item > button { font-size: 13px !important; }
+}
+@media (min-width: 721px) {
+  .primary-subnav .view-tabs.section-tabs.hgab-subnav::-webkit-scrollbar { display: none; }
+  .primary-subnav .view-tabs.section-tabs.hgab-subnav > a,
+  .primary-subnav .view-tabs.section-tabs.hgab-subnav > .hgab-subnav-item > button { white-space: nowrap; flex: none; }
+}
+.primary-subnav .view-tabs.section-tabs .hgab-subnav-item > button {
+  background: none;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+  gap: 5px;
+  align-items: center;
+}
+.hgab-subnav-caret { font-size: 0.7em; opacity: 0.75; transition: transform 0.15s ease; }
+.hgab-subnav-item.is-open .hgab-subnav-caret { transform: rotate(180deg); }
+.hgab-subnav-menu {
+  position: fixed;
+  z-index: 70;
+  min-width: 220px;
+  padding: 6px;
+  background: var(--paper, #fff);
+  border: 1px solid var(--rule, #d9dde3);
+  border-radius: 4px;
+  box-shadow: 0 10px 28px rgb(15 23 42 / 0.18);
+  display: flex;
+  flex-direction: column;
+}
+.hgab-subnav-menu[hidden] { display: none; }
+.primary-subnav .view-tabs.section-tabs .hgab-subnav-menu a {
+  /* The sub-nav paints its links white with !important (site-header.css);
+     the menu sits on paper, so it has to answer in kind. */
+  display: block;
+  min-height: 0 !important;
+  padding: 9px 12px !important;
+  color: var(--ink) !important;
+  font-size: 15px;
+  line-height: 1.3;
+  white-space: nowrap;
+  border: 0 !important;
+  border-radius: 3px;
+  text-decoration: none;
+  opacity: 1;
+}
+.primary-subnav .view-tabs.section-tabs .hgab-subnav-menu a:hover,
+.primary-subnav .view-tabs.section-tabs .hgab-subnav-menu a:focus-visible {
+  background: var(--paper-2);
+  color: var(--accent) !important;
+}
+.primary-subnav .view-tabs.section-tabs .hgab-subnav-menu a.active {
+  color: var(--accent) !important;
+  font-weight: 600;
+  background: var(--paper-2);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+/* An item to start with (Infrastructure's DPWH projects: the Senate list), with its tag. */
+.primary-subnav .view-tabs.section-tabs .hgab-subnav-menu a.is-main { font-weight: 600; }
+.hgab-subnav-badge {
+  margin-left: 8px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: var(--accent-deep);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: .03em;
+  text-transform: uppercase;
+  vertical-align: 2px;
+}
+
+/* Drawer: each program with its views indented beneath it. */
+.hgab-drawer-group { display: flex; flex-direction: column; }
+.hgab-drawer-sub { display: flex; flex-direction: column; padding-left: 16px; border-left: 2px solid var(--rule, #d9dde3); margin: 0 0 8px 4px; }
+.hgab-drawer-sub a { font-size: 15px; }
+
+/* The hub names the view it is showing; the sub-nav menu switches views. */
+.hgab-view-bar {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 28px 0 0;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--rule, #d9dde3);
+}
+.hgab-view-title { margin: 0; font-size: 1.35rem; }
+
+@media (prefers-reduced-motion: reduce) {
+  .hgab-subnav-caret { transition: none; }
+}
+
+/* --- compact page heading (subpages) --------------------------------------
+ * Breadcrumb, title and one short line on the page, no navy band. Lines up
+ * with .nep-main (1504 px, 32 px gutters) and reuses the site's page-title
+ * type so subpages read like the rest of the portal. */
+.hgab-pagehead-inner {
+  max-width: 1504px;
+  margin: 0 auto;
+  padding: 28px 32px 0;
+}
+.hgab-pagehead .page-title { max-width: 1100px; }
+.hgab-pagehead .page-dek { max-width: 820px; line-height: 1.5; }
+.hgab-pagehead-note {
+  margin: 8px 0 0;
+  max-width: 820px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--ink-3);
+}
+.hgab-pagehead .hgab-crumb a {
+  color: var(--accent);
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.hgab-pagehead .hgab-crumb a:hover { color: var(--accent); border-bottom-color: var(--accent); }
+.hgab-pagehead .hgab-crumb-here { color: var(--ink-3); }
+.hgab-pagehead + .nep-main { padding-top: 20px; }
+@media (max-width: 720px) {
+  .hgab-pagehead-inner { padding: 16px 14px 0; }
+  .hgab-pagehead + .nep-main { padding-top: 12px; }
+}
+
+/* responsive.css shrinks every .view-tabs button to 10.5px on phones (meant
+   for in-page tab rows). The program dropdowns are buttons, so without this
+   they would render smaller than the plain links beside them. */
+.primary-subnav .view-tabs.section-tabs .hgab-subnav-item > button { font-size: 14px !important; }
+
+/* The DPWH office beside a legislative district, as a small badge ("1st
+   DEO"): inline after the district's name, so it adds no line. A DEO's number
+   is its own; the badge keeps it in sight without taking a row (DeoBadges). */
+.hgab-deo {
+  display: inline-block;
+  margin-left: 2px;
+  padding: 0 3px;
+  border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--rule));
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--accent) 6%, var(--paper));
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 500;
+  font-style: normal;
+  letter-spacing: 0;
+  line-height: 1.5;
+  text-transform: none;
+  color: var(--ink-2);
+  white-space: nowrap;
+  vertical-align: 0.12em;
+  cursor: help;
+}
+.page-title .hgab-deo { vertical-align: middle; }

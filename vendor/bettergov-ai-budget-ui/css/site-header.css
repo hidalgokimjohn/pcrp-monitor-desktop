@@ -1,0 +1,365 @@
+/* =============================================================
+   Site header — BetterGov-family three-tier masthead
+   (alert banner · utility row · logo row · primary nav)
+   Typography is inherited from styles.css tokens.
+   ============================================================= */
+
+/* Hero-blend pages (the story deck, department pages) drop the chrome rule so
+   the navy subnav runs straight into a navy hero. Lives here, not in a
+   page-scoped stylesheet, because any page may opt in via NepHeader. */
+.masthead-hero-blend .masthead-chrome { border-bottom: none !important; }
+
+/* The masthead's one horizontal rule. It lives on this full-width wrapper
+   rather than on .primary-nav so it runs the entire viewport width, while the
+   nav itself stays inside the centred container. Everything above the rule is
+   site chrome; everything below belongs to the page. */
+.masthead-chrome {
+  border-bottom: 1.5px solid var(--ink);
+}
+
+/* The subnav is a navy band on every page that has one -- the treatment the
+   story hero introduced, promoted to the default. Tabs are translucent paper,
+   the active tab solid with a paper underline. */
+.primary-subnav .view-tabs button,
+.primary-subnav .view-tabs a {
+  color: rgba(255, 255, 255, 0.72) !important;
+}
+.primary-subnav .view-tabs button:hover,
+.primary-subnav .view-tabs a:hover {
+  color: #fff !important;
+}
+.primary-subnav .view-tabs button.active,
+.primary-subnav .view-tabs a.active {
+  color: #fff !important;
+  border-bottom-color: var(--paper) !important;
+}
+
+/* Subnav sits below the rule and matches the container's gutters. */
+.primary-subnav-inner {
+  max-width: 1504px;
+  margin: 0 auto;
+  padding: 0 32px;
+}
+
+.masthead {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+  background: var(--paper);
+}
+
+/* ---- Override portal.css's old masthead inner constraints ---- */
+.masthead .masthead-inner {
+  display: block !important;
+  /* Outer 1504 = 1440 of content + the 32px gutters, so header content sits
+     on the same edge as the story hero's 1440 content box. */
+  max-width: 1504px;
+  margin: 0 auto;
+  padding: 0 32px !important;
+  gap: 0 !important;
+}
+
+/* ---- Utility top row (date + crumb on left, ecosystem links on right) ---- */
+.masthead-inner > .masthead-top {
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  gap: 24px !important;
+  padding: 10px 0 !important;
+  /* Utility bar matches the national header: Figtree at 12px, regular, in
+     sentence case -- not mono uppercase, which fought the nav below it. */
+  font-family: var(--font-hero);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--ink-3);
+}
+.masthead-meta-l,
+.masthead-meta-r {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.masthead-meta-r { color: var(--ink-2); }
+.masthead-meta-sep {
+  color: var(--ink-mute);
+  font-weight: 400;
+}
+.masthead-date {
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.masthead-loc { color: var(--ink-3); }
+.masthead-compiled {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.masthead-util-sep { margin: 0 6px; color: var(--ink-mute); }
+.masthead-util-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+.masthead-util-link {
+  color: var(--ink-2);
+  text-decoration: none;
+  font-weight: 600;
+  transition: color .12s;
+}
+.masthead-util-link:hover { color: var(--accent); }
+.util-arrow {
+  font-size: 10px;
+  color: var(--ink-mute);
+  margin-left: 1px;
+}
+.masthead-util-link:hover .util-arrow { color: var(--accent); }
+
+/* ---- Logo row (BetterGov mark + tagline + hamburger) ---- */
+.logo-row {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: 16px 0 14px;
+}
+.logo-link {
+  display: inline-flex;
+  align-items: center;
+  text-decoration: none;
+  flex-shrink: 0;
+}
+.logo-img {
+  display: block;
+  height: 40px;
+  width: auto;
+}
+.logo-tag {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-width: 0;
+}
+.logo-tag-divider {
+  display: inline-block;
+  width: 1px;
+  height: 28px;
+  background: var(--rule);
+}
+.logo-tag-text {
+  font-family: var(--font-hero);
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: -0.015em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.logo-tag-em {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--ink-3);
+  letter-spacing: 0.08em;
+  margin-left: 6px;
+}
+
+/* Hamburger sits at the right edge of the logo row */
+.logo-row .hamburger {
+  margin-left: auto;
+}
+
+/* ---- Primary nav (horizontal section nav under logo) ---- */
+.primary-nav {
+  display: flex;
+  align-items: stretch;
+  flex-wrap: wrap;
+  /* Pull the first tab's 18px padding out of the container so its TEXT sits
+     on the content edge, aligned with the subnav tabs and the hero title. */
+  margin-left: -18px;
+}
+.primary-nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 12px 18px;
+  /* Primary nav follows the national header: Figtree semibold at 16px, in
+     sentence case. Not uppercase, and not mono -- mono is labels only. */
+  font-family: var(--font-hero);
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: normal;
+  color: var(--ink-2);
+  text-decoration: none;
+  border-right: 1px solid var(--rule-soft);
+  transition: background .12s, color .12s;
+}
+.primary-nav-link:hover {
+  color: var(--accent);
+}
+.primary-nav-link.active {
+  background: var(--paper-2); /* ED-PAPER-2 paper tint */
+  color: var(--accent);
+}
+.primary-nav-link.active:hover {
+  background: var(--paper-2);
+  color: var(--accent-deep);
+}
+/* "Live Bicam": a green dot that flashes, as a live broadcast's (2026-12-11). Still for readers who ask for less motion. */
+.live-dot {
+  display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 50%; flex: none;
+  background: #22b14c; box-shadow: 0 0 0 0 rgba(34, 177, 76, 0.55); vertical-align: 1px;
+  animation: live-dot 1.6s ease-in-out infinite;
+}
+@keyframes live-dot {
+  0% { opacity: 1; box-shadow: 0 0 0 0 rgba(34, 177, 76, 0.55); }
+  50% { opacity: 0.35; box-shadow: 0 0 0 5px rgba(34, 177, 76, 0); }
+  100% { opacity: 1; box-shadow: 0 0 0 0 rgba(34, 177, 76, 0); }
+}
+@media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } }
+
+/* ---- Page-specific sub-nav (rendered below primary nav by consumers) ---- */
+.primary-subnav {
+  padding: 0;
+  background: var(--accent-deep);
+}
+.primary-subnav .view-tabs.section-tabs {
+  display: flex;
+  align-items: center;
+  gap: 26px;
+  border-top: none !important;
+  padding: 10px 0 !important;
+  min-height: 44px;
+}
+.primary-subnav .view-tabs.section-tabs button,
+.primary-subnav .view-tabs.section-tabs a {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 0 !important;
+  line-height: 1;
+}
+
+/* ---- Drawer extras (per-page content inside mobile drawer) ---- */
+.drawer-extras {
+  border-top: 1px solid var(--rule-soft);
+  padding-top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* ---- Laptop widths: the tabs need about 1,440px at 18px each side.
+   Up to 1500px, tighten them so they keep one row down to a 1366px screen
+   with a scrollbar; narrower windows wrap, as before. ---- */
+@media (min-width: 1025px) and (max-width: 1500px) {
+  .primary-nav { margin-left: -10px; }
+  .primary-nav-link { padding-left: 10px; padding-right: 10px; }
+}
+/* Nine tabs since "Infrastructure" (2026-12-01): below 1200px, tighter still so they keep one row down to 1100px. */
+@media (min-width: 1025px) and (max-width: 1199px) {
+  .primary-nav { margin-left: -6px; }
+  .primary-nav-link { padding-left: 6px; padding-right: 6px; font-size: 15px; }
+}
+
+/* ---- Tablet (≤ 1024px): tighten padding ---- */
+@media (max-width: 1024px) {
+  .masthead .masthead-inner { padding: 0 20px !important; }
+  .primary-subnav-inner { padding: 0 20px; }
+}
+
+/* ---- Mobile (≤ 720px): collapse rows, hide desktop nav, show hamburger ---- */
+@media (max-width: 720px) {
+  .masthead .masthead-inner { padding: 0 16px !important; }
+
+  .masthead-inner > .masthead-top {
+    flex-direction: column !important;
+    align-items: flex-start !important;
+    gap: 6px !important;
+    padding: 8px 0 !important;
+    font-size: 10px;
+  }
+  .masthead-meta-r { display: none !important; }
+
+  .logo-row {
+    padding: 12px 0 10px;
+    gap: 12px;
+  }
+  .logo-img { height: 32px; }
+  .logo-tag-divider { height: 22px; }
+  .logo-tag-text { font-size: 14px; }
+  .logo-tag-em { display: none; }
+
+  .primary-nav { display: none; }
+  .masthead-chrome { border-bottom: none; }
+  .primary-subnav { border-bottom: none; }
+  /* Pages without a subnav keep the rule on the chrome. */
+  .masthead:not(:has(.primary-subnav)) .masthead-chrome {
+    border-bottom: 1.5px solid var(--ink);
+  }
+  .primary-subnav-inner { padding: 0; width: max-content; }
+  .primary-subnav {
+    display: block;
+    margin: 0;
+    background: var(--accent-deep);
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .primary-subnav::-webkit-scrollbar { display: none; }
+  .primary-subnav .view-tabs.section-tabs {
+    gap: 0 !important;
+    min-height: 46px;
+    padding: 0 12px !important;
+    width: max-content;
+  }
+  .primary-subnav .view-tabs.section-tabs button,
+  .primary-subnav .view-tabs.section-tabs a {
+    min-height: 46px;
+    padding: 0 12px !important;
+    border-bottom-width: 3px !important;
+    white-space: nowrap;
+  }
+}
+
+/* ---- Desktop: hamburger hidden, drawer hidden ---- */
+@media (min-width: 721px) {
+  .logo-row .hamburger { display: none; }
+}
+
+/* ---- Page headline (rendered below SiteHeader on each page) ---- */
+.page-headline {
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 20px;
+  margin-bottom: 24px;
+}
+.page-eyebrow {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--accent);
+  margin: 0 0 10px;
+  font-weight: 600;
+}
+.page-title {
+  font-family: var(--font-hero);
+  font-weight: 700;
+  font-size: 38px;
+  letter-spacing: -0.025em;
+  line-height: 1.05;
+  color: var(--ink);
+  margin: 0 0 8px;
+}
+.page-dek {
+  font-family: var(--font-body);
+  font-size: 15px;
+  color: var(--ink-3);
+  margin: 0;
+  max-width: 720px;
+}
+
+@media (max-width: 720px) {
+  .page-title { font-size: 26px; }
+  .page-dek { font-size: 13px; }
+}

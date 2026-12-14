@@ -1,0 +1,952 @@
+/* The project reviewer (/hgab/2027/review): .rv-* only. A full-height workspace, not the section's article
+   layout: a slim bar; a filter bar of checkbox dropdowns with the funnel strip under it; then two columns
+   (projects · project). The project column splits into the project and a document viewer at 1280px and wider,
+   with a divider to resize them;
+   below that the viewer opens over the page. Under 900px one column shows at a time, switched from a bar at the
+   bottom, and the filter bar scrolls sideways. */
+
+.rv-app {
+  --rv-flag: var(--negative);
+  /* "Needs attention": orange between satisfactory's green and immediate attention's red (5:1 on white either way). */
+  --rv-attention: #b45309;
+  /* One height for the funnel's steps and the progress cards, so the row reads as one. */
+  --rv-card-h: 50px;
+  --rv-bar-h: 56px;
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  overflow: hidden;
+  background: var(--paper-2);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 14px;
+}
+.rv-app button { font-family: inherit; }
+.rv-pad { padding: 24px; }
+
+/* --- the bar ----------------------------------------------------------------- */
+.rv-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: var(--rv-bar-h);
+  padding: 0 16px;
+  flex: none;
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
+}
+.rv-brand img { display: block; height: 26px; width: auto; }
+.rv-bar-title { display: flex; flex-direction: column; min-width: 0; padding-left: 16px; border-left: 1px solid var(--rule); }
+.rv-bar-title h1 { margin: 0; font-family: var(--font-hero); font-size: 17px; font-weight: 700; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rv-bar-title span { font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rv-bar-links { display: flex; flex: none; align-items: center; gap: 2px; margin-left: auto; font-size: 13px; }
+/* The bar's items are icons (named for screen readers, with a tooltip), so they never crowd the title. */
+.rv-bar-links .rv-icon {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.rv-bar-links .rv-icon svg { width: 20px; height: 20px; }
+.rv-bar-links .rv-icon:hover, .rv-bar-links details[open] > summary.rv-icon { background: var(--paper-2); color: var(--accent); }
+.rv-bar-links .rv-icon:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.rv-badge { position: absolute; top: 1px; right: -2px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--accent); color: #fff; font: 600 10px/16px var(--font-mono); text-align: center; }
+.rv-bar-links > a, .rv-bar-links > button, .rv-mine > summary {
+  color: var(--ink-2);
+  background: none;
+  border: 0;
+  padding: 4px 0;
+  cursor: pointer;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.rv-bar-links > a:hover, .rv-bar-links > button:hover, .rv-mine > summary:hover { color: var(--accent); }
+.rv-mine { position: relative; }
+.rv-mine > summary { list-style: none; }
+.rv-mine > summary::-webkit-details-marker { display: none; }
+.rv-mine-menu {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 8px);
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 260px;
+  padding: 12px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(17, 21, 28, 0.12);
+}
+.rv-mine-menu p { margin: 0; font-size: 12.5px; color: var(--ink-3); }
+.rv-mine-menu { max-width: calc(100vw - 24px); }
+@media (max-width: 480px) { .rv-brand { display: none; } .rv-bar-title { padding-left: 0; border-left: 0; } }
+.rv-mine-menu .rv-mine-who { padding-bottom: 8px; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+.rv-mine-menu .rv-mine-who b { color: var(--ink); font-weight: 600; }
+
+/* --- columns ------------------------------------------------------------------ */
+.rv-cols {
+  display: grid;
+  grid-template-columns: 380px minmax(0, 1fr);
+  /* One row the height left under the bars: without it the row grows with a long review and the page scrolls. */
+  grid-template-rows: minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+.rv-list, .rv-detail { min-height: 0; overflow: auto; }
+/* Scroll containers are positioned, so absolutely positioned bits inside them (hidden radio inputs, screen-reader
+   text) are clipped with them instead of stretching the page. */
+.rv-list, .rv-detail, .rv-items, .rv-project-body { position: relative; }
+.rv-list { display: flex; flex-direction: column; overflow: hidden; border-right: 1px solid var(--rule); }
+.rv-detail { background: var(--paper); }
+.rv-panes { display: none; }
+
+.rv-h {
+  margin: 0 0 10px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.rv-muted { color: var(--ink-3); font-size: 13px; margin: 0 0 8px; }
+.rv-hint { color: var(--ink-mute); font-size: 12px; margin: 8px 0 0; }
+.rv-error { color: var(--negative); }
+.rv-empty { padding: 24px 16px; color: var(--ink-3); }
+.rv-input {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
+  font: inherit;
+  font-size: 13px;
+}
+.rv-btn {
+  padding: 6px 12px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 13px;
+  cursor: pointer;
+}
+.rv-btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.rv-btn:disabled { opacity: 0.55; cursor: default; }
+.rv-btn.is-primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.rv-btn.is-primary:hover:not(:disabled) { background: var(--accent-deep); color: #fff; }
+
+.rv-preset {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  margin: 0 0 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
+  text-align: left;
+  cursor: pointer;
+}
+.rv-preset:hover { border-color: var(--accent); }
+.rv-preset b { font-size: 13px; }
+.rv-preset span { font-size: 12px; color: var(--ink-3); line-height: 1.35; }
+.rv-disclaimer { margin-top: 8px; font-size: 12px; }
+
+/* --- project list --------------------------------------------------------------- */
+.rv-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 14px;
+  flex: none;
+  background: var(--paper);
+  border-bottom: 1px solid var(--rule);
+}
+.rv-list-head p { margin: 0; font-size: 13px; color: var(--ink-3); }
+.rv-list-head b { color: var(--ink); font-family: var(--font-mono); }
+.rv-list-head select { padding: 4px 6px; border: 1px solid var(--rule); border-radius: 5px; background: var(--paper); font-size: 12.5px; }
+.rv-items { flex: 1; overflow: auto; list-style: none; margin: 0; padding: 6px; }
+.rv-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 100%;
+  margin: 0 0 4px;
+  padding: 9px 11px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: var(--paper);
+  text-align: left;
+  cursor: pointer;
+}
+.rv-item:hover { border-color: var(--rule); }
+.rv-item.is-on { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.rv-item-title { font-size: 13px; font-weight: 600; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rv-item-meta { font-size: 11.5px; color: var(--ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rv-item-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-family: var(--font-mono); font-size: 11px; color: var(--ink-3); }
+.rv-item-foot b { color: var(--ink); font-size: 12px; }
+.rv-flagcount { padding: 0 5px; border-radius: 3px; background: #fbeae7; color: var(--rv-flag); white-space: nowrap; }
+.rv-flagcount.is-many { background: var(--rv-flag); color: #fff; }
+.rv-yours { padding: 0 6px; border-radius: 8px; border: 1px solid var(--accent-soft); color: var(--accent-deep); font-family: var(--font-body); font-size: 11px; white-space: nowrap; }
+/* Pages under the list. */
+.rv-pager { display: flex; flex: none; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; padding: 8px 12px; background: var(--paper); border-top: 1px solid var(--rule); }
+.rv-pager-range { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-3); }
+.rv-pager-pages { display: flex; align-items: center; gap: 3px; }
+.rv-pager-pages button {
+  min-width: 30px;
+  height: 30px;
+  padding: 0 7px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  cursor: pointer;
+}
+.rv-pager-pages button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.rv-pager-pages button.is-on { border-color: var(--ink); background: var(--ink); color: #fff; }
+.rv-pager-pages button:disabled { opacity: 0.35; cursor: default; }
+.rv-pager-gap { padding: 0 2px; color: var(--ink-mute); }
+.rv-dots { display: inline-flex; gap: 2px; }
+.rv-dots i { width: 7px; height: 7px; border-radius: 50%; border: 1px solid var(--ink-mute); }
+.rv-dots i.is-on { background: var(--positive); border-color: var(--positive); }
+/* A project whose documents nobody has looked for (outside the research site's document check). */
+.rv-unchecked { padding: 0 6px; border: 1px dashed var(--ink-mute); border-radius: 4px; color: var(--ink-3); font-size: 11px; white-space: nowrap; }
+.rv-unchecked-note { margin: 6px 0; padding: 6px 10px; border: 1px dashed var(--ink-mute); border-radius: 6px; color: var(--ink-2); font-size: 13px; }
+
+/* --- one project -------------------------------------------------------------- */
+.rv-welcome { max-width: 420px; margin: 12vh auto 0; padding: 0 24px; text-align: center; color: var(--ink-3); }
+.rv-locked { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-align: center; }
+.rv-locked p { margin: 0 0 6px; }
+.rv-tag.is-locked { background: var(--paper-3); color: var(--ink-3); }
+.rv-signin { margin: 4px 0 0; padding: 16px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper-2); }
+.rv-signin p { margin: 0 0 8px; font-size: 13px; color: var(--ink-2); }
+.rv-signin .rv-btn { margin-top: 4px; }
+.rv-welcome h2 { color: var(--ink); font-family: var(--font-hero); font-size: 22px; }
+kbd { padding: 0 5px; border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4px; font-family: var(--font-mono); font-size: 11px; background: var(--paper-2); }
+
+.rv-project { height: 100%; }
+/* Columns come from the page (the divider's width): project · divider · document. */
+.rv-project.has-viewer { display: grid; grid-template-rows: minmax(0, 1fr); }
+.rv-project-info { display: flex; flex-direction: column; height: 100%; min-height: 0; min-width: 0; }
+.rv-project-top { flex: none; padding: 12px 20px 0; background: var(--paper); border-bottom: 1px solid var(--rule); }
+.rv-project-body { flex: 1; min-height: 0; overflow: auto; padding: 14px 20px 32px; }
+.rv-project-nav { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; font-family: var(--font-mono); font-size: 11px; }
+.rv-project-nav button { padding: 3px 8px; border: 1px solid var(--rule); border-radius: 5px; background: var(--paper); font-size: 12px; cursor: pointer; }
+.rv-project-nav button:disabled { opacity: 0.4; cursor: default; }
+.rv-project-title { margin: 0 0 4px; font-family: var(--font-hero); font-size: 19px; font-weight: 700; line-height: 1.25; }
+.rv-facts { display: grid; grid-template-columns: 1fr; gap: 6px; margin: 0 0 10px; }
+.rv-facts > div { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px; }
+.rv-facts dt { font-family: var(--font-mono); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); padding-top: 2px; }
+.rv-facts dd { margin: 0; font-size: 13px; }
+.rv-facts dd small { display: block; color: var(--ink-3); font-size: 11.5px; }
+.rv-facts dd b { font-family: var(--font-mono); font-size: 15px; }
+.rv-links { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 0 0 16px; font-size: 12.5px; }
+.rv-sec { margin: 0 0 22px; padding-top: 14px; border-top: 1px solid var(--rule-soft); }
+.rv-checklist { display: flex; flex-wrap: wrap; gap: 6px; list-style: none; margin: 0 0 10px; padding: 0; }
+.rv-checklist li { padding: 3px 8px; border-radius: 12px; background: #fbeae7; color: var(--rv-flag); font-size: 12px; }
+.rv-checklist li.is-on { background: #e7f0e7; color: var(--positive); }
+.rv-note { margin: 0 0 8px; padding: 7px 10px; border-left: 3px solid var(--neutral); background: var(--paper-2); font-size: 12.5px; color: var(--ink-2); }
+.rv-filegroup h4, .rv-flaggroup h4 { margin: 12px 0 4px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.rv-filegroup h4 small { font-family: var(--font-mono); color: var(--ink-mute); }
+.rv-filegroup ul, .rv-flaggroup ul { list-style: none; margin: 0; padding: 0; }
+.rv-file { display: flex; align-items: stretch; gap: 2px; margin: 0 0 3px; }
+.rv-file > button {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  border: 1px solid var(--rule-soft);
+  border-radius: 6px;
+  background: var(--paper);
+  text-align: left;
+  cursor: pointer;
+}
+.rv-file > button:hover { border-color: var(--rule); }
+.rv-file.is-on > button { border-color: var(--accent); background: var(--accent-soft); }
+.rv-file-name { font-size: 12.5px; word-break: break-word; }
+.rv-file-meta { display: flex; flex-wrap: wrap; gap: 6px; font-family: var(--font-mono); font-size: 10.5px; color: var(--ink-3); }
+.rv-src { padding: 0 4px; border-radius: 3px; background: var(--paper-3); }
+.rv-src.is-senate { background: #efe9dc; color: #6b5a2e; }
+.rv-src.is-proposal { background: var(--accent-soft); color: var(--accent-deep); }
+.rv-tag { color: var(--neutral); }
+.rv-file-how { font-size: 11px; color: var(--ink-mute); }
+.rv-file-how.is-weak { color: var(--neutral); }
+.rv-file-open { display: flex; align-items: center; padding: 0 8px; border: 1px solid var(--rule-soft); border-radius: 6px; color: var(--ink-3); text-decoration: none; }
+.rv-file-open:hover { color: var(--accent); border-color: var(--accent); }
+.rv-flaggroup li { margin: 0 0 4px; font-size: 13px; }
+.rv-flaggroup summary { cursor: pointer; }
+.rv-ourflags { margin-top: 14px; padding: 8px 10px; border-left: 3px solid var(--accent); background: var(--accent-soft); border-radius: 0 6px 6px 0; }
+.rv-ourflags h4 { margin-top: 0; }
+.rv-flaggroup details p { margin: 4px 0 6px 16px; font-size: 12.5px; color: var(--ink-3); line-height: 1.45; }
+
+.rv-project-sub { margin: 0 0 8px; font-size: 12.5px; color: var(--ink-3); }
+.rv-project-sub b { font-family: var(--font-mono); color: var(--ink); }
+
+/* --- the project's tabs ----------------------------------------------------------- */
+.rv-next { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
+
+/* --- the divider between the project and the document ----------------------------------- */
+.rv-split { position: relative; cursor: col-resize; background: var(--paper-2); border-left: 1px solid var(--rule); border-right: 1px solid var(--rule); touch-action: none; }
+.rv-split::after { content: ""; position: absolute; top: 50%; left: 2px; width: 2px; height: 36px; margin-top: -18px; border-radius: 1px; background: var(--ink-mute); opacity: 0.6; }
+.rv-split:hover, .rv-split:focus-visible, .rv-project.is-resizing .rv-split { background: var(--accent-soft); outline: none; }
+.rv-split:hover::after, .rv-split:focus-visible::after, .rv-project.is-resizing .rv-split::after { background: var(--accent); opacity: 1; }
+.rv-project.is-resizing { cursor: col-resize; user-select: none; }
+.rv-project.is-resizing iframe { pointer-events: none; }
+
+/* --- the review form: the team's red-flag checklist (.rf-*) ----------------------------------- */
+.rf-form { padding: 14px; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper-2); }
+.rf-head p { margin: 0 0 6px; }
+.rf-sec { margin: 14px 0 0; padding-top: 12px; border-top: 1px solid var(--rule); }
+.rf-sec h4 { display: flex; align-items: baseline; gap: 6px; margin: 0 0 8px; font-size: 13px; font-weight: 700; }
+.rf-sec h4 small { font-family: var(--font-mono); font-size: 11px; font-weight: 400; color: var(--ink-mute); }
+.rf-toggle { margin-left: auto; padding: 0; border: 0; background: none; color: var(--accent); font-size: 12px; cursor: pointer; }
+.rf-docs { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.rf-docs th, .rf-docs td { padding: 4px 6px 4px 0; text-align: left; vertical-align: middle; }
+.rf-docs thead th { font-family: var(--font-mono); font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; color: var(--ink-3); }
+.rf-docs tbody th { font-weight: 600; }
+.rf-docs tbody th small { display: block; font-weight: 400; font-size: 11px; color: var(--ink-3); }
+.rf-select, .rf-input {
+  width: 100%;
+  padding: 5px 7px;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  background: var(--paper);
+  font: inherit;
+  font-size: 12.5px;
+}
+textarea.rf-input { resize: vertical; }
+.rf-cards { list-style: none; margin: 0; padding: 0; }
+.rf-card { margin: 0 0 6px; border: 1px solid var(--rule); border-left-width: 3px; border-radius: 6px; background: var(--paper); }
+.rf-card.is-ai_candidate { border-left-color: var(--rv-flag); }
+.rf-card.is-under_human_review { border-left-color: var(--neutral); }
+.rf-card.is-human_outcome { border-left-color: var(--positive); }
+.rf-card-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 8px; width: 100%; padding: 8px 10px; border: 0; background: none; text-align: left; cursor: pointer; }
+.rf-id, .rv-rf { font-family: var(--font-mono); font-size: 11px; font-weight: 600; color: var(--ink-3); }
+.rf-id { padding-top: 1px; }
+.rf-title { font-size: 13px; font-weight: 600; line-height: 1.3; }
+.rf-status { padding: 1px 6px; border-radius: 9px; background: var(--paper-3); color: var(--ink-3); font-size: 11px; white-space: nowrap; }
+.rf-status.is-ai_candidate { background: #fbeae7; color: var(--rv-flag); }
+.rf-status.is-under_human_review, .rf-status.is-pending_technical_review { background: #f3eedf; color: #6b5a2e; }
+.rf-status.is-verified_concern { background: var(--rv-flag); color: #fff; }
+.rf-status.is-cleared_explained { background: #e7f0e7; color: var(--positive); }
+.rf-status.is-unresolved_evidence_gap { background: #f3eedf; color: #6b5a2e; }
+.rf-status:empty { display: none; }
+.rf-why { margin: -2px 10px 8px 10px; font-size: 11.5px; color: var(--ink-3); line-height: 1.4; }
+.rf-body { padding: 0 10px 10px; border-top: 1px solid var(--rule-soft); }
+.rf-body h5 { margin: 10px 0 3px; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-3); }
+.rf-body h5 small { font-family: var(--font-mono); font-weight: 400; color: var(--ink-mute); }
+.rf-body p { margin: 0 0 6px; font-size: 12.5px; line-height: 1.45; }
+.rf-more summary { cursor: pointer; font-size: 12px; color: var(--accent); }
+.rf-more p { white-space: pre-line; color: var(--ink-2); }
+.rf-chips { display: flex; flex-wrap: wrap; gap: 4px; list-style: none; margin: 0 0 8px; padding: 0; }
+.rf-chips li { padding: 1px 7px; border-radius: 10px; background: var(--paper-2); border: 1px solid var(--rule-soft); font-size: 11.5px; }
+.rf-safeguard { padding: 7px 9px; border-left: 3px solid var(--neutral); background: #faf6ec; }
+.rf-field { display: flex; flex-direction: column; gap: 3px; margin: 8px 0 0; font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.rf-field > span small { display: block; font-weight: 400; color: var(--ink-mute); font-size: 11px; }
+.rf-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0 10px; }
+.rf-evidence-list { margin-top: 6px; }
+.rf-evidence { margin: 0 0 8px; padding: 8px; border: 1px solid var(--rule-soft); border-radius: 6px; background: var(--paper-2); }
+.rf-evidence-doc { position: relative; display: flex; flex-direction: column; gap: 4px; padding-right: 28px; font-size: 12.5px; word-break: break-word; }
+.rf-evidence-doc small { color: var(--ink-3); font-size: 11px; }
+.rf-x { position: absolute; top: 0; right: 0; width: 22px; height: 22px; border: 1px solid var(--rule); border-radius: 5px; background: var(--paper); cursor: pointer; }
+.rf-issues { margin: 12px 0 0; padding: 8px 10px 8px 26px; border-radius: 6px; background: var(--paper); border: 1px solid var(--rule); font-size: 12px; }
+.rf-issues li.is-error { color: var(--rv-flag); }
+.rf-issues li.is-warning { color: #6b5a2e; }
+.rf-actions { position: sticky; bottom: -32px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 12px -14px 0; padding: 10px 14px; background: var(--paper-2); border-top: 1px solid var(--rule); box-shadow: 0 -6px 12px rgba(17, 21, 28, 0.06); }
+.rf-export { margin-left: auto; font-size: 12px; color: var(--ink-3); }
+.rf-issues.is-send { padding-left: 10px; border-color: var(--rv-flag); }
+.rf-issues.is-send p { margin: 0; color: var(--rv-flag); }
+.rf-issues.is-send ul { margin: 6px 0 0; padding-left: 16px; }
+.rf-export button { padding: 0; border: 0; background: none; color: var(--accent); font-size: 12px; cursor: pointer; }
+
+/* --- viewer ------------------------------------------------------------------- */
+.rv-viewer { display: flex; flex-direction: column; min-height: 0; height: 100%; background: var(--paper-3); }
+.rv-viewer-bar { display: flex; align-items: center; gap: 12px; padding: 8px 12px; background: var(--paper); border-bottom: 1px solid var(--rule); font-size: 12.5px; }
+.rv-viewer-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); font-size: 11.5px; }
+.rv-viewer-bar button { width: 26px; height: 26px; border: 1px solid var(--rule); border-radius: 5px; background: var(--paper); cursor: pointer; }
+.rv-viewer iframe { flex: 1; width: 100%; border: 0; background: var(--paper-3); }
+.rv-viewer-empty { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--ink-3); }
+.rv-viewer-bar .rv-file-how { flex: none; white-space: nowrap; }
+.rv-viewer-count { flex: none; margin: 0; padding: 8px 12px 0; background: var(--paper); font-size: 12.5px; font-weight: 600; color: var(--ink-2); }
+.rv-viewer-bar .rv-src { flex: none; font-family: var(--font-mono); font-size: 10.5px; padding: 0 5px; }
+
+/* The document switcher above the viewer: a tab per kind, the files of the open kind, previous / next. */
+.rv-docbar { flex: none; padding: 8px 12px 0; background: var(--paper); border-bottom: 1px solid var(--rule); }
+.rv-docbar-row { display: flex; align-items: flex-end; gap: 10px; }
+.rv-doctabs { display: flex; flex: 1; min-width: 0; gap: 2px; overflow-x: auto; margin-bottom: -1px; }
+.rv-doctabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 9px 16px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 6px 6px 0 0;
+  background: none;
+  color: var(--ink-3);
+  font-size: 14px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.rv-doctabs button:hover { color: var(--ink); background: var(--paper-2); }
+.rv-doctabs button.is-on { border-color: var(--rule); background: var(--paper-2); color: var(--ink); font-weight: 600; }
+.rv-doctabs small { padding: 1px 6px; border-radius: 9px; background: var(--paper-3); font-family: var(--font-mono); font-size: 11px; font-weight: 400; }
+.rv-docnav { display: flex; flex: none; align-items: center; gap: 6px; padding-bottom: 7px; font-family: var(--font-mono); font-size: 12px; color: var(--ink-3); }
+.rv-docnav button { width: 32px; height: 28px; border: 1px solid var(--rule); border-radius: 5px; background: var(--paper); font-size: 14px; line-height: 1; cursor: pointer; }
+.rv-docnav button:disabled { opacity: 0.35; cursor: default; }
+.rv-docfiles { display: flex; gap: 6px; margin: 0 -12px; padding: 7px 12px; list-style: none; overflow-x: auto; background: var(--paper-2); border-top: 1px solid var(--rule); }
+.rv-docfiles button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 300px;
+  padding: 5px 11px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--paper);
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.rv-docfiles button.is-on { border-color: var(--accent); background: var(--accent-soft); }
+.rv-docfiles-name { overflow: hidden; text-overflow: ellipsis; }
+.rv-docfiles .rv-src { font-family: var(--font-mono); font-size: 10px; padding: 0 4px; }
+.rv-viewer-modal { position: fixed; inset: 0; z-index: 50; display: flex; padding: 16px; background: rgba(17, 21, 28, 0.55); }
+.rv-viewer-modal .rv-viewer { flex: 1; border-radius: 8px; overflow: hidden; }
+
+/* --- about -------------------------------------------------------------------- */
+.rv-about { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-start; justify-content: center; padding: 6vh 16px; overflow: auto; background: rgba(17, 21, 28, 0.45); }
+.rv-about-card { position: relative; max-width: 620px; padding: 22px 26px; border-radius: 10px; background: var(--paper); line-height: 1.5; }
+.rv-about-card h2 { margin: 0 0 10px; font-family: var(--font-hero); }
+.rv-about-card h3 { margin: 16px 0 4px; font-size: 14px; }
+.rv-about-card p, .rv-about-card li { font-size: 13.5px; }
+.rv-about-close { position: absolute; top: 12px; right: 12px; width: 30px; height: 30px; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper); cursor: pointer; }
+
+/* --- smaller screens ------------------------------------------------------------- */
+@media (max-width: 1200px) {
+  .rv-cols { grid-template-columns: 330px minmax(0, 1fr); }
+}
+/* Phones: four tabs at the bottom (Projects · Project · Documents · Review), one at a time. The filters show only on
+   Projects; the open project's title and Prev / Next stay on top of the other three. */
+@media (max-width: 900px) {
+  .rv-app { --rv-tabs-h: calc(58px + env(safe-area-inset-bottom, 0px)); }
+  .rv-bar-title span { display: none; }
+  .rv-app:not(.on-list) .rv-filterbar { display: none; }
+  .rv-cols { grid-template-columns: 1fr; padding-bottom: var(--rv-tabs-h); }
+  .rv-list, .rv-detail { display: none; border: 0; }
+  .rv-cols.show-list .rv-list { display: flex; }
+  .rv-cols:not(.show-list) .rv-detail { display: block; }
+  .rv-panes {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    height: var(--rv-tabs-h);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    background: var(--paper);
+    border-top: 1px solid var(--rule);
+  }
+  .rv-panes button {
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+    border: 0; background: none; color: var(--ink-3); font-size: 11.5px; font-weight: 600; cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .rv-panes button svg { width: 22px; height: 22px; }
+  .rv-panes button span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+  .rv-panes button b { padding: 0 5px; border-radius: 8px; background: var(--paper-3); color: var(--ink-2); font-family: var(--font-mono); font-size: 10px; font-weight: 600; line-height: 15px; }
+  .rv-panes button.is-on { color: var(--accent); box-shadow: inset 0 3px 0 var(--accent); }
+  .rv-panes button.is-on b { background: var(--accent-soft); color: var(--accent); }
+  .rv-panes button:disabled { opacity: 0.35; }
+  .rv-viewer-modal { padding: 0; }
+  .rv-viewer-modal .rv-viewer { border-radius: 0; }
+
+  /* The project pane, one section at a time; the review form stays in the page (hidden) so a draft survives. */
+  .rv-project.is-phone { display: flex; flex-direction: column; height: 100%; }
+  .rv-project.is-phone .rv-project-info { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  /* A compact header: Prev / Next on one slim row; the title cut to 2 lines (1 on Documents and Review), whole on tap;
+     amount, office and region on one line on Documents and Review. */
+  .rv-project.is-phone .rv-project-top { padding: 6px 14px 8px; }
+  .rv-project.is-phone .rv-project-nav { margin-bottom: 4px; }
+  .rv-project.is-phone .rv-project-nav button { min-height: 32px; padding: 0 12px; }
+  .rv-project.is-phone .rv-project-title { margin-bottom: 2px; font-size: 16px; line-height: 1.3; }
+  .rv-title-toggle {
+    display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden;
+    width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer;
+  }
+  .rv-project.is-phone:not(.show-project) .rv-title-toggle { -webkit-line-clamp: 1; }
+  .rv-project-title.is-open .rv-title-toggle { -webkit-line-clamp: unset; }
+  .rv-project.is-phone .rv-project-sub { margin-bottom: 0; font-size: 12px; }
+  .rv-project.is-phone:not(.show-project) .rv-project-sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rv-project.is-phone .rv-project-body { flex: 1; min-height: 0; overflow: auto; padding: 12px 14px 20px; }
+  .rv-project.is-phone:not(.show-project) .rv-overview,
+  .rv-project.is-phone.show-docs .rv-taken,
+  .rv-project.is-phone:not(.show-review) .rv-review,
+  .rv-project.is-phone:not(.show-docs) .rv-phone-docs { display: none; }
+  .rv-project.is-phone.show-docs .rv-project-body { padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+  .rv-phone-docs { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .rv-phone-docs .rv-viewer { flex: 1; min-height: 0; }
+  .rv-phone-next { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .rv-phone-next .rv-btn { flex: 1 1 160px; min-height: 44px; justify-content: center; }
+
+  /* Bigger targets for thumbs. */
+  .rf-seg button { min-height: 40px; padding: 6px 12px; }
+  .rv-doctabs button { min-height: 44px; padding: 9px 12px; }
+  .rv-docnav button { width: 40px; height: 36px; }
+  .rv-viewer-bar { flex-wrap: nowrap; }
+  .rv-viewer-bar .rv-file-how { display: none; }
+  .rv-viewer-bar a { flex: none; white-space: nowrap; font-weight: 600; }
+}
+
+/* A PDF drawn by PDF.js (phones and other touch screens): a slim bar with the page count and zoom, then the pages, scrolling both ways. */
+.rv-pdf { flex: 1; min-height: 0; display: flex; flex-direction: column; background: var(--paper-3); }
+.rv-pdf .rv-viewer-empty { flex-direction: column; gap: 10px; padding: 24px; text-align: center; }
+.rv-pdf-bar { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 6px 10px; background: var(--paper); border-bottom: 1px solid var(--rule); font-size: 12.5px; color: var(--ink-3); }
+.rv-pdf-zoom { display: inline-flex; align-items: center; gap: 6px; }
+.rv-pdf-zoom b { min-width: 44px; text-align: center; font-family: var(--font-mono); font-size: 12px; color: var(--ink-2); }
+.rv-pdf-zoom button { width: 40px; height: 34px; border: 1px solid var(--rule); border-radius: 6px; background: var(--paper); font-size: 18px; line-height: 1; cursor: pointer; }
+.rv-pdf-zoom button:disabled { opacity: 0.35; }
+.rv-pdf-pages { flex: 1; min-height: 0; overflow: auto; padding: 8px; -webkit-overflow-scrolling: touch; }
+.rv-pdf-page { display: block; margin: 0 auto 8px; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.18); }
+
+/* --- the filter bar ------------------------------------------------------------- */
+.rv-filterbar { flex: none; background: var(--paper); border-bottom: 1px solid var(--rule); }
+.rv-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 8px 16px; }
+.rv-dd { position: relative; }
+.rv-dd-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px 0 12px;
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  background: var(--paper);
+  color: var(--ink-2);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.rv-dd-btn:hover { border-color: var(--ink-3); }
+.rv-dd.is-open .rv-dd-btn { border-color: var(--ink); color: var(--ink); }
+.rv-dd.is-active .rv-dd-btn { border-color: var(--rv-flag); color: var(--rv-flag); background: #fdf3f1; }
+.rv-dd-btn b { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--rv-flag); color: #fff; font-family: var(--font-mono); font-size: 11px; text-align: center; }
+.rv-dd-caret { font-size: 10px; color: var(--ink-mute); }
+.rv-dd-panel {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 6px);
+  z-index: 35;
+  width: 340px;
+  max-height: min(70vh, 640px);
+  overflow: auto;
+  padding: 10px 12px;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgba(17, 21, 28, 0.16);
+}
+.rv-dd-panel.is-wide { width: min(720px, calc(100vw - 32px)); }
+.rv-dd-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 4px 18px; }
+.rv-dd-group h3 { margin: 10px 0 4px; font-family: var(--font-mono); font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-3); }
+.rv-dd-group:first-child h3:first-child { margin-top: 2px; }
+.rv-dd-filter { margin: 0 0 8px; }
+.rv-dd-note { margin: 0 0 8px; font-size: 12px; color: var(--ink-3); }
+.rv-dd-scroll { max-height: 46vh; overflow: auto; }
+.rv-dd-foot {
+  position: sticky;
+  bottom: -10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px -12px -10px;
+  padding: 8px 12px;
+  background: var(--paper-2);
+  border-top: 1px solid var(--rule-soft);
+  font-size: 11.5px;
+  color: var(--ink-3);
+}
+.rv-dd-foot button { padding: 0; border: 0; background: none; color: var(--accent); font-size: 12px; cursor: pointer; }
+.rv-check {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 1px 6px;
+  padding: 5px 6px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.rv-check:hover { background: var(--accent-soft); }
+.rv-check.is-on { background: #fdf3f1; }
+.rv-check.is-off { opacity: 0.45; cursor: default; }
+.rv-check input { margin: 2px 0 0; accent-color: var(--rv-flag); }
+.rv-check-label { font-size: 12.5px; line-height: 1.3; color: var(--ink); }
+.rv-check-label small { display: block; font-size: 11px; color: var(--ink-3); }
+.rv-check-n { font-family: var(--font-mono); font-size: 11.5px; color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.rv-check-bar { grid-column: 2 / -1; height: 3px; border-radius: 2px; background: var(--paper-3); overflow: hidden; }
+.rv-check-bar span { display: block; height: 100%; background: var(--rv-flag); opacity: 0.55; }
+.rv-not { font-style: normal; color: var(--rv-flag); }
+.rv-exclude { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 12px; color: var(--ink-3); }
+.rv-filter-search { flex: 1 1 200px; max-width: 320px; }
+.rv-filter-search .rv-input { height: 32px; border-radius: 16px; padding: 0 12px; }
+.rv-clear { padding: 0 4px; border: 0; background: none; color: var(--accent); font-size: 12.5px; cursor: pointer; white-space: nowrap; }
+
+/* --- the funnel strip --------------------------------------------------------------- */
+/* The funnel's steps as compact cards, the same height as the progress cards beside them: label, bar, figures. */
+.rv-strip { display: flex; align-items: center; gap: 14px; margin: 0; padding: 2px 16px 8px; list-style: none; overflow-x: auto; }
+.rv-stage {
+  position: relative;
+  display: flex;
+  flex: 0 0 auto;
+  flex-direction: column;
+  gap: 3px;
+  justify-content: space-between;
+  box-sizing: border-box;
+  height: var(--rv-card-h);
+  min-width: 138px;
+  max-width: 230px;
+  padding: 4px 8px 5px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
+}
+.rv-stage + .rv-stage::before {
+  content: "›";
+  position: absolute;
+  left: -11px;
+  top: 50%;
+  margin-top: -8px;
+  color: var(--ink-mute);
+  font-size: 14px;
+  line-height: 1;
+}
+.rv-stage.is-last { border-color: var(--rv-flag); }
+.rv-stage-head { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.rv-stage-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; font-weight: 700; line-height: 1.2; color: var(--ink); }
+.rv-stage-btn {
+  flex: none;
+  width: 15px;
+  height: 15px;
+  padding: 0;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  background: var(--paper);
+  color: var(--ink-3);
+  font-size: 10px;
+  line-height: 13px;
+  cursor: pointer;
+}
+.rv-stage-btn:hover { color: var(--rv-flag); border-color: var(--rv-flag); }
+.rv-stage-bar { height: 4px; border-radius: 2px; background: var(--paper-3); overflow: hidden; }
+.rv-stage-bar span { display: block; height: 100%; background: var(--ink-2); transition: width 0.25s ease; }
+.rv-stage.is-last .rv-stage-bar span { background: var(--rv-flag); }
+.rv-stage-figs { display: flex; justify-content: space-between; gap: 10px; font-family: var(--font-mono); font-size: 10px; line-height: 1.2; color: var(--ink-3); white-space: nowrap; }
+.rv-stage-figs b { font-size: 11.5px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.rv-stage-figs em { font-style: normal; color: var(--ink-mute); }
+.rv-stage.is-last .rv-stage-figs b { color: var(--rv-flag); }
+
+/* Phones: the bar scrolls sideways and a panel opens across the screen. After the base rules so it wins. */
+@media (max-width: 900px) {
+  .rv-filters { flex-wrap: nowrap; overflow-x: auto; }
+  .rv-dd { position: static; }
+  .rv-dd-panel, .rv-dd-panel.is-wide { position: fixed; left: 8px; right: 8px; top: 110px; width: auto; max-height: calc(100dvh - 180px); }
+  .rv-filter-search { flex: 0 0 200px; }
+}
+
+/* --- reviewed projects: the automatic review and finished reviews ------------------------- */
+.rv-hide {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--rule);
+  border-radius: 16px;
+  background: var(--paper);
+  color: var(--ink-2);
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.rv-hide span { display: inline-block; width: 12px; text-align: center; color: #fff; }
+.rv-hide small { padding: 0 6px; border-radius: 9px; background: var(--paper-3); color: var(--ink-3); font-family: var(--font-mono); font-size: 11px; }
+.rv-hide:hover { border-color: var(--ink-3); }
+.rv-hide.is-on { border-color: var(--ink); background: var(--ink); color: #fff; }
+.rv-hide.is-on small { background: rgba(255, 255, 255, 0.2); color: #fff; }
+
+/* A reviewed row: a strip saying so, and the rest faded, so volunteers can skip it at a glance. */
+.rv-item.is-reviewed { background: var(--paper-2); }
+.rv-item.is-reviewed .rv-item-title, .rv-item.is-reviewed .rv-item-meta, .rv-item.is-reviewed .rv-item-foot { opacity: 0.55; }
+.rv-item.is-reviewed:hover .rv-item-title, .rv-item.is-reviewed.is-on .rv-item-title { opacity: 0.9; }
+.rv-item-badge {
+  align-self: flex-start;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+.rv-item-badge b { font-family: var(--font-mono); font-weight: 600; }
+.rv-item-badge.is-auto_red_flag, .rv-item-badge.is-needs_attention { background: var(--rv-attention); color: #fff; }
+.rv-item-badge.is-needs_immediate_attention { background: var(--rv-flag); color: #fff; }
+.rv-item-badge.is-satisfactory { background: #e7f0e7; color: var(--positive); }
+/* Reviewed by a member, without a final status: no judgment, so a neutral colour. */
+.rv-item-badge.is-reviewed { background: var(--accent-soft); color: var(--accent-deep); }
+.rv-item.is-auto_red_flag, .rv-item.is-needs_attention { border-left: 3px solid var(--rv-attention); }
+.rv-item.is-needs_immediate_attention { border-left: 3px solid var(--rv-flag); }
+.rv-item.is-satisfactory { border-left: 3px solid var(--positive); }
+
+/* Status dots in the Review status filter. */
+.rv-status-dot::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--ink-mute); vertical-align: 1px; }
+.rv-status-dot.is-reviewed::before { background: var(--accent); }
+.rv-status-dot.is-satisfactory::before { background: var(--positive); }
+.rv-status-dot.is-needs_immediate_attention::before { background: var(--rv-flag); }
+.rv-status-dot.is-needs_attention::before, .rv-status-dot.is-auto_red_flag::before { background: var(--rv-attention); }
+.rv-status-dot.is-auto_red_flag::before { opacity: 0.6; }
+
+/* The banner on an auto-reviewed project. */
+.rv-autobanner { margin: 0 0 14px; padding: 10px 12px; border: 1px solid var(--rv-flag); border-left-width: 4px; border-radius: 6px; background: #fdf3f1; }
+.rv-autobanner p { margin: 0 0 6px; font-size: 13px; line-height: 1.45; }
+.rv-autobanner p:last-child { margin-bottom: 0; }
+.rv-autobanner small { color: var(--ink-3); }
+.rv-autobanner-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--rv-flag); font-size: 14px !important; }
+.rv-score { padding: 1px 8px; border-radius: 10px; background: var(--rv-flag); color: #fff; font-family: var(--font-mono); font-size: 12px; font-weight: 600; }
+.rv-score small { color: #fff; opacity: 0.85; }
+
+/* --- choices as buttons (Seg), one click each -------------------------------------------------- */
+.rf-seg { display: flex; flex-wrap: wrap; gap: 4px; }
+.rf-seg button {
+  padding: 5px 11px;
+  border: 1px solid var(--rule);
+  border-radius: 14px;
+  background: var(--paper);
+  color: var(--ink-2);
+  font-size: 12.5px;
+  line-height: 1.2;
+  cursor: pointer;
+}
+.rf-seg button:hover { border-color: var(--ink-3); }
+.rf-seg button.is-on { border-color: var(--ink); background: var(--ink); color: #fff; }
+.rf-seg.is-small button { padding: 3px 8px; font-size: 11.5px; }
+/* Answers in colour, so a list of questions reads at a glance. */
+.rf-seg button.is-on.is-satisfactory { border-color: var(--positive); background: var(--positive); }
+.rf-seg button.is-on.is-needs_attention { border-color: var(--rv-attention); background: var(--rv-attention); }
+.rf-seg button.is-on.is-needs_immediate_attention { border-color: var(--rv-flag); background: var(--rv-flag); }
+.rf-seg button.is-on.is-verified_concern { border-color: var(--rv-flag); background: var(--rv-flag); }
+.rf-seg button.is-on.is-cleared_explained { border-color: var(--positive); background: var(--positive); }
+.rf-seg button.is-on.is-unresolved_evidence_gap { border-color: #b08d3a; background: #b08d3a; }
+.rf-seg button.is-on.is-pending_technical_review { border-color: var(--accent); background: var(--accent); }
+.rf-seg button.is-on.is-high { border-color: var(--rv-flag); background: var(--rv-flag); }
+
+.rf-card-head { grid-template-columns: auto minmax(0, 1fr); cursor: default; }
+/* A question: its answer colours its edge. */
+.rf-qcard.is-satisfactory { border-left-color: var(--positive); }
+.rf-qcard.is-needs_attention { border-left-color: var(--rv-attention); }
+.rf-qcard.is-needs_immediate_attention { border-left-color: var(--rv-flag); }
+.rf-earlier { margin: -2px 10px 8px; padding: 0; list-style: none; font-size: 11.5px; color: var(--ink-3); line-height: 1.4; }
+.rf-remark { padding: 0 10px 8px; font-size: 12px; }
+.rf-remark > summary { width: max-content; color: var(--accent-deep); cursor: pointer; }
+.rf-remark > summary small { margin-left: 4px; color: var(--ink-mute); }
+.rf-remark[open] > summary { margin-bottom: 4px; }
+.rf-remark-hint { margin: 0 0 4px; color: var(--ink-3); font-size: 11.5px; line-height: 1.4; }
+.rf-remark textarea { width: 100%; }
+.rf-caret { color: var(--ink-mute); font-size: 11px; padding-top: 2px; }
+.rf-outcome { padding: 0 10px 8px; }
+.rf-needs { margin: -2px 10px 8px; font-size: 11.5px; color: var(--rv-flag); }
+.rf-q { display: flex; flex-direction: column; gap: 4px; margin: 10px 0 0; }
+.rf-q > span { font-size: 12px; font-weight: 600; color: var(--ink-2); }
+.rf-q > span small { font-weight: 400; color: var(--ink-mute); margin-left: 6px; }
+.rf-ready { margin: 0; font-size: 12.5px; color: var(--accent-deep); }
+.rf-link { padding: 0; border: 0; background: none; color: var(--accent); font-size: 12px; text-decoration: underline; cursor: pointer; }
+
+/* --- the filter bar's label, and review progress beside the funnel ------------------------------ */
+.rv-filters-label {
+  margin-right: 2px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-3);
+}
+.rv-filterbar { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+.rv-filterbar > .rv-filters { grid-column: 1 / -1; }
+.rv-progress { display: flex; align-items: center; gap: 8px; padding: 2px 16px 8px 8px; }
+.rv-progress .rv-h { margin: 0; font-size: 9.5px; white-space: nowrap; }
+.rv-progress ul { display: flex; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.rv-prog button {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  justify-content: space-between;
+  box-sizing: border-box;
+  height: var(--rv-card-h);
+  min-width: 138px;
+  padding: 4px 8px 5px;
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  background: var(--paper);
+  text-align: left;
+  cursor: pointer;
+}
+.rv-prog.is-main button { border-color: var(--ink-3); }
+.rv-prog button:hover:not(:disabled) { border-color: var(--accent); }
+.rv-prog button:disabled { cursor: default; opacity: 0.7; }
+.rv-prog-head { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; font-size: 11.5px; line-height: 1.2; white-space: nowrap; }
+.rv-prog-head > b { overflow: hidden; text-overflow: ellipsis; }
+.rv-prog-bar { display: flex; height: 4px; border-radius: 2px; background: var(--paper-3); overflow: hidden; }
+.rv-prog-bar .is-auto { background: var(--rv-attention); opacity: 0.6; }
+.rv-prog-bar .is-needs_immediate_attention { background: var(--rv-flag); }
+.rv-prog-bar .is-needs_attention { background: var(--rv-attention); }
+.rv-prog-bar .is-satisfactory { background: var(--positive); }
+.rv-prog-bar .is-reviewed { background: var(--accent); opacity: 0.55; }
+.rv-prog-foot { display: flex; justify-content: space-between; gap: 10px; font-family: var(--font-mono); font-size: 10px; line-height: 1.2; color: var(--ink-3); white-space: nowrap; }
+.rv-prog-foot b { font-size: 11.5px; color: var(--ink); }
+@media (max-width: 1400px) {
+  .rv-filterbar { grid-template-columns: minmax(0, 1fr); }
+  .rv-progress { padding-left: 16px; overflow-x: auto; }
+}
+@media (max-width: 900px) {
+  .rv-progress { display: none; }
+}
+
+/* One pane: the project, compact, then the review. */
+.rv-overview { margin-bottom: 14px; }
+.rv-facts.is-compact { gap: 3px; margin-bottom: 8px; }
+.rv-facts.is-compact > div { grid-template-columns: 64px minmax(0, 1fr); }
+.rv-facts.is-compact dd { font-size: 12.5px; }
+.rv-facts.is-compact dd small { display: inline; margin-left: 4px; }
+.rv-facts.is-compact dd a { color: var(--accent); }
+.rv-autobanner.is-compact { padding: 6px 10px; font-size: 12.5px; }
+.rv-flags { margin: 6px 0 0; font-size: 13px; }
+.rv-flags > summary { color: var(--rv-flag); font-weight: 600; cursor: pointer; }
+.rv-flags[open] > summary { margin-bottom: 6px; }
+.rv-review { padding-top: 14px; border-top: 1px solid var(--rule); }
+.rf-needs-list { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin: 0 0 8px !important; font-size: 11.5px; }
+.rf-needs-list > span:first-child { color: var(--ink-3); }
+.rf-chip { padding: 1px 7px; border-radius: 10px; background: var(--paper-2); border: 1px solid var(--rule-soft); }
+
+/* The final status (satisfactory / needs attention / needs immediate attention): the field the team reports, first in
+   the review form, with the final remarks. Three toggle buttons: text beside the colour and the icon, 44px targets, a
+   strong focus ring. */
+.rf-final { container-type: inline-size; margin: 0 0 16px; padding: 12px 14px 14px; border: 1px solid var(--rule); border-radius: 10px; background: var(--paper); box-shadow: 0 1px 2px rgba(17, 21, 28, 0.05); }
+.rf-final-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.rf-final-h { margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-2); }
+.rf-final-state { margin: 0; font-size: 12.5px; color: var(--ink-3); white-space: nowrap; }
+.rf-final-state .rf-link { font-size: 12.5px; }
+/* One per row in a narrow pane, side by side when there is room: words never break. */
+.rf-final-opts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+@container (min-width: 560px) { .rf-final-opts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; } }
+.rf-final-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 10px;
+  border: 1.5px solid currentColor;
+  border-radius: 8px;
+  background: #fff;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: background-color 0.12s, color 0.12s, box-shadow 0.12s;
+}
+.rf-final-btn.is-satisfactory { color: var(--positive); }
+.rf-final-btn.is-needs_attention { color: var(--rv-attention); }
+.rf-final-btn.is-needs_immediate_attention { color: var(--rv-flag); }
+.rf-final-icon { font-size: 16px; line-height: 1; }
+.rf-final-label { overflow-wrap: normal; }
+.rf-final-btn.is-satisfactory:hover:not(:disabled):not(.is-on) { background: #eef5ee; }
+.rf-final-btn.is-needs_attention:hover:not(:disabled):not(.is-on) { background: #fdf3e7; }
+.rf-final-btn.is-needs_immediate_attention:hover:not(:disabled):not(.is-on) { background: #fbeeeb; }
+.rf-final-btn.is-on { color: #fff; box-shadow: 0 2px 6px rgba(17, 21, 28, 0.18); }
+.rf-final-btn.is-on.is-satisfactory { background: var(--positive); border-color: var(--positive); }
+.rf-final-btn.is-on.is-needs_attention { background: var(--rv-attention); border-color: var(--rv-attention); }
+.rf-final-btn.is-on.is-needs_immediate_attention { background: var(--rv-flag); border-color: var(--rv-flag); }
+.rf-final-remarks { margin: 12px 0 0; }
+.rf-final-remarks textarea { width: 100%; }
+.rf-final-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.rf-final-btn:disabled { cursor: progress; }
+/* Hints that only screen readers read (the stylesheet that defines this elsewhere may not load here). */
+.rv-app .visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* Evidence: pick documents (toggles), details folded away. */
+.rf-ev-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 8px; }
+.rf-ev-chip { min-height: 30px; padding: 0 10px; border: 1px solid var(--rule); border-radius: 15px; background: var(--paper); color: var(--ink-2); font-size: 12px; cursor: pointer; }
+.rf-ev-chip:hover { border-color: var(--accent); color: var(--accent-deep); }
+.rf-ev-chip.is-on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent-deep); font-weight: 600; }
+.rf-ev-chip.is-add { border-style: dashed; color: var(--accent-deep); }
+.rf-ev-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rf-ev-picked { margin: 0 0 10px; padding: 0; list-style: none; }
+.rf-evidence-more { margin-top: 4px; font-size: 12px; }
+.rf-evidence-more > summary { color: var(--accent-deep); cursor: pointer; }
+.rf-evidence-more > summary small { color: var(--ink-3); }
+.rf-evidence-more[open] > summary { margin-bottom: 6px; }
+
+/* A save button you can't miss. */
+.rv-btn.rf-save { min-height: 48px; padding: 0 32px; border-radius: 8px; font-size: 16px; font-weight: 700; }
+
+/* Download data: the dataset's files in the bar's menu. */
+.rv-data .rv-mine-menu { width: 300px; }
+.rv-data .rv-mine-menu > a.rv-btn { text-align: center; text-decoration: none; }
+.rv-data-list { margin: 0; padding: 0; list-style: none; font-size: 12.5px; }
+.rv-data-list li { display: flex; align-items: baseline; gap: 10px; padding: 5px 0; border-bottom: 1px solid var(--rule-soft); }
+.rv-data-list li > span { flex: 1; color: var(--ink); }
+.rv-data-list small { color: var(--ink-3); font-family: var(--font-mono); font-size: 11px; }
+.rv-data-list a { color: var(--accent); }
+
+/* "New here?": the link to How to review a project (/hgab/2027/review/how-to). */
+.rv-howto-link { margin: 12px 0 0; color: var(--ink-3); font-size: 13px; }
+.rv-howto-link a { color: var(--accent); font-weight: 600; }
+.rv-linkbtn { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+/* The bar's one worded item: the guide for newcomers. */
+.rv-bar-links > a.rv-bar-howto {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 34px; margin-right: 6px; padding: 4px 12px 4px 9px;
+  border: 1px solid var(--accent); border-radius: 999px; background: var(--accent-soft, #eef3ff); color: var(--accent); font-weight: 600;
+}
+.rv-bar-links > a.rv-bar-howto:hover { background: var(--accent); color: #fff; }
+.rv-bar-links > a.rv-bar-howto:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rv-bar-howto svg { width: 18px; height: 18px; flex: none; }
+.rv-howto-short { display: none; }
+@media (max-width: 720px) { .rv-howto-long { display: none; } .rv-howto-short { display: inline; } }
+@media (max-width: 420px) { .rv-bar-links > a.rv-bar-howto { gap: 4px; padding: 4px 10px 4px 7px; margin-right: 2px; } }
+
+/* SENATE:REMOVED: a project the Senate committee report cuts to zero. Ink, in the bill's mono type: a fact about the
+   project, not a review status, so none of the status colours. */
+.rv-senate { display: inline-block; padding: 1px 5px; border-radius: 3px; background: var(--ink, #141414); color: #fff; font-family: var(--font-mono); font-size: 10px; font-weight: 700; letter-spacing: 0.04em; line-height: 1.4; white-space: nowrap; vertical-align: 1px; }
+.rv-item-foot .rv-senate { margin-left: 2px; }
+.rv-project-senate { margin: 4px 0 0; font-size: 12px; color: var(--ink-3); }
+.rv-project-senate .rv-senate { margin-right: 4px; }
+.rv-check-label .rv-senate { margin-left: 4px; }
+
+/* "Changes to the project list" in How it works (src/components/PageChanges.tsx). */
+.rv-changes { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--rule); }
+.rv-changes h2 { margin: 0 0 6px; font-size: 13px; }
+.rv-changes ul { margin: 0; padding: 0; list-style: none; }
+.rv-changes li { margin-bottom: 6px; color: var(--ink-3); font-size: 12.5px; line-height: 1.5; }
+.rv-changes time { margin-right: 6px; color: var(--ink-2); font-weight: 600; }
+.rv-src.is-late { background: #e6ecf3; color: #2f4a68; }
