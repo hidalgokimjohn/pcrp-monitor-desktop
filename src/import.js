@@ -64,10 +64,12 @@ function handleFiles(fileList) {
     if (typeof savedSaveCurrent === 'function') savedSaveCurrent();
     // Only the SFM Masterlist was dropped: nothing to recompute, open its page.
     if (kinds.sfm && Object.keys(kinds).length === 1) {
+      if (typeof isPublishedMode === 'function' && isPublishedMode() && typeof syncSetMode === 'function') syncSetMode('local', { silent: true });
       setTabsEnabled(true);
       toast('SFM Masterlist loaded: ' + n(LOADED.sfm.rows) + ' entries.');
       go('sfm');
     } else if (LOADED.activityTracker) {
+      if (typeof isPublishedMode === 'function' && isPublishedMode() && typeof syncSetMode === 'function') syncSetMode('local', { silent: true });
       computeAndShow(STATE.computed ? null : 'profile');
     } else {
       setTabsEnabled(true);
@@ -77,6 +79,9 @@ function handleFiles(fileList) {
 
 function computeAndShow(thenPage) {
   if (!LOADED.activityTracker) { toast('Load the Activity Tracker first.'); return; }
+  if (thenPage && typeof isPublishedMode === 'function' && isPublishedMode() && typeof syncSetMode === 'function') {
+    syncSetMode('local', { silent: true });
+  }
   setProgress('Computing the findings… (a few seconds for a full regional export)');
   setTimeout(function () {
     try {
@@ -147,7 +152,17 @@ function renderImport() {
   var pullLine = LOADED.activityTracker ? '<div class="toolbar-row" style="margin-top:12px;margin-bottom:0">' +
     '<label class="field"><span>KCIS pull date of these exports</span><input type="date" data-act="im-evaldate" value="' + attr(p.evalDate || today()) + '"></label>' +
     '<span class="tiny" style="flex:1 1 240px">The day the exports were pulled from KCIS. Set it whenever you drop a newer pull: the 3-day attendance window and the Fix list (new, still open, resolved) go by this date.</span></div>' : '';
-  $('import-list').innerHTML = '<div class="import-grid">' + cards.join('') + '</div>' + refs + errs.join('') + covLine + pullLine;
+  var officialShortcut = (typeof SYNC_STATE !== 'undefined' && SYNC_STATE.configured && !Object.keys(LOADED).length)
+    ? '<div class="bgv-notice" style="margin-top:12px">' +
+        '<span class="bgv-eyebrow bgv-eyebrow-navy">Published Official Reports</span>' +
+        '<p class="bgv-notice-title">Viewing official monitoring without uploading local files?</p>' +
+        '<p>Managers and viewers can browse and print verified Caraga municipal checklists, KPIs, MResT composition, and SFM reports directly from the cloud database.</p>' +
+        '<div class="row-actions" style="margin-top:10px">' +
+          '<button type="button" class="bgv-btn bgv-btn-solid" data-act="pub-mode" data-v="published">Open Published Official Reports →</button>' +
+        '</div>' +
+      '</div>'
+    : '';
+  $('import-list').innerHTML = '<div class="import-grid">' + cards.join('') + '</div>' + refs + errs.join('') + covLine + pullLine + officialShortcut;
   var btnCompute = $('btn-compute');
   if (btnCompute) {
     btnCompute.disabled = !LOADED.activityTracker;

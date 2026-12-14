@@ -110,3 +110,41 @@ test('every Vercel API endpoint module loads cleanly with valid relative require
     assert.equal(typeof fn, 'function', ep + ' should export a handler function');
   });
 });
+
+test('sanitizePublicPublisher strips email brackets while preserving display name and position', () => {
+  assert.equal(
+    merge.sanitizePublicPublisher('Kim John Hidalgo · PEO III <kimpoyhidalgo@gmail.com>'),
+    'Kim John Hidalgo · PEO III'
+  );
+  assert.equal(merge.sanitizePublicPublisher('RPMO'), 'RPMO');
+  assert.equal(merge.sanitizePublicPublisher(''), '');
+});
+
+test('same-day partial upload preserves v2 payload.official sections not included in incoming upload', () => {
+  const prevPayload = {
+    exports: { activityTracker: { rows: 10 }, movs: { rows: 20 }, volunteers: { rows: 30 }, mrest: { rows: 15 }, sfm: { rows: 5 } },
+    official: {
+      v: 2,
+      tracker: { baSource: true, rows: { brgy1: { BA1: [3, 10, 12, 0] } } },
+      mov: { reqOrder: { BA1: ['minutes', 'attendance'] }, rows: { brgy1: { BA1: 'SS' } } },
+      cv: { sfmc: 2, brgy: { brgy1: { s1: { tot: 5, wom: 3, unt: 0, b: { BREST: ['E', 3, 0, 3, []] } } } } },
+      mrest: { summary: { totalMembers: 15, hasLce: true }, comp: { status: 'complete', gaps: [] } },
+      sfm: { summary: { total: 5, open: 1 } }
+    }
+  };
+  const nextPayload = {
+    exports: { activityTracker: { rows: 12 } },
+    official: {
+      v: 2,
+      tracker: { baSource: false, rows: { brgy1: { BA1: [3, 15, 16, 0] } } },
+      dqa: { open: 2 }
+    }
+  };
+  const merged = merge.mergeSnapshotPayload(prevPayload, nextPayload, ['activityTracker']);
+  assert.equal(merged.official.tracker.rows.brgy1.BA1[1], 15);
+  assert.equal(merged.official.mov.rows.brgy1.BA1, 'SS');
+  assert.equal(merged.official.cv.sfmc, 2);
+  assert.equal(merged.official.mrest.comp.status, 'complete');
+  assert.equal(merged.official.sfm.summary.open, 1);
+  assert.equal(merged.official.dqa.open, 2);
+});

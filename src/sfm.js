@@ -288,8 +288,14 @@ function sfmTally(entries, field) {
   return Object.keys(m).map(function (k) { return [k, m[k]]; }).sort(function (a, b) { return (a[0] === '') - (b[0] === '') || b[1] - a[1] || a[0].localeCompare(b[0]); });
 }
 
+function sfmDataTally(data, field) {
+  if (data && data.published && data.pubTallies) return data.pubTallies[field] || [];
+  return sfmTally((data && data.entries) || [], field);
+}
+
 /** One line per municipality (or per barangay inside one municipality): every monitored place appears, entries or not. */
 function sfmGroups(data, by) {
+  if (data && data.published && Array.isArray(data.pubGroups)) return data.pubGroups.slice();
   var rows = {}, order = [];
   function row(key, name, province, monitored) {
     if (!rows[key]) { rows[key] = { key: key, name: name, province: province, monitored: monitored, n: 0, open: 0, bc: 0, noDate: 0, fix: 0, dup: 0, lags: [], latest: '', barangays: {} }; order.push(key); }
@@ -377,10 +383,17 @@ var SFM_UI = { view: 'overview', q: '', page: 0, sort: 'flags', restored: false,
 var SFM_PAGE_SIZE = 50;
 
 function sfmData() {
+  if (typeof isPublishedMode === 'function' && isPublishedMode() && typeof pubSfmData === 'function') {
+    var etag = (typeof SYNC_STATE !== 'undefined' && SYNC_STATE.monitoring && SYNC_STATE.monitoring.etag) || '';
+    var cut = typeof SYNC_STATE !== 'undefined' && !!SYNC_STATE.publishedCutoffOnly;
+    if (SFM_CACHE && SFM_CACHE.published && SFM_CACHE.etag === etag && SFM_CACHE.cut === cut) return SFM_CACHE.data;
+    SFM_CACHE = { published: true, etag: etag, cut: cut, data: pubSfmData({}) };
+    return SFM_CACHE.data;
+  }
   var t = TABS.Raw_SFM;
   if (!t) return null;
   var home = isMunicipalUser() ? homeKey() : '', munis = baselineMunis();
-  if (SFM_CACHE && SFM_CACHE.table === t && SFM_CACHE.home === home && SFM_CACHE.munis === munis.length) return SFM_CACHE.data;
+  if (SFM_CACHE && !SFM_CACHE.published && SFM_CACHE.table === t && SFM_CACHE.home === home && SFM_CACHE.munis === munis.length) return SFM_CACHE.data;
   SFM_CACHE = { table: t, home: home, munis: munis.length, data: sfmBuild(t, { munis: munis, home: home, today: today() }) };
   return SFM_CACHE.data;
 }
@@ -399,8 +412,13 @@ function sfmShow(filters) {
 }
 /** The tab badge: open entries first, then records to fix. */
 function sfmBadge() {
-  if (!LOADED.sfm || !TABS.Raw_SFM || (isMunicipalUser() && !homeKey())) return null;
+  if (typeof isPublishedMode === 'function' && isPublishedMode()) {
+    if (!(typeof pubHas === 'function' && pubHas('sfm'))) return null;
+  } else if (!LOADED.sfm || !TABS.Raw_SFM || (isMunicipalUser() && !homeKey())) {
+    return null;
+  }
   var s = sfmData().summary;
+  if (!s.total && !s.open) return null;
   if (s.open) return { text: n(s.open) + ' open', cls: s.overdue ? 'bad' : 'warn' };
   if (s.toFix) return { text: n(s.toFix) + ' to fix', cls: 'warn' };
   return { text: s.total ? '✓' : '', cls: 'good' };
@@ -445,21 +463,27 @@ function sfmAttention(data) {
     (passed.length ? '<details class="pdm-help"><summary>' + n(passed.length) + ' checks with nothing to report</summary><p class="tiny muted">' + esc(passed.join(' · ')) + '</p></details>' : '') + '</section>';
 }
 function sfmBars(data, field, limit) {
-  var tally = sfmTally(data.entries, field), total = data.entries.length, max = tally.reduce(function (m, t) { return Math.max(m, t[1]); }, 1);
+  var tally = sfmDataTally(data, field), total = (data.summary && data.summary.total) || data.entries.length, max = tally.reduce(function (m, t) { return Math.max(m, t[1]); }, 1);
   if (!tally.length || (tally.length === 1 && tally[0][0] === '')) return '';
   var shown = tally.slice(0, limit || 6), rest = tally.slice(shown.length).reduce(function (s, t) { return s + t[1]; }, 0);
   return '<div class="sfm-card"><h3>' + esc(SFM_FIELDS[field]) + '</h3><ul class="sfm-bars">' + shown.map(function (t) {
-    return '<li><button type="button" data-act="sfm-pick" data-k="' + field + '" data-v="' + attr(t[0]) + '" title="Show these entries"><span class="sfm-bar-label' + (t[0] ? '' : ' sfm-blank') + '">' + esc(t[0] || 'Blank') + '</span>' +
-      '<span class="sfm-bar-track"><i style="width:' + Math.max(1, Math.round(t[1] / max * 100)) + '%"></i></span><b>' + n(t[1]) + '</b><small>' + sfmPct(t[1], total) + '%</small></button></li>';
+    var inner = '<span class="sfm-bar-label' + (t[0] ? '' : ' sfm-blank') + '">' + esc(t[0] || 'Blank') + '</span>' +
+      '<span class="sfm-bar-track"><i style="width:' + Math.max(1, Math.round(t[1] / max * 100)) + '%"></i></span><b>' + n(t[1]) + '</b><small>' + sfmPct(t[1], total) + '%</small>';
+    if (data.published) return '<li><div style="display:flex;align-items:center;gap:8px;width:100%;padding:4px 0">' + inner + '</div></li>';
+    return '<li><button type="button" data-act="sfm-pick" data-k="' + field + '" data-v="' + attr(t[0]) + '" title="Show these entries">' + inner + '</button></li>';
   }).join('') + (rest ? '<li class="sfm-rest">' + n(tally.length - shown.length) + ' more · ' + n(rest) + ' entries</li>' : '') + '</ul></div>';
 }
 /** Received (by intake date) against encoded (by encoding date), month by month: the gap is the encoding backlog. */
 function sfmMonths(data) {
   var m = {};
-  data.entries.forEach(function (e) {
-    if (e.intake) { var a = e.intake.slice(0, 7); (m[a] = m[a] || [0, 0])[0]++; }
-    if (e.encoded) { var b = e.encoded.slice(0, 7); (m[b] = m[b] || [0, 0])[1]++; }
-  });
+  if (data.published && data.pubMonths) {
+    m = data.pubMonths;
+  } else {
+    data.entries.forEach(function (e) {
+      if (e.intake) { var a = e.intake.slice(0, 7); (m[a] = m[a] || [0, 0])[0]++; }
+      if (e.encoded) { var b = e.encoded.slice(0, 7); (m[b] = m[b] || [0, 0])[1]++; }
+    });
+  }
   var keys = Object.keys(m).sort();
   if (!keys.length) return '';
   var max = keys.reduce(function (x, k) { return Math.max(x, m[k][0], m[k][1]); }, 1);
@@ -496,7 +520,10 @@ function sfmEntriesBody(data) {
   if (!rows.length) return count + '<div class="msg info">No entries match these filters.</div>';
   var body = slice.map(function (e) {
     var flags = e.flags.slice().sort(function (a, b) { return SFM_CHECKS.indexOf(SFM_CHECK[a]) - SFM_CHECKS.indexOf(SFM_CHECK[b]); });
-    return '<tr class="click sfm-row' + (e.open ? ' sfm-row-open' : '') + '" tabindex="0" data-act="sfm-open" data-v="' + e.i + '"><td class="sfm-ref">' + esc(e.ref) + '</td><td class="sfm-date">' + esc(sfmNiceDate(e.intake)) + '</td>' +
+    var rowTag = data.published
+      ? '<tr class="sfm-row' + (e.open ? ' sfm-row-open' : '') + '">'
+      : '<tr class="click sfm-row' + (e.open ? ' sfm-row-open' : '') + '" tabindex="0" data-act="sfm-open" data-v="' + e.i + '">';
+    return rowTag + '<td class="sfm-ref">' + esc(e.ref) + '</td><td class="sfm-date">' + esc(sfmNiceDate(e.intake)) + '</td>' +
       '<td><b>' + esc(e.municipality || '—') + '</b><small>' + esc(e.barangay || e.level || '') + '</small></td>' +
       '<td>' + (e.type ? '<span class="sfm-type sfm-type-' + e.type.toLowerCase() + '">Type ' + e.type + '</span>' : '—') + '<small>' + esc(e.eodb) + '</small></td>' +
       '<td class="sfm-concern"><b>' + esc(e.category || 'No category') + '</b><small>' + esc(sfmText(e.narrative).slice(0, 120)) + (sfmText(e.narrative).length > 120 ? '…' : '') + '</small></td>' +
@@ -515,7 +542,8 @@ function sfmEntries(data) {
   sfmGroups(data, 'municipality').forEach(function (g) { if (g.n) places.push([g.key, g.name + ' (' + n(g.n) + ')']); });
   var checks = [['', 'All entries'], ['attention', 'Needs attention (open or to fix)'], ['act', SFM_SEV.act], ['fix', SFM_SEV.fix], ['review', SFM_SEV.review]]
     .concat(data.checks.filter(function (c) { return c.count; }).map(function (c) { return [c.id, '  ' + c.label + ' (' + n(c.count) + ')']; }));
-  return '<div class="sfm-filters">' + (data.home ? '' : sfmSelect('muni', 'Municipality', places, f.muni)) +
+  return (data.published ? '<div class="bgv-notice" style="margin-bottom:14px"><span class="bgv-eyebrow bgv-eyebrow-navy">Published Official Action Tracker</span><p class="bgv-notice-title">Open and Type B/C Reference IDs only</p><p>Under the Data Privacy Act (RA 10173), complainant names, intake officer names, narratives, and written resolutions remain offline on local PCs.</p></div>' : '') +
+    '<div class="sfm-filters">' + (data.home ? '' : sfmSelect('muni', 'Municipality', places, f.muni)) +
     sfmSelect('flag', 'Finding', checks, f.flag) +
     sfmSelect('status', 'Status', [['', 'Any status'], ['open', 'Open'], ['resolved', 'Resolved']], f.status) +
     sfmSelect('type', 'Type', [['', 'Any type'], ['A', 'Type A'], ['B', 'Type B'], ['C', 'Type C']], f.type) +
@@ -588,20 +616,28 @@ function renderSfm() {
   var body = $('sfm-body');
   if (!body) return;
   sfmRestore();
-  if (!LOADED.sfm || !TABS.Raw_SFM) {
+  var pub = typeof isPublishedMode === 'function' && isPublishedMode();
+  if (pub) {
+    if (!(typeof pubHas === 'function' && pubHas('sfm'))) {
+      body.innerHTML = '<h1 class="sr-only">Stakeholders Feedback Mechanism</h1>' +
+        (typeof pubEmptyNoticeHtml === 'function' ? pubEmptyNoticeHtml('Stakeholders Feedback Mechanism (SFM)') : '<div class="msg info">No SFM summary has been published yet.</div>');
+      return;
+    }
+  } else if (!LOADED.sfm || !TABS.Raw_SFM) {
     body.innerHTML = '<h1 class="sr-only">Stakeholders Feedback Mechanism</h1><div class="msg info sfm-empty">' + icon('info') + ' <div><strong>No SFM Masterlist loaded.</strong> Export the Stakeholders Feedback Mechanism Masterlist from KCIS and drop it in ' +
       '<button type="button" class="link" data-act="sfm-import">Settings &amp; Setup › Data Import</button>. It is read on this PC only.</div></div>';
     return;
   }
-  if (isMunicipalUser() && !homeKey()) { body.innerHTML = '<div class="msg info">Choose your municipality in Settings &amp; Setup to see its SFM entries.</div>'; return; }
+  if (!pub && isMunicipalUser() && !homeKey()) { body.innerHTML = '<div class="msg info">Choose your municipality in Settings &amp; Setup to see its SFM entries.</div>'; return; }
   var data = sfmData(), view = SFM_UI.view, placeLabel = data.home ? 'Barangays' : 'Municipalities';
-  var tabs = [['overview', 'Overview', 'gauge'], ['entries', 'Entries', 'list-checks'], ['places', placeLabel, 'building-2'], ['report', 'Report', 'file-text']].map(function (t) {
+  var totalN = (data.summary && data.summary.total) || data.entries.length;
+  var tabs = [['overview', 'Overview', 'gauge'], ['entries', pub ? 'Open / Type B·C' : 'Entries', 'list-checks'], ['places', placeLabel, 'building-2'], ['report', 'Report', 'file-text']].map(function (t) {
     var on = view === t[0];
-    return '<button type="button" role="tab" class="sub-nav-btn' + (on ? ' active' : '') + '" data-act="sfm-view" data-v="' + t[0] + '" aria-selected="' + on + '">' + icon(t[2]) + '<span>' + esc(t[1]) + (t[0] === 'entries' ? ' <b class="sfm-tab-n">' + n(data.entries.length) + '</b>' : '') + '</span></button>';
+    return '<button type="button" role="tab" class="sub-nav-btn' + (on ? ' active' : '') + '" data-act="sfm-view" data-v="' + t[0] + '" aria-selected="' + on + '">' + icon(t[2]) + '<span>' + esc(t[1]) + (t[0] === 'entries' ? ' <b class="sfm-tab-n">' + n(pub ? data.entries.length : totalN) + '</b>' : '') + '</span></button>';
   }).join('');
-  var search = view === 'entries' ? '<label class="field psearch"><span class="sr-only">Find an entry</span><input id="sfm-search" type="search" value="' + attr(SFM_UI.q) + '" placeholder="Find a reference, name, place or word…" aria-label="Find an entry"></label>' :
+  var search = view === 'entries' ? '<label class="field psearch"><span class="sr-only">Find an entry</span><input id="sfm-search" type="search" value="' + attr(SFM_UI.q) + '" placeholder="Find a reference, place or category…" aria-label="Find an entry"></label>' :
     view === 'places' ? '<label class="field psearch"><span class="sr-only">Find a place</span><input id="sfm-place-search" type="search" value="' + attr(SFM_UI.places.q) + '" placeholder="Find ' + (data.home ? 'a barangay' : 'a municipality or province') + '…" aria-label="Find a place"></label>' : '';
-  body.innerHTML = '<h1 class="sr-only">Stakeholders Feedback Mechanism, ' + n(data.entries.length) + ' entries</h1>' +
+  body.innerHTML = '<h1 class="sr-only">Stakeholders Feedback Mechanism, ' + n(totalN) + ' entries</h1>' +
     '<div class="profile-controls profile-tabbar pdir-tabbar sfm-tabbar"><div class="sub-nav-tabs" role="tablist" aria-label="SFM view">' + tabs + '</div><div class="row-actions">' + search +
     '<span class="tiny muted sfm-asof">' + esc(data.home ? homeLabel() + ' · ' : '') + 'as of ' + esc(sfmNiceDate(data.asOf)) + '</span><button type="button" class="btn ghost btn-sm" data-act="sfm-export">' + icon('download') + ' <span>Export</span></button></div></div>' +
     (view === 'entries' ? sfmEntries(data) : view === 'places' ? sfmPlaces(data) : view === 'report' ? sfmReportView(data) : sfmOverview(data));
@@ -630,6 +666,21 @@ function sfmOpenEntry(index) {
 function sfmExport() {
   var data = sfmData();
   if (!data) return;
+  if (data.published) {
+    var sheetsAll = sfmExportSheets(data);
+    var safeSheets = sheetsAll.slice(0, 3);
+    safeSheets.push({
+      name: 'Open and Type B-C',
+      rows: [['Reference ID', 'Date of Intake', 'Province', 'Municipality', 'Barangay', 'Status', 'Type', 'EODB Classification', 'Category of Concern', 'Date Addressed', 'Working days open']]
+        .concat((data.entries || []).map(function (e) {
+          return [e.ref, e.intake || e.intakeRaw, e.province, e.municipality, e.barangay, e.status, e.nature, e.eodb, e.category, e.addressed || e.addressedRaw, e.age === null ? '' : e.age];
+        }))
+    });
+    var pubName = 'PCRP_Official_SFM_' + (data.home ? data.home.split('|')[1].replace(/[^A-Za-z0-9]+/g, '_') + '_' : 'Regional_') + stamp() + '.xlsx';
+    saveBlob(makeXlsx(safeSheets), pubName);
+    toast('Saved PII-free official summary ' + pubName + '.');
+    return;
+  }
   var sheets = sfmExportSheets(data), name = 'PCRP_SFM_' + (data.home ? data.home.split('|')[1].replace(/[^A-Za-z0-9]+/g, '_') + '_' : 'Regional_') + stamp() + '.xlsx';
   saveBlob(makeXlsx(sheets), name);
   toast('Saved ' + name + '. It holds names: keep it under the Data Privacy Act.');

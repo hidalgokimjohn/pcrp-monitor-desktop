@@ -116,6 +116,28 @@ function profileCvStatusCell(out, group, activity, r) {
 function profileCvPanelHtml(model, row) {
   var kind = PROFILE_CV_OUTPUT[row.code];
   if (!kind || kind === 'mrest') return '<div class="msg info">No barangay sub-committees are configured for this activity.</div>';
+  if (model && model.published) {
+    var bodies = profileCvBodies(kind), out = profileCvOutput(model, row.code);
+    if (!out || !out.assessed) return '<div class="msg info">Volunteer team summaries are not published yet for this municipality.</div>';
+    var placeKey = profileKey(row.place), pubData = typeof pubProfileCvData === 'function' ? pubProfileCvData(model, kind) : null;
+    var bLine = pubData && pubData.lines ? pubData.lines.filter(function (l) { return l.key === placeKey; })[0] : null;
+    var rowsHtml = bodies.map(function (b, idx) {
+      var c = bLine && bLine.cells[idx] ? bLine.cells[idx] : { status: 'Not encoded', members: 0, chairs: 0, others: 0, reasons: [] };
+      var pillCls = c.status === 'Encoded' ? 'good' : c.status === 'Needs fixing' ? 'warn' : 'bad';
+      var pillIcon = c.status === 'Encoded' ? '✓ ' : c.status === 'Needs fixing' ? '⚠ ' : '○ ';
+      var membersText = c.members ? '<b>' + n(c.members) + '</b>' + (b.chairRequired ? '<div class="tiny muted">' + n(c.chairs) + ' Chair · ' + n(c.others) + ' Member' + (c.others === 1 ? '' : 's') + '</div>' : '') : '<span class="muted">0</span>';
+      var note = c.status === 'Encoded' ? '<span class="tiny muted">Meets rules</span>' : c.status === 'Needs fixing' ? '<span class="tiny">' + esc((c.reasons || []).join('; ')) + '</span>' : '<span class="tiny muted">Not in KCIS</span>';
+      return '<tr><th scope="row"><strong>' + esc(b.short) + '</strong><div class="tiny muted">' + esc(b.label) + '</div></th>' +
+        '<td><span class="pill ' + pillCls + '">' + pillIcon + esc(c.status) + '</span></td>' +
+        '<td class="num">' + membersText + '</td><td>' + note + '</td><td><span class="tiny muted">PII-free summary</span></td></tr>';
+    }).join('');
+    var encCnt = bodies.filter(function (_, idx) { var c = bLine && bLine.cells[idx]; return c && profileCvEncoded(c.status); }).length;
+    var totMem = bodies.reduce(function (s, _, idx) { var c = bLine && bLine.cells[idx]; return s + (c ? c.members || 0 : 0); }, 0);
+    return '<div class="profile-cv-panel"><h3>' + (kind === 2 ? 'CSPMC &amp; sub-committees' : 'Volunteer committees') + '</h3>' +
+      '<div class="pmeasures"><span>Encoded in KCIS <b>' + n(encCnt) + '/' + n(bodies.length) + '</b></span><span>Total members <b>' + n(totMem) + '</b></span></div>' +
+      '<p class="tiny muted">Published official summary: counts and composition status only (individual volunteer names remain offline under RA 10173).</p>' +
+      '<div class="table-wrap"><table class="grid profile-cv-modal-table"><thead><tr><th>Sub-committee</th><th>Status</th><th class="num">Members</th><th>Notes</th><th>Source</th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div></div>';
+  }
   if (!profileCvLoaded()) return '<div class="msg info">Import the Community Volunteer List to inspect the sub-committees.</div>';
   var bodies = profileCvBodies(kind), ppl = profileCvPeople(model), place = row.place;
   var p = ppl.barangays[profileKey(place)] || { all: [], untagged: 0, byBody: {} };
@@ -314,6 +336,7 @@ function profileCvCell(model, place, body, ppl, stage) {
   return c;
 }
 function profileCvData(model, stage) {
+  if (model && model.published && typeof pubProfileCvData === 'function') return pubProfileCvData(model, stage);
   stage = stage || PROFILE_STATE.stage;
   var bodies = profileCvBodies(stage), ppl = profileCvPeople(model);
   var lines = model.barangays.map(function (b) {
@@ -354,15 +377,15 @@ function profileCvTitle(l, body, c, role) {
   return text;
 }
 function profileCvPlace(p) { return p.province + '|' + p.municipality + '|' + (p.barangay || ''); }
-function profileCvCellHtml(l, body, c, role) {
+function profileCvCellHtml(l, body, c, role, published) {
   var css = role === 'chair' ? c.chairCss : c.memberCss, count = role === 'chair' ? c.chairs : c.others;
   var title = profileCvTitle(l, body, c, role), glyph = css === 'review' ? '!' : PROFILE_GLYPH[css];
-  if (css === 'none') return '<span class="pcv-cell pt-none" title="' + attr(title) + '">' + glyph + '</span>';
+  if (css === 'none' || published) return '<span class="pcv-cell pt-' + css + '" title="' + attr(title + (published ? ' · Published official count (names stay offline)' : '')) + '">' + glyph + (c.members ? '<b>' + n(count) + '</b>' : '') + '</span>';
   return '<button type="button" class="pcv-cell pt-' + css + '" data-act="profile-cv-cell" data-v="' + attr(profileCvPlace(l.place)) + '" data-body="' + attr(body.id) + '" data-position="' + role + '" title="' + attr(title + '. Click to list them.') + '" aria-label="' + attr(title) + '">' +
     '<span aria-hidden="true">' + glyph + '</span>' + (c.members ? '<b>' + n(count) + '</b>' : '') + '</button>';
 }
 function profileCvTable(data, lines) {
-  var stage1 = data.stage === 1, okIn = function (i) { return lines.filter(function (l) { return l.cells[i].css === 'ok'; }).length; };
+  var stage1 = data.stage === 1, pub = !!data.published, okIn = function (i) { return lines.filter(function (l) { return l.cells[i].css === 'ok'; }).length; };
   var head = '<tr class="pcv-head1"><th scope="col" rowspan="2" class="pmap-corner">Barangay</th>' + data.bodies.map(function (body, i) {
     return '<th scope="colgroup" colspan="2" class="pcv-col pcv-grp" title="' + attr(body.label + ' · ' + profileCvRuleText(body, 'chair') + ' · ' + profileCvRuleText(body, 'member')) + '"><span class="pcv-colname">' + esc(body.short) + '</span><span class="pmap-colstat">' + (data.loaded ? okIn(i) + '/' + lines.length + ' meet the rules' : '—') + '</span></th>';
   }).join('') + (stage1 ? '<th scope="col" rowspan="2" class="pcv-col pcv-num pcv-grp" title="Named volunteers with no committee tagged in KCIS">No committee</th>' : '') +
@@ -373,8 +396,8 @@ function profileCvTable(data, lines) {
     }).join('') + '</tr>';
   var body = lines.map(function (l) {
     return '<tr><th scope="row" class="pcv-brgy"><button type="button" class="profile-cell-button" data-act="profile-barangay" data-v="' + attr(l.key) + '" title="Open barangay profile">' + esc(l.name) + '</button></th>' +
-      data.bodies.map(function (b, i) { return '<td class="pcv-grp">' + profileCvCellHtml(l, b, l.cells[i], 'chair') + '</td><td>' + profileCvCellHtml(l, b, l.cells[i], 'member') + '</td>'; }).join('') +
-      (stage1 ? '<td class="pcv-num pcv-grp">' + (!data.loaded ? '—' : l.untagged ? '<button type="button" class="pcv-gap" data-act="profile-cv-cell" data-v="' + attr(profileCvPlace(l.place)) + '" data-body="nocommittee" title="' + attr(l.untagged + ' named volunteer' + (l.untagged === 1 ? '' : 's') + ' with no committee. Click to list them.') + '">' + n(l.untagged) + '</button>' : '<span class="muted">0</span>') + '</td>' : '') +
+      data.bodies.map(function (b, i) { return '<td class="pcv-grp">' + profileCvCellHtml(l, b, l.cells[i], 'chair', pub) + '</td><td>' + profileCvCellHtml(l, b, l.cells[i], 'member', pub) + '</td>'; }).join('') +
+      (stage1 ? '<td class="pcv-num pcv-grp">' + (!data.loaded ? '—' : l.untagged ? (pub ? '<span class="pcv-gap">' + n(l.untagged) + '</span>' : '<button type="button" class="pcv-gap" data-act="profile-cv-cell" data-v="' + attr(profileCvPlace(l.place)) + '" data-body="nocommittee" title="' + attr(l.untagged + ' named volunteer' + (l.untagged === 1 ? '' : 's') + ' with no committee. Click to list them.') + '">' + n(l.untagged) + '</button>') : '<span class="muted">0</span>') + '</td>' : '') +
       '<td class="pcv-num' + (stage1 ? '' : ' pcv-grp') + '">' + (data.loaded ? n(l.total) : '—') + '</td><td class="pcv-num">' + (data.loaded && l.total ? Math.round(l.women / l.total * 100) + '%' : '—') + '</td>' +
       '<td class="pmap-total">' + (data.loaded ? '<b>' + l.ok + '</b>/' + l.cells.length : '—') + '</td></tr>';
   }).join('');
@@ -396,7 +419,7 @@ function profileCvMunicipalHtml(model, data) {
   var sfmc = data.municipal.sfmc.length;
   return '<h4 class="pmap-section">Municipal committees</h4><div class="pcv-muni">' +
     '<button type="button" class="pcv-muni-card pt-' + mCss + '" data-act="profile-go" data-v="mrest" title="' + attr(mTitle + '. Open the MResT module.') + '"><span>MResT</span><strong>' + esc(mText) + '</strong><small>' + n(mrest ? mrest.members || 0 : 0) + ' members in KCIS</small></button>' +
-    '<button type="button" class="pcv-muni-card pt-' + (sfmc ? 'ok' : 'pending') + '" data-act="profile-cv-cell" data-v="' + attr(model.province + '|' + model.municipality + '|') + '" data-body="SFMC" title="SFMC (Municipal) members encoded in KCIS. Click to list them."><span>SFMC (Municipal)</span><strong>' + n(sfmc) + '</strong><small>member' + (sfmc === 1 ? '' : 's') + ' in KCIS</small></button></div>';
+    '<button type="button" class="pcv-muni-card pt-' + (sfmc ? 'ok' : 'pending') + '"' + (data.published ? ' disabled title="Published official SFMC count (member names stay offline)"' : ' data-act="profile-cv-cell" data-v="' + attr(model.province + '|' + model.municipality + '|') + '" data-body="SFMC" title="SFMC (Municipal) members encoded in KCIS. Click to list them."') + '><span>SFMC (Municipal)</span><strong>' + n(sfmc) + '</strong><small>member' + (sfmc === 1 ? '' : 's') + ' in KCIS</small></button></div>';
 }
 function profileCvMapHtml(model) {
   var data = profileCvData(model), f = profileCvFilters();

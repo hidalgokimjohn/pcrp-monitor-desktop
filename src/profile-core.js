@@ -15,8 +15,17 @@ var PROFILE_SCROLL = Object.create(null);
 function profileKey(p) { return [p.province, p.municipality, p.barangay || ''].map(normKey).join('|'); }
 function profileAllowed(key) { return !isMunicipalUser() || (!!homeKey() && key === homeKey()); }
 function profileIndex() {
+  if (typeof isPublishedMode === 'function' && isPublishedMode() && typeof pubProfileIndex === 'function') {
+    if (PROFILE_CACHE && PROFILE_CACHE.published && PROFILE_CACHE.etag === (typeof SYNC_STATE !== 'undefined' && SYNC_STATE.monitoring && SYNC_STATE.monitoring.etag) && PROFILE_CACHE.cutoff === (typeof SYNC_STATE !== 'undefined' && !!SYNC_STATE.publishedCutoffOnly)) {
+      return PROFILE_CACHE;
+    }
+    PROFILE_CACHE = pubProfileIndex();
+    PROFILE_CACHE.etag = (typeof SYNC_STATE !== 'undefined' && SYNC_STATE.monitoring && SYNC_STATE.monitoring.etag) || '';
+    PROFILE_CACHE.cutoff = typeof SYNC_STATE !== 'undefined' && !!SYNC_STATE.publishedCutoffOnly;
+    return PROFILE_CACHE;
+  }
   var mov = movGetData(), snap = STATE.computed && SNAP ? SNAP : null;
-  if (PROFILE_CACHE && PROFILE_CACHE.snap === snap && PROFILE_CACHE.mov === mov && PROFILE_CACHE.baseline === TABS.Baseline && PROFILE_CACHE.activities === TABS.Activities) return PROFILE_CACHE;
+  if (PROFILE_CACHE && !PROFILE_CACHE.published && PROFILE_CACHE.snap === snap && PROFILE_CACHE.mov === mov && PROFILE_CACHE.baseline === TABS.Baseline && PROFILE_CACHE.activities === TABS.Activities) return PROFILE_CACHE;
   var bl = readBaseline(), base = buildBaseline(bl.rows, bl.monitored);
   var result = { snap: snap, mov: mov, baseline: TABS.Baseline, activities: TABS.Activities, base: base,
     acts: readActivities().slice().sort(function (a, b) { return Number(a.seq) - Number(b.seq); }),
@@ -45,8 +54,15 @@ function profileModel(key) {
   if (!muni) return null;
   if (ix.models[key]) return ix.models[key];
   var places = ix.base.rows.filter(function (b) { return b.province === muni.province && b.municipality === muni.municipality; });
+  var pubSnap = ix.published && typeof pubMeta === 'function' ? pubMeta().byMuni[key] : null;
+  var trackerLoaded = ix.published && pubSnap && typeof pubSnapshotHasKind === 'function'
+    ? pubSnapshotHasKind(pubSnap, 'activityTracker')
+    : (typeof pubHas === 'function' ? pubHas('activityTracker') : !!LOADED.activityTracker);
+  var movLoaded = ix.published && pubSnap && typeof pubSnapshotHasKind === 'function'
+    ? pubSnapshotHasKind(pubSnap, 'movs')
+    : ix.mov.imported;
   var model = { key: key, municipality: muni.municipality, province: muni.province, batch: muni.batch || '', focalArea: muni.focalArea || '',
-    barangays: places, trackerImported: !!LOADED.activityTracker, movImported: ix.mov.imported, activities: [], byCode: {}, rows: Object.create(null), mov: ix.mov };
+    barangays: places, trackerImported: trackerLoaded, movImported: movLoaded, published: !!ix.published, activities: [], byCode: {}, rows: Object.create(null), mov: ix.mov };
   function activity(a) {
     var municipal = a.level === 'Municipal', appraisal = a.code === 'APPRAISAL';
     var rows = (municipal ? [{ province: muni.province, municipality: muni.municipality, barangay: '' }] : places).map(function (p) {

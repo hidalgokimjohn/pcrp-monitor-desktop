@@ -496,6 +496,7 @@ function userRole() {
   return (p.home && p.home.region) ? 'rpmo' : 'pea_mdm';
 }
 function isRegionalUser() {
+  if (typeof isPublishedMode === 'function' && isPublishedMode()) return true;
   return userRole() === 'rpmo';
 }
 function isMunicipalUser() {
@@ -508,11 +509,11 @@ function homeKey() { var h = home(); return h && !h.region ? h.province + '|' + 
 function homeLabel() {
   var h = home();
   if (!h) return '';
-  if (isRegionalUser()) return 'RPMO Regional View (All Municipalities)';
+  if (userRole() === 'rpmo') return 'RPMO Regional View (All Municipalities)';
   return h.municipality + ' (' + h.province + ')';
 }
 function homeRoleBadge() {
-  return isRegionalUser()
+  return userRole() === 'rpmo'
     ? '<span class="role-badge region">RPMO Regional</span>'
     : '<span class="role-badge field">PEA / MDM</span>';
 }
@@ -532,6 +533,7 @@ function baselineMunis() {
 function renderHome() {
   var h = home(), card = $('home-card');
   if (h && !STATE.editHome) {
+    var isLocalRpmo = userRole() === 'rpmo';
     var list = baselineMunis();
     var mInfo = !h.region ? list.filter(function (m) { return m.province === h.province && m.municipality === h.municipality; })[0] : null;
     card.innerHTML = '<div class="home-set"><div>' +
@@ -540,7 +542,7 @@ function renderHome() {
         homeRoleBadge() + ' <span>' + esc(homeLabel()) + '</span>' +
         (mInfo ? ' <span class="pill idle">' + n(mInfo.barangays) + ' monitored barangays</span>' : ' <span class="pill good">516 monitored barangays</span>') +
       '</div>' +
-      '<div class="muted">' + (isRegionalUser()
+      '<div class="muted">' + (isLocalRpmo
         ? 'Regional RPMO oversight: full access to every monitored municipality, cross-LGU comparisons, and provincial filters.'
         : 'Dedicated PEA / MDM workspace: scoped strictly to <strong>' + esc(h.municipality) + '</strong>. All other municipalities are excluded from your view.') + '</div>' +
       '</div>' +
@@ -580,7 +582,7 @@ function renderHome() {
   if (chip) {
     chip.hidden = !h;
     if (h) {
-      chip.innerHTML = (isRegionalUser() ? icon('building-2') : icon('map-pin')) + ' ' + homeRoleBadge() + ' <span>' + esc(homeLabel()) + '</span>';
+      chip.innerHTML = (userRole() === 'rpmo' ? icon('building-2') : icon('map-pin')) + ' ' + homeRoleBadge() + ' <span>' + esc(homeLabel()) + '</span>';
       chip.title = 'Click to switch role or change municipality scope';
     }
   }
@@ -588,8 +590,8 @@ function renderHome() {
   if (footerPill) {
     if (h) {
       footerPill.innerHTML = '<button type="button" class="footer-scope-btn" data-act="open-scope" title="Active Scope: ' + esc(homeLabel()) + '. Click to switch scope.">' +
-        (isRegionalUser() ? '<span class="role-badge region">' + icon('building-2') + ' RPMO Regional</span>' : '<span class="role-badge field">' + icon('map-pin') + ' PEA / MDM Scope</span>') +
-        ' <span style="font-family:var(--font-mono);font-size:11px;font-weight:600;color:var(--text-main);">' + esc(isRegionalUser() ? 'Caraga Region' : h.municipality) + '</span>' +
+        (userRole() === 'rpmo' ? '<span class="role-badge region">' + icon('building-2') + ' RPMO Regional</span>' : '<span class="role-badge field">' + icon('map-pin') + ' PEA / MDM Scope</span>') +
+        ' <span style="font-family:var(--font-mono);font-size:11px;font-weight:600;color:var(--text-main);">' + esc(userRole() === 'rpmo' ? 'Caraga Region' : h.municipality) + '</span>' +
       '</button><span class="brand-sep" aria-hidden="true">·</span>';
       footerPill.hidden = false;
     } else {
@@ -677,7 +679,7 @@ function saveHome(v, forceRole) {
     renderStatus();
     updateTabBadges();
   }
-  toast(isRegionalUser() ? 'Role set to Regional RPMO oversight.' : 'Municipality set: ' + homeLabel() + ' (PEA/MDM view).');
+  toast(userRole() === 'rpmo' ? 'Role set to Regional RPMO oversight.' : 'Municipality set: ' + homeLabel() + ' (PEA/MDM view).');
 }
 
 /** Point every page at the chosen municipality or regional scope. */
@@ -720,6 +722,11 @@ function updateTabBadges() {
     el.textContent = text;
     el.className = 'tab-badge' + (cls ? ' ' + cls : '');
   };
+  if (typeof isPublishedMode === 'function' && isPublishedMode()) {
+    ['import', 'sni-badge-import', 'volunteers', 'brest', 'cspmc', 'mrest', 'verify', 'health', 'group-volunteers', 'group-dqa', 'settings'].forEach(function (id) { setBadge(id, ''); });
+    try { var pubSfmB = typeof sfmBadge === 'function' ? sfmBadge() : null; setBadge('sfm', pubSfmB ? pubSfmB.text : '', pubSfmB ? pubSfmB.cls : ''); } catch (e) { setBadge('sfm', ''); }
+    return;
+  }
   var loadedCount = ['activityTracker', 'baParticipation', 'volunteers', 'movs'].filter(function (k) { return !!LOADED[k]; }).length;
   setBadge('import', loadedCount ? loadedCount + '/4' : '', loadedCount === 4 ? 'good' : '');
   setBadge('sni-badge-import', loadedCount ? loadedCount + '/4' : '', loadedCount === 4 ? 'good' : '');
@@ -886,16 +893,29 @@ registerPage('import', { owner: 'app.js', render: function () { renderSettings()
 registerPage('health', { owner: 'app.js (vendor/monitor/JS_Health.html)', render: function () { renderHealth(); } });
 
 function setTabsEnabled(on) {
+  var pub = typeof isPublishedMode === 'function' && isPublishedMode();
+  var pubAllowed = ['kpis', 'profile', 'trends', 'mrest', 'sfm'];
   // The stage switch sits in the tab band but is not a page tab; syncStageSwitch owns its state.
   Array.prototype.forEach.call(document.querySelectorAll('#tabs button:not([data-act="global-stage"])'), function (b) {
     var p = b.getAttribute('data-page');
-    if (p !== 'import' && p !== 'settings' && p !== 'trends') b.disabled = !on;
+    if (p === 'import' || p === 'settings' || p === 'trends') { b.disabled = false; return; }
+    b.disabled = pub ? pubAllowed.indexOf(p) === -1 : !on;
   });
   var grpVol = $('tab-group-volunteers');
-  if (grpVol) grpVol.disabled = !on;
+  if (grpVol) {
+    grpVol.disabled = pub ? true : !on;
+    grpVol.title = pub ? 'Individual volunteer directories contain personal data and stay offline (switch to Local Draft)' : '';
+  }
   var grpDqa = $('tab-group-dqa');
-  if (grpDqa) grpDqa.disabled = !on;
-  $('btn-export').disabled = !on || !LOADED.activityTracker;
+  if (grpDqa) {
+    grpDqa.disabled = pub ? true : !on;
+    grpDqa.title = pub ? 'Row-level DQA audit requires local KCIS files (switch to Local Draft)' : '';
+  }
+  var clrBtn = $('tab-clearance');
+  if (clrBtn) {
+    clrBtn.title = pub ? 'ACT Clearance uses named volunteer records and stays offline (switch to Local Draft)' : '';
+  }
+  $('btn-export').disabled = pub || !on || !LOADED.activityTracker;
 }
 
 // Hooks the Data Health page calls.
@@ -1616,9 +1636,11 @@ function startApp() {
   }
   // after the computation's own 'Findings ready' message, so this one is the one left on screen
   savedRestore().then(function (restored) {
-    if (restored === true) {
+    if (restored === true && !(typeof isPublishedMode === 'function' && isPublishedMode()) && !(typeof syncHasOfficialUrlParam === 'function' && syncHasOfficialUrlParam())) {
       setTimeout(function () {
-        toast('Opened the data saved on this PC: as of ' + (SAVED.current ? SAVED.current.pullDate : '') + '. Drop newer exports to replace it.');
+        if (!(typeof isPublishedMode === 'function' && isPublishedMode())) {
+          toast('Opened the data saved on this PC: as of ' + (SAVED.current ? SAVED.current.pullDate : '') + '. Drop newer exports to replace it.');
+        }
       }, 800);
     }
   });

@@ -59,9 +59,23 @@ function profileRenderPanel() {
   var scroll = body.scrollTop, focused = dialog.contains(document.activeElement) ? document.activeElement.id : '';
   var group = row.group, editor = '';
   if (selection.kind === 'movs' && group) {
-    if (!group.requirements.some(function (r) { return r.id === selection.requirement; })) selection.requirement = '';
-    MOV_UI.municipality = model.key; MOV_UI.requirement = selection.requirement;
-    editor = movRenderGroup(model.mov, group);
+    if (model.published) {
+      var list = (group.requirements || []).map(function (req) {
+        var isSel = req.id === selection.requirement;
+        var st = req.status || 'Pending activity';
+        var cls = st === 'Submitted' ? 'good' : st === 'Lacking' ? 'bad' : 'idle';
+        var glyph = st === 'Submitted' ? '✓ ' : st === 'Lacking' ? '✗ ' : st === 'Not applicable' ? '– ' : '○ ';
+        return '<li style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--border-subtle);' + (isSel ? 'background:var(--bg-soft);padding-inline:8px;' : '') + '">' +
+          '<span><strong>' + esc(req.name) + '</strong></span>' +
+          '<span class="pill ' + cls + '">' + glyph + esc(st) + '</span></li>';
+      }).join('');
+      editor = '<div class="msg info" style="margin-bottom:12px">Published official MOV summary: attachment file paths remain offline on local PCs.</div>' +
+        '<ul style="list-style:none;margin:0;padding:0">' + (list || '<li class="muted">No MOV requirements configured for this activity.</li>') + '</ul>';
+    } else {
+      if (!group.requirements.some(function (r) { return r.id === selection.requirement; })) selection.requirement = '';
+      MOV_UI.municipality = model.key; MOV_UI.requirement = selection.requirement;
+      editor = movRenderGroup(model.mov, group);
+    }
   } else if (selection.kind === 'cv') {
     editor = profileCvPanelHtml(model, row);
   } else editor = profileAttendanceHtml(model, row) + (group ? profileButton('profile-panel-movs', 'Inspect MOV checklist →') : '<p class="muted">MOV requirements are not configured for this stage.</p>');

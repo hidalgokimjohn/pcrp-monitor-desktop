@@ -3,6 +3,10 @@ const crypto = require('node:crypto');
 const EXPORT_KINDS = ['activityTracker', 'movs', 'baParticipation', 'volunteers', 'mrest', 'sfm'];
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+function sanitizePublicPublisher(raw) {
+  return String(raw || '').replace(/\s*<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+}
+
 function normIsoDate(v) {
   if (!v) return '';
   if (v instanceof Date) return v.toISOString().slice(0, 10);
@@ -97,6 +101,56 @@ function mergeSnapshotPayload(prevPayload, nextPayload, incomingKinds) {
     merged.hhSummary = prev.hhSummary;
   }
 
+  // Merge v2 PII-free official snapshots by export-kind ownership
+  if (prev.official || next.official) {
+    const prevOff = (prev.official && typeof prev.official === 'object') ? prev.official : {};
+    const nextOff = (next.official && typeof next.official === 'object') ? next.official : {};
+    const off = Object.assign({}, prevOff, nextOff);
+    if (!kinds.has('activityTracker') && !kinds.has('baParticipation')) {
+      if (prevOff.tracker) off.tracker = prevOff.tracker;
+      if (prevOff.dqa) off.dqa = prevOff.dqa;
+    } else if (!kinds.has('activityTracker') && kinds.has('baParticipation') && prevOff.tracker && nextOff.tracker) {
+      // Preserve prior attendance/dates while overlaying BA household quorum counts
+      const mergedRows = Object.assign({}, prevOff.tracker.rows || {});
+      const inRows = nextOff.tracker.rows || {};
+      Object.keys(inRows).forEach(pk => {
+        mergedRows[pk] = mergedRows[pk] ? Object.assign({}, mergedRows[pk]) : {};
+        Object.keys(inRows[pk]).forEach(code => {
+          const prevSlot = mergedRows[pk][code];
+          const nextSlot = inRows[pk][code];
+          if (Array.isArray(prevSlot) && Array.isArray(nextSlot) && !nextSlot[0]) {
+            const copy = prevSlot.slice();
+            copy[11] = nextSlot[11];
+            copy[12] = nextSlot[12];
+            copy[13] = nextSlot[13];
+            copy[14] = nextSlot[14];
+            mergedRows[pk][code] = copy;
+          } else {
+            mergedRows[pk][code] = nextSlot;
+          }
+        });
+      });
+      off.tracker = Object.assign({}, prevOff.tracker, nextOff.tracker, {
+        baSource: !!(prevOff.tracker.baSource || nextOff.tracker.baSource),
+        rows: mergedRows
+      });
+    }
+    if (!kinds.has('movs') && prevOff.mov && !nextOff.mov) {
+      off.mov = prevOff.mov;
+    }
+    if (!kinds.has('volunteers') && prevOff.cv && !nextOff.cv) {
+      off.cv = prevOff.cv;
+    }
+    if (!kinds.has('mrest') && !kinds.has('volunteers') && prevOff.mrest && !nextOff.mrest) {
+      off.mrest = prevOff.mrest;
+    }
+    if (!kinds.has('sfm') && prevOff.sfm && !nextOff.sfm) {
+      off.sfm = prevOff.sfm;
+    }
+    off.v = Math.max(Number(prevOff.v) || 0, Number(nextOff.v) || 0, 2);
+    merged.official = off;
+  }
+
   // Merge per-export metadata map so the UI accurately reflects every export kind on file.
   merged.exports = Object.assign({}, prev.exports || {}, next.exports || {});
   return merged;
@@ -160,6 +214,7 @@ function authorizePublishTargets(user, items) {
 
 module.exports = {
   EXPORT_KINDS,
+  sanitizePublicPublisher,
   normIsoDate,
   computeSnapshotEtag,
   evaluateMunicipalPublish,

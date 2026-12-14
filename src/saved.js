@@ -353,8 +353,9 @@ function savedLoadCurrent(cur) {
     savedPage = sessionStorage.getItem('pcrp_active_page') || localStorage.getItem('pcrp_active_page');
   } catch (e) {}
 
+  var isOfficialViewing = (typeof isPublishedMode === 'function' && isPublishedMode()) || (typeof syncHasOfficialUrlParam === 'function' && syncHasOfficialUrlParam());
   if (LOADED.activityTracker && TABS.Raw_Activity_Tracker) {
-    computeAndShow(savedPage || 'profile');
+    computeAndShow(isOfficialViewing ? null : (savedPage || 'profile'));
   } else {
     // Only partial exports (e.g., Volunteers or Household Participation)
     setTabsEnabled(true);
@@ -362,7 +363,7 @@ function savedLoadCurrent(cur) {
     renderImport();
     updateTabBadges();
     renderSavedBar();
-    if (savedPage && savedPage !== 'settings' && savedPage !== 'import') {
+    if (!isOfficialViewing && savedPage && savedPage !== 'settings' && savedPage !== 'import') {
       go(savedPage);
     }
   }

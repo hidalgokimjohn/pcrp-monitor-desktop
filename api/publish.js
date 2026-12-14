@@ -59,7 +59,7 @@ module.exports = async function handler(req, res) {
     });
 
     const sourceScope = user.role === 'rpmo' ? 'rpmo' : 'pea';
-    const publishedBy = user.displayName + ' <' + user.email + '>';
+    const publishedBy = user.displayName + (user.position ? ' · ' + user.position : '') + ' <' + user.email + '>';
     const batchId = crypto.randomUUID ? crypto.randomUUID() : crypto.randomBytes(12).toString('hex');
 
     const decisions = items.map(item => {

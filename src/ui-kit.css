@@ -900,6 +900,98 @@ dialog.sync-dialog::backdrop { background: rgba(12, 27, 51, 0.56); }
   .page-banner h2 { font-size: 26px; }
   .kpi-value { font-size: 26px; }
 }
+
+/* ----- Published Official Mode Switcher, Persistent Banner & Print Flag ----- */
+.pub-mode-switch {
+  display: inline-flex;
+  align-items: stretch;
+  height: 36px;
+  border: 1px solid var(--ed-navy);
+  border-radius: 0;
+  background: var(--ed-paper);
+  overflow: hidden;
+}
+.pub-mode-switch button {
+  border: 0;
+  border-right: 1px solid var(--ed-rule-strong);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ed-ink-2);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0 12px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.pub-mode-switch button:last-child { border-right: 0; }
+.pub-mode-switch button:hover:not([aria-pressed="true"]) {
+  background: var(--ed-paper-2);
+  color: var(--ed-ink);
+}
+.pub-mode-switch button[aria-pressed="true"] {
+  background: var(--ed-navy);
+  color: #fff;
+}
+
+.pub-mode-bar {
+  background: var(--ed-paper-2);
+  border-bottom: 1px solid var(--ed-ink);
+  border-left: 4px solid var(--ed-navy);
+  padding: 8px var(--gutter);
+}
+.pub-mode-inner {
+  max-width: var(--max-w, 1440px);
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+}
+.pub-mode-left, .pub-mode-right {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.pub-mode-stat {
+  font-size: 13px;
+  color: var(--ed-ink);
+}
+.pub-mode-pending {
+  padding: 2px 8px;
+  border: 1px solid var(--ed-rule-strong);
+  background: var(--ed-paper);
+  color: var(--ed-ink-3);
+  cursor: help;
+}
+.pub-cutoff-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--ed-ink-2);
+  cursor: pointer;
+}
+.pub-cutoff-toggle input { accent-color: var(--ed-navy); }
+
+.prep-official-flag {
+  display: inline-block;
+  border: 1px solid #0c1b33;
+  color: #0c1b33;
+  background: #f5f3ee;
+  padding: 1px 6px;
+  font-family: var(--font-mono);
+  font-size: 8.5pt;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  vertical-align: middle;
+  margin-right: 4px;
+}
+
 @media print {
-  .tabs, .masthead-top { display: none !important; }
+  .tabs, .masthead-top, .pub-mode-bar, .pub-mode-switch { display: none !important; }
 }

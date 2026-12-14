@@ -579,6 +579,9 @@ function mrestEoAttached(province, municipality) {
 }
 /** The EO for one municipality: checked against the members on this PC, and/or attached in KCIS. */
 function mrestEoState(province, municipality) {
+  if (typeof isPublishedMode === 'function' && isPublishedMode() && typeof pubMrestEoState === 'function') {
+    return pubMrestEoState(province, municipality);
+  }
   var tag = typeof vfTag === 'function' ? vfTag('mrest|' + province + '|' + municipality + '||MREST') : null;
   var verified = !!(tag && tag.rows && Object.keys(tag.rows).length), attached = mrestEoAttached(province, municipality);
   return { verified: verified, attached: attached, ok: verified || attached === true, count: tag && typeof tag.formCount === 'number' ? tag.formCount : null };
@@ -587,6 +590,9 @@ function mrestEoPill(e) {
   return e.verified ? '<span class="pill good">✓ EO verified</span>' : e.attached ? '<span class="pill good" title="Attached in KCIS as the MResT organisational meeting MOV">✓ EO attached</span>' : '<span class="pill idle">Pending EO</span>';
 }
 function mrestStatusOf(province, municipality) {
+  if (typeof isPublishedMode === 'function' && isPublishedMode() && typeof pubMrestStatusOf === 'function') {
+    return pubMrestStatusOf(province, municipality);
+  }
   var vols = (people().mrest || []).filter(function (r) { return r.province === province && r.municipality === municipality; });
   var m = baselineMunis().filter(function (x) { return x.province === province && x.municipality === municipality; })[0];
   return mrestComposition(getMrestTriageSummary(vols, m ? m.barangays : 0));
@@ -620,6 +626,9 @@ var MREST_CK_ITEMS = [
 
 /** One municipality's checklist: { m, vols, summary, comp, women, alts, items: { id: { s, v, why } }, gaps } */
 function mrestChecklist(m, allMrest) {
+  if (typeof isPublishedMode === 'function' && isPublishedMode() && typeof pubMrestChecklist === 'function') {
+    return pubMrestChecklist(m);
+  }
   var vols = (allMrest || people().mrest || []).filter(function (r) { return r.province === m.province && r.municipality === m.municipality; });
   var s = getMrestTriageSummary(vols, m.barangays), comp = mrestComposition(s), w = mrestWomenKpi(vols), alts = mrestAlternates(vols);
   var eo = mrestEoState(m.province, m.municipality), verified = eo.verified;
@@ -653,9 +662,11 @@ function mrestChecklist(m, allMrest) {
 }
 /** The checklists for an area of the KPI page ('' region, 'p:' province, 'm:' municipality), narrowed by a municipality search. */
 function mrestChecklistRows(scope, search) {
-  var all = people().mrest || [], q = normSearch((search || '').trim());
+  var pub = typeof isPublishedMode === 'function' && isPublishedMode();
+  var all = pub ? [] : (people().mrest || []), q = normSearch((search || '').trim());
   if (isMunicipalUser()) scope = homeKey() ? 'm:' + homeKey() : 'unassigned';
-  return baselineMunis().filter(function (m) {
+  var munis = typeof pubMunis === 'function' ? pubMunis() : baselineMunis();
+  return munis.filter(function (m) {
     return kpiInScope(m, scope || '') && (!q || normSearch(m.municipality + ' ' + m.province).indexOf(q) !== -1);
   }).map(function (m) { return mrestChecklist(m, all); });
 }
@@ -669,7 +680,7 @@ function mrestChecklistTotals(rows) {
     t.members += r.women.members; t.women += r.women.women; t.leaders += r.women.leaders; t.altLeaders += r.women.altLeaders; t.noSex += r.women.noSex;
   });
   t.rate = t.inKcis ? t.met / t.inKcis : null;
-  t.target = mrestWomenTarget(prefs().evalDate || today());
+  t.target = mrestWomenTarget(typeof pubPullDate === 'function' ? pubPullDate('') : (prefs().evalDate || today()));
   return t;
 }
 function mrestCkCss(x) { return x.s === 'ok' ? 'pdm-ok' : x.s === 'gap' ? 'pdm-low' : x.s === 'pending' || x.s === 'warn' ? 'pdm-mid' : 'pdm-na'; }
@@ -806,7 +817,10 @@ function mrestChecklistReportHtml(area, search, filter, sort, dir) {
   // The report prints what the page is showing, and its heading says how it was narrowed.
   var t = mrestChecklistTotals(rows), scope = esc(kpiScopeLabel(isMunicipalUser() ? 'm:' + homeKey() : area)) +
     (search ? ' · matching “' + esc(search) + '”' : '') + (filter ? ' · ' + esc(mrestCkFilterLabel(filter)) : '');
-  var src = LOADED.mrest ? 'MResT Profile · ' + esc(LOADED.mrest.file) : LOADED.volunteers ? 'Community Volunteer List (MResT rows)' : 'not imported';
+  var src = (typeof isPublishedMode === 'function' && isPublishedMode()) ? 'Published Official Monitoring Database'
+    : (LOADED.mrest ? 'MResT Profile · ' + esc(LOADED.mrest.file) : LOADED.volunteers ? 'Community Volunteer List (MResT rows)' : 'not imported');
+  var stamp = typeof pubOfficialStamp === 'function' ? pubOfficialStamp('') : null;
+  var pullStr = typeof pubPullDate === 'function' ? pubPullDate('') : (prefs().evalDate || today());
   var strip = '<section class="prep-strip">' +
     profileReportCell('KPI 1.10 · Women’s representation &amp; leadership', t.rate === null ? '—' : pctText(t.rate), esc(mrestWomenKpiText(t)), t.rate !== null && t.rate < t.target ? 'prep-warn' : '') +
     profileReportCell('MResTs formed', n(t.formed) + ' of ' + n(t.munis), n(t.inKcis) + ' with members in KCIS', '') +
@@ -818,9 +832,9 @@ function mrestChecklistReportHtml(area, search, filter, sort, dir) {
   }).join('');
   var missing = rows.filter(function (r) { return !r.vols.length; }).map(function (r) { return esc(r.m.municipality); });
   return '<article class="prep">' +
-    '<header class="prep-head"><div><p class="prep-eyebrow">PCRP · KALAHI-CIDSS · MResT checklist</p><h1>MResT checklist and KPI 1.10</h1>' +
-      '<p class="prep-meta">' + scope + ' · ' + n(rows.length) + ' municipalities · Pull date ' + esc(prefs().evalDate || today()) + ' · Printed ' + esc(today()) + '</p></div>' +
-      '<div class="prep-sources"><p' + (LOADED.mrest || LOADED.volunteers ? '' : ' class="prep-muted"') + '>' + src + '</p></div></header>' +
+    '<header class="prep-head"><div><p class="prep-eyebrow">' + (stamp ? '<span class="prep-official-flag">' + esc(stamp.badge) + '</span> ' : '') + 'PCRP · KALAHI-CIDSS · MResT checklist</p><h1>MResT checklist and KPI 1.10</h1>' +
+      '<p class="prep-meta">' + scope + ' · ' + n(rows.length) + ' municipalities · Pull date ' + esc(pullStr) + ' · Printed ' + esc(today()) + '</p></div>' +
+      '<div class="prep-sources">' + (stamp ? stamp.sourcesHtml : '<p' + (LOADED.mrest || LOADED.volunteers ? '' : ' class="prep-muted"') + '>' + src + '</p>') + '</div></header>' +
     strip +
     '<section class="prep-section"><h2>Checklist per municipality</h2><table class="prep-table prep-pdm mrest-ck-print">' + mrestChecklistTable(rows, true, { sort: sort, dir: dir }) + '</table>' + mrestNoSexWarning(rows, true) +
       '<p class="prep-legend"><b>Key</b> <span class="prep-pdm-key pdm-ok">ok</span> <span class="prep-pdm-key pdm-low">gap</span> <span class="prep-pdm-key pdm-mid">pending</span> <span class="prep-pdm-key pdm-na">—</span> no MResT member in KCIS; ? no MResT position encoded. ' +
@@ -843,7 +857,7 @@ function mrestPrintChecklist() {
   var filter = KPI_UI.mrFilter || '', sort = KPI_UI.mrSort || '', dir = KPI_UI.mrDir;
   profileOpenPreview({ label: 'MResT checklist and KPI 1.10 · ' + label, prefKey: 'mrestChecklistPrint', orient: 'landscape',
     render: function () { return mrestChecklistReportHtml(area, search, filter, sort, dir); },
-    title: 'PCRP MResT Checklist and KPI 1.10 - ' + label + ' - ' + (prefs().evalDate || today()),
+    title: 'PCRP MResT Checklist and KPI 1.10 - ' + label + ' - ' + (typeof pubPullDate === 'function' ? pubPullDate('') : (prefs().evalDate || today())),
     summary: function () { return mrestChecklistEmailSummary(area, search, filter, sort, dir); } });
 }
 function mrestChecklistCsvRows(area, search, filter, sort, dir) {
@@ -948,9 +962,159 @@ function renderMrest() {
   afterPageRender('mrest');
   return result;
 }
+function renderMrestPublishedBody(body) {
+  if (typeof pubSnapshots === 'function' && !pubSnapshots().length && typeof pubEmptyNoticeHtml === 'function') {
+    body.innerHTML = pubEmptyNoticeHtml('Municipal Resilience Team (MResT)');
+    return;
+  }
+  var munis = typeof pubMunis === 'function' ? pubMunis() : baselineMunis();
+  if (!munis.length) { body.innerHTML = '<div class="card"><p class="muted">No published municipalities yet.</p></div>'; return; }
+  var activeMuni = (MRT_STATE.muni && munis.some(function (m) { return m.province + '|' + m.municipality === MRT_STATE.muni; }))
+    ? MRT_STATE.muni : (munis[0].province + '|' + munis[0].municipality);
+  MRT_STATE.muni = activeMuni;
+  var parts = activeMuni.split('|'), provName = parts[0], muniName = parts[1];
+  var muniBase = munis.filter(function (m) { return m.province === provName && m.municipality === muniName; })[0];
+  var ck = pubMrestChecklist(muniBase || { province: provName, municipality: muniName, barangays: 0 });
+  var totalBarangays = (muniBase && muniBase.barangays) || (ck.summary && ck.summary.totalBrgys) || 0;
+  var summary = ck.summary || { totalMembers: 0, totalBrgys: totalBarangays, communityCount: 0, internalTotal: 0, communityPct: 0, isQuorumMet: false, captainsCount: 0, captainsQuotaMet: false, hasLce: false, leadsCount: 0, keyOfficesCount: 0 };
+  var comp = ck.comp || { status: 'none', gaps: [] };
+  var eo = ck.eo || { verified: false, attached: null, ok: false, count: null };
+  var offices = ck.offices || [];
+  var w = ck.women || {};
+  var communityPct = summary.communityPct || 0;
+
+  var q = normSearch((MRT_STATE.search || '').trim());
+  var filteredOffices = offices.filter(function (o) {
+    if (MRT_STATE.clusterFilter && MRT_STATE.clusterFilter !== 'all') {
+      if (MRT_STATE.clusterFilter === 'COMMUNITY_WING' && ['CAPTAINS', 'IPMR', 'CSO'].indexOf(o.cluster) === -1) return false;
+      else if (MRT_STATE.clusterFilter === 'TECHNICAL_WING' && ['INFRA', 'SOCIAL', 'CLIMATE', 'FINANCE'].indexOf(o.cluster) === -1) return false;
+      else if (MRT_STATE.clusterFilter === 'STEERING' && ['LCE', 'LEAD'].indexOf(o.cluster) === -1) return false;
+      else if (['COMMUNITY_WING', 'TECHNICAL_WING', 'STEERING'].indexOf(MRT_STATE.clusterFilter) === -1 && o.cluster !== MRT_STATE.clusterFilter) return false;
+    }
+    if (q && normSearch((o.position || '') + ' ' + (o.designation || '') + ' ' + (o.cluster || '')).indexOf(q) === -1) return false;
+    return true;
+  });
+
+  var altRule = mrestAltLeaderOn();
+  var officeRows = filteredOffices.map(function (o) {
+    var clusterObj = MREST_CLUSTER_MAP[o.cluster] || null;
+    var clusterName = clusterObj ? clusterObj.short : (o.cluster === 'LCE' ? 'Municipal Mayor' : (o.cluster === 'LEAD' ? 'Operational Lead' : (o.cluster === 'SB_DILG' ? 'SB & DILG' : (o.cluster === 'UNSET' ? 'No position in KCIS' : 'Other Member'))));
+    var isLead = altRule ? o.isLeaderDefault : o.isLeaderStrict;
+    var roleTags = [];
+    if (isLead) roleTags.push('<span class="pill good tiny">Leader</span>');
+    if (o.isAlternate) roleTags.push('<span class="pill ' + (o.hasPrincipal ? 'idle' : 'warn') + ' tiny">' + (o.hasPrincipal ? 'Alternate' : 'Alternate · no principal') + '</span>');
+    return '<tr><td><strong>' + esc(o.position || 'Member') + '</strong></td>' +
+      '<td><span class="pill idle tiny">' + esc(clusterName) + '</span></td>' +
+      '<td><span class="tiny">' + esc(o.designation || '—') + '</span></td>' +
+      '<td>' + esc(o.sex ? (o.sex.charAt(0).toUpperCase() + o.sex.slice(1)) : 'Blank') + '</td>' +
+      '<td>' + (roleTags.join(' ') || '<span class="tiny muted">Member</span>') + '</td>' +
+      '<td class="num"><strong>' + n(o.count || 1) + '</strong></td></tr>';
+  }).join('');
+
+  var mq = normSearch((MRT_STATE.search || '').trim());
+  var baseMunis = munis.filter(function (m) { return !mq || normSearch(m.municipality + ' ' + m.province).indexOf(mq) !== -1; });
+  var mFilter = MRT_STATE.matrixFilter || 'all';
+  var compOf = {}, eoOf = {};
+  baseMunis.forEach(function (m) {
+    var mk = m.province + '|' + m.municipality;
+    var ckm = pubMrestChecklist(m);
+    compOf[mk] = ckm.comp;
+    eoOf[mk] = ckm.eo;
+  });
+  var cMuniFormed = baseMunis.filter(function (m) { return compOf[m.province + '|' + m.municipality].status === 'complete'; }).length;
+  var cMuniIncomplete = baseMunis.filter(function (m) { return compOf[m.province + '|' + m.municipality].status === 'incomplete'; }).length;
+  var cMuniVer = baseMunis.filter(function (m) { return eoOf[m.province + '|' + m.municipality].ok; }).length;
+  var matrixCards = [
+    ['all', 'All Published Municipalities', baseMunis.length, ''],
+    ['formed', 'Formed (composition complete)', cMuniFormed, 'fc-good'],
+    ['incomplete', 'Composition incomplete', cMuniIncomplete, 'fc-warn'],
+    ['verified', 'EO attached or verified', cMuniVer, 'fc-good'],
+    ['pending', 'Pending EO', baseMunis.length - cMuniVer, 'fc-warn']
+  ].map(function (x) {
+    return '<button type="button" class="filter-card' + (x[3] ? ' ' + x[3] : '') + (mFilter === x[0] ? ' active' : '') + '" data-act="mrt-matrix-filter" data-v="' + x[0] + '">' +
+      '<span class="fc-label">' + esc(x[1]) + '</span><span class="fc-count">' + n(x[2]) + '</span></button>';
+  }).join('');
+
+  var filteredMunis = baseMunis.filter(function (m) {
+    var mk = m.province + '|' + m.municipality;
+    var mStatus = compOf[mk].status, mVer = eoOf[mk].ok;
+    if (mFilter === 'formed' && mStatus !== 'complete') return false;
+    if (mFilter === 'incomplete' && mStatus !== 'incomplete') return false;
+    if (mFilter === 'verified' && !mVer) return false;
+    if (mFilter === 'pending' && mVer) return false;
+    return true;
+  });
+
+  var matrixRowsHtml = filteredMunis.map(function (m) {
+    var mk = m.province + '|' + m.municipality;
+    var ckm = pubMrestChecklist(m);
+    var sm = ckm.summary || {};
+    var mPbBar = quotaMiniProgressBar(sm.captainsCount || 0, m.barangays || 0, 1.0, 'Mandatory: All Punong Barangays');
+    return '<tr class="' + (activeMuni === mk ? 'active' : '') + '">' +
+      '<td><strong>' + esc(m.municipality) + '</strong></td><td>' + esc(m.province) + '</td>' +
+      '<td>' + mrestStatusPill(compOf[mk]) + '</td>' +
+      '<td>' + (sm.hasLce ? '<span class="pill good">✓ Mayor encoded</span>' : '<span class="tiny text-dim">Not encoded</span>') + '</td>' +
+      '<td>' + mPbBar + '</td>' +
+      '<td>' + mrestEoPill(eoOf[mk]) + '</td>' +
+      '<td><button type="button" class="btn ghost btn-sm" data-act="mrt-pick-muni" data-v="' + attr(mk) + '">' + icon('award') + ' <span>View MResT ›</span></button></td></tr>';
+  }).join('');
+
+  var mOpts = munis.map(function (m) {
+    var v = m.province + '|' + m.municipality;
+    return '<option value="' + attr(v) + '"' + (activeMuni === v ? ' selected' : '') + '>' + esc(m.municipality) + ' (' + esc(m.province) + ' · ' + m.barangays + ' brgys)</option>';
+  }).join('');
+
+  body.innerHTML =
+    '<div class="card">' +
+      '<div class="card-head">' +
+        '<div><span class="bgv-eyebrow bgv-eyebrow-navy">Published Official Summary · RA 10173 Compliant</span>' +
+          '<h2 style="margin-top:4px">Municipal Resilience Team (MResT)</h2></div>' +
+        '<div class="row-actions" style="margin:0">' +
+          '<button type="button" class="bgv-btn bgv-btn-solid" data-act="mrt-ck-print">' + icon('file-text') + ' <span>Print Official MResT Report</span></button>' +
+          '<button type="button" class="bgv-btn bgv-btn-subtle" data-act="mrt-ck-export">' + icon('download') + ' <span>Export Official Checklist CSV</span></button>' +
+        '</div>' +
+      '</div>' +
+      kpiPageLink('mrest', activeMuni) +
+      '<div class="mrest-hero" style="margin-top:16px">' +
+        '<div class="mrest-hero-info"><h3>' + esc(muniName) + ' Municipal Resilience Team</h3>' +
+          '<div class="muted">Province of ' + esc(provName) + ' · ' + n(totalBarangays) + ' Participating Barangays · Pull date ' + esc(pubPullDate(activeMuni)) + '</div></div>' +
+        '<div class="mrest-hero-badges">' +
+          (comp.status === 'complete' ? '<span class="pill good" style="font-size:13px;padding:4px 10px">✓ Formed · ' + n(summary.totalMembers) + ' Members</span>'
+            : (comp.status === 'incomplete' ? '<span class="pill warn" style="font-size:13px;padding:4px 10px" title="' + attr('Missing: ' + comp.gaps.join('; ')) + '">⚠ Composition Incomplete · ' + n(summary.totalMembers) + ' in KCIS</span>'
+            : '<span class="pill bad" style="font-size:13px;padding:4px 10px">○ Not Encoded in KCIS</span>')) +
+          '<span class="pill idle" style="font-size:13px;padding:4px 10px">' + communityPct + '% community share</span>' +
+          mrestEoPill(eo) +
+        '</div>' +
+      '</div>' +
+      '<div class="bgv-notice" style="margin:12px 0"><span class="bgv-eyebrow bgv-eyebrow-navy">Anonymized Official Roster Summary</span>' +
+      '<p>For Data Privacy Act compliance on shared official links, member composition is shown grouped by LGU office, functional cluster, and sex. Individual person names stay in the local offline workspace.</p></div>' +
+      (w.noSex ? '<div class="msg warn mrest-nosex" style="margin:8px 0"><span>⚠ Sex is blank in KCIS for ' + n(w.noSex) + (w.noSex === 1 ? ' member' : ' members') + '.</span></div>' : '') +
+      '<div class="toolbar-row"><div class="filters" style="margin:0">' +
+        '<label class="field" style="margin:0"><span>Active Municipality</span><select data-act="mrt-muni">' + mOpts + '</select></label>' +
+        '<label class="field" style="min-width:260px;flex:1"><span>Filter Office / Cluster</span><input type="search" id="mrt-search" value="' + attr(MRT_STATE.search) + '" placeholder="Search office, designation, cluster…"></label>' +
+        (MRT_STATE.clusterFilter !== 'all' || MRT_STATE.search ? '<button type="button" class="btn ghost btn-sm" data-act="mrt-reset">' + icon('rotate-ccw') + ' <span>Clear filters</span></button>' : '') +
+      '</div></div>' +
+      '<div class="table-wrap" style="margin-top:12px"><table class="grid"><thead><tr>' +
+        '<th>LGU Office / Position</th><th>Functional Cluster</th><th>KCIS Designation</th><th>Sex</th><th>KPI 1.10 Role / Status</th><th class="num">Members</th>' +
+      '</tr></thead><tbody>' + (officeRows || '<tr><td colspan="6" class="empty-state">No office composition published for ' + esc(muniName) + '.</td></tr>') + '</tbody></table></div>' +
+      '<div class="msg info mrt-ck-moved">KPI 1.10 women’s representation and the full municipality checklist can also be filtered on the KPI page. <button type="button" class="link" data-act="kpi-mr-open">Open the MResT checklist →</button></div>' +
+      '<div class="card" style="margin-top:16px">' +
+        '<div class="card-head"><div><h3>Published Regional MResT Compliance Matrix</h3><div class="tiny">Cross-municipality official comparison across ' + n(baseMunis.length) + ' published municipalities</div></div></div>' +
+        '<div class="filter-cards" style="margin-bottom:12px">' + matrixCards + '</div>' +
+        '<div class="table-wrap"><table class="grid"><thead><tr><th>Municipality</th><th>Province</th><th>MResT Status</th><th>Mayor / Chair</th><th>Barangay Captains</th><th>Executive Order</th><th>Action</th></tr></thead>' +
+        '<tbody>' + (matrixRowsHtml || '<tr><td colspan="7" class="empty-state">No municipalities match these filters.</td></tr>') + '</tbody></table></div>' +
+      '</div>' +
+    '</div>';
+  bindSearch('mrt-search', function (v) { MRT_STATE.search = v; renderMrest(); });
+  refreshIcons($('mrt-body'));
+}
+
 function renderMrestBody() {
   var body = $('mrt-body');
   if (!body) return;
+  if (typeof isPublishedMode === 'function' && isPublishedMode() && typeof pubMrestChecklist === 'function') {
+    return renderMrestPublishedBody(body);
+  }
   if (!STATE.computed) { body.innerHTML = '<div class="card"><p class="muted">Load the Activity Tracker, then the KCIS MResT Profile (or the Community Volunteer List).</p></div>'; return; }
   var P = people(), isMuni = isMunicipalUser(), key = homeKey();
   var allMrest = P.mrest || [];

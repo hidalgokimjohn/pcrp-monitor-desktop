@@ -1,19 +1,24 @@
 const { getSql } = require('./_lib/db');
-const { requireUser, sendJson } = require('./_lib/auth');
-const { computeSnapshotEtag, normIsoDate } = require('./_lib/merge');
+const { getAuthenticatedUser, sendJson } = require('./_lib/auth');
+const { computeSnapshotEtag, normIsoDate, sanitizePublicPublisher } = require('./_lib/merge');
 
 module.exports = async function handler(req, res) {
   if (req.method !== 'GET') return sendJson(res, 405, { error: 'Method not allowed.' });
   try {
+    if (!process.env.DATABASE_URL) {
+      return sendJson(res, 503, { error: 'Monitoring database is not configured on this instance.' });
+    }
     const sql = getSql();
-    const user = await requireUser(req, res, sql);
-    if (!user) return;
+    let user = null;
+    try { user = await getAuthenticatedUser(req, sql); } catch (_) { user = null; }
 
     const url = new URL(req.url, 'http://localhost');
     const stage = Math.min(3, Math.max(1, Number(url.searchParams.get('stage') || 1) || 1));
     const cutoffOnly = url.searchParams.get('cutoffOnly') === '1';
+    const fresh = url.searchParams.get('fresh') === '1';
     const requestedMuni = url.searchParams.get('muni') || '';
-    const scopeMuni = user.role === 'pea_mdm' ? user.muniKey : (requestedMuni || null);
+    const scopeMuni = requestedMuni || null;
+    const scrubPublisher = v => (user ? v : sanitizePublicPublisher(v));
 
     let rows;
     if (scopeMuni && cutoffOnly) {
@@ -55,7 +60,10 @@ module.exports = async function handler(req, res) {
           ORDER BY latest_pull_date ASC, municipality ASC
         `;
 
-    const points = rows.map(r => Object.assign({}, r, { pull_date: normIsoDate(r.pull_date) }));
+    const points = rows.map(r => Object.assign({}, r, {
+      pull_date: normIsoDate(r.pull_date),
+      published_by: scrubPublisher(r.published_by)
+    }));
     const freshness = freshnessRows.map(r => ({
       muniKey: r.muni_key,
       province: r.province,
@@ -63,18 +71,20 @@ module.exports = async function handler(req, res) {
       latestPullDate: normIsoDate(r.latest_pull_date),
       sourceScope: r.source_scope,
       isOfficialCutoff: !!r.is_official_cutoff,
-      publishedBy: r.published_by,
+      publishedBy: scrubPublisher(r.published_by),
       publishedAt: r.published_at
     }));
 
+    const cacheHeader = fresh ? 'no-store' : 'public, max-age=0, s-maxage=30, stale-while-revalidate=120';
     const etag = computeSnapshotEtag([
       stage, scopeMuni, cutoffOnly,
       points.map(p => [p.muni_key, p.pull_date, p.published_at]),
       freshness.map(f => [f.muniKey, f.latestPullDate, f.publishedAt])
     ]);
-    if ((req.headers['if-none-match'] || '').trim() === etag) {
+    if (!fresh && (req.headers['if-none-match'] || '').trim() === etag) {
       res.statusCode = 304;
       res.setHeader('ETag', etag);
+      res.setHeader('Cache-Control', cacheHeader);
       res.end();
       return;
     }
@@ -84,9 +94,10 @@ module.exports = async function handler(req, res) {
       stage,
       cutoffOnly,
       scope: scopeMuni || 'region',
+      publicReadOnly: !user,
       points,
       freshness
-    }, { ETag: etag });
+    }, { ETag: etag, 'Cache-Control': cacheHeader });
   } catch (err) {
     console.error('[api/trends]', err);
     return sendJson(res, err.statusCode || 500, { error: err.message || 'Could not load trends.' });

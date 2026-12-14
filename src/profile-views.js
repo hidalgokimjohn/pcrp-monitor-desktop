@@ -87,7 +87,7 @@ function profileAttendanceHtml(model, row) {
   return '<div class="profile-attendance"><h3>Reported attendance</h3><p class="tiny muted">Reported totals include repeated source records. These are not unique-person totals.</p>' +
     '<div class="table-wrap"><table class="grid"><thead><tr><th>Counts</th><th>Male</th><th>Female</th><th>Unspecified</th><th>Total</th></tr></thead><tbody>' + breakdown('Participants', a.participants) + breakdown('Person Volunteers', a.personVolunteers) + '</tbody></table></div>' +
     hh + '<dl class="profile-dates"><div><dt>Target dates</dt><dd>' + esc((a.targetStart || '—') + ' → ' + (a.targetEnd || '—')) + '</dd></div><div><dt>Actual dates</dt><dd>' + esc((a.dateStart || 'Missing start') + ' → ' + (a.dateEnd || 'Missing end')) + '</dd></div></dl>' +
-    '<details><summary>' + a.sourceRows.length + ' source records' + (a.repeated ? ' · repeated records included' : '') + '</summary>' + a.sourceRows.map(function (s) {
+    '<details><summary>' + (a.published ? 'Published official summary · individual source rows stay offline' : a.sourceRows.length + ' source records' + (a.repeated ? ' · repeated records included' : '')) + '</summary>' + (a.sourceRows || []).map(function (s) {
       return '<article class="profile-source"><strong>Row ' + n(s.sourceRow) + ' · ' + esc(s.title || 'Untitled activity') + '</strong><div>Target: ' + esc((s.targetStart || '—') + ' → ' + (s.targetEnd || '—')) + '</div><div>Actual: ' + esc((s.actualStart || '—') + ' → ' + (s.actualEnd || '—')) + '</div><div>Participants M/F/U/Total: ' + [s.participants.male, s.participants.female, s.participants.unspecified, s.participants.total].map(n).join(' / ') + '</div></article>';
     }).join('') + '</details></div>';
 }
@@ -151,11 +151,16 @@ function profileMunicipalHtml(model, activity) {
 }
 /** Where assembly attendance and household counts come from, in a few words. */
 function profileAssemblySource() {
+  if (typeof isPublishedMode === 'function' && isPublishedMode()) {
+    return (typeof pubHas === 'function' && pubHas('baParticipation'))
+      ? 'Source: Published Official Summary (BA Household Participation)'
+      : 'Source: Published Official Summary (Activity Tracker)';
+  }
   return LOADED.baParticipation ? 'Source: BA Household Participation export' : 'Source: Activity Tracker (BA Household Participation export not imported)';
 }
 function profileActivityHtml(model, activity) {
   var rows = profileFilterRows(model, activity, profileFilters());
-  var html = '<div class="profile-main-title"><div><span class="eyebrow">' + (activity.appraisal ? 'Municipal MOV follow-up' : 'Sequence ' + esc(activity.seq) + ' · ' + esc(activity.level) + ' activity') + '</span><h2>' + esc(activity.label) + '</h2></div><div class="row-actions">' + profileButton('profile-export', 'Export this view') + profileButton('profile-dqa', 'DQA findings', '', model.trackerImported ? '' : ' disabled title="Import Tracker to open DQA findings"') + '</div></div>';
+  var html = '<div class="profile-main-title"><div><span class="eyebrow">' + (activity.appraisal ? 'Municipal MOV follow-up' : 'Sequence ' + esc(activity.seq) + ' · ' + esc(activity.level) + ' activity') + '</span><h2>' + esc(activity.label) + '</h2></div><div class="row-actions">' + profileButton('profile-export', 'Export this view') + profileButton('profile-dqa', 'DQA findings', '', model.trackerImported && !model.published ? '' : ' disabled title="' + (model.published ? 'Row-level DQA audit requires local KCIS exports (Local Draft mode)' : 'Import Tracker to open DQA findings') + '"') + '</div></div>';
   // The step's donuts above already chart this activity's progress, so only the counts are repeated here.
   if (!activity.appraisal) html += '<div class="profile-activity-progress">' + profileMeasures(model, activity.tally, activity.stage) + (activity.households && model.trackerImported ? profileQuorumSummary(model, activity.code) : '') + '<p class="tiny muted">Full activity target. Filtering the list below does not change these totals.' +
     (activity.households ? ' Attendees and household counts: ' + profileAssemblySource().replace(/^Source: /, '') + '.' : '') + '</p></div>';
@@ -186,12 +191,14 @@ function profileKpis(model, stage) {
   var ix = profileIndex(), brgys = model.barangays.map(function (b) { return ix.barangays[profileKey(b)]; }).filter(Boolean);
   var acts = profileStageActivities(model, stage), t = activityProgressSum(acts.map(function (a) { return a.tally; }));
   var quorums = profileQuorumCodes(stage).filter(function (c) { return model.byCode[c]; }).map(function (c) { return profileQuorum(model, c); });
-  var volunteersLoaded = !!LOADED.volunteers, vols = [], mrest = null, mrestVerified = false;
+  var volunteersLoaded = typeof pubHas === 'function' ? pubHas('volunteers') : !!LOADED.volunteers, vols = [], mrest = null, mrestVerified = false;
+  var mrestLoaded = volunteersLoaded || (typeof pubHas === 'function' ? pubHas('mrest') : !!LOADED.mrest);
   try {
-    if (volunteersLoaded && typeof people === 'function') vols = people().volunteers.filter(function (v) { return v.province === model.province && v.municipality === model.municipality && v.key && (v.flags || []).indexOf('duplicate') === -1; });
-    if ((volunteersLoaded || LOADED.mrest) && typeof mrestStatusOf === 'function') mrest = mrestStatusOf(model.province, model.municipality);
-    var tag = typeof vfTag === 'function' ? vfTag('mrest|' + model.province + '|' + model.municipality + '||MREST') : null;
-    mrestVerified = !!(tag && tag.rows && Object.keys(tag.rows).length);
+    if (!model.published && volunteersLoaded && typeof people === 'function') vols = people().volunteers.filter(function (v) { return v.province === model.province && v.municipality === model.municipality && v.key && (v.flags || []).indexOf('duplicate') === -1; });
+    if (mrestLoaded && typeof mrestStatusOf === 'function') mrest = mrestStatusOf(model.province, model.municipality);
+    var eoSt = model.published && typeof pubMrestEoState === 'function' ? pubMrestEoState(model.province, model.municipality) : null;
+    var tag = !model.published && typeof vfTag === 'function' ? vfTag('mrest|' + model.province + '|' + model.municipality + '||MREST') : null;
+    mrestVerified = eoSt ? !!eoSt.verified : !!(tag && tag.rows && Object.keys(tag.rows).length);
   } catch (e) { vols = []; mrest = null; }
   var brest = { encoded: 0, fixing: 0, total: brgys.length };
   brgys.forEach(function (b) { var s = b.volunteers && b.volunteers.BREST && b.volunteers.BREST.status; if (s === 'Encoded') brest.encoded++; else if (s === 'Needs fixing') brest.fixing++; });
@@ -199,7 +206,7 @@ function profileKpis(model, stage) {
   var women = vols.filter(function (v) { return v.sex === 'female'; }).length;
   var inclusion = { total: vols.length, women: women, marginalized: vols.filter(function (v) { return v.sex === 'female' || v.ip || v.pwd; }).length, chairs: vols.filter(function (v) { return v.chair; }).length };
   inclusion.rate = vols.length ? women / vols.length : null;
-  var assessed = !!LOADED.activityTracker;
+  var assessed = !!model.trackerImported;
   return { quorums: quorums, brest: brest, inclusion: inclusion, mrest: mrest, mrestVerified: mrestVerified, volunteersLoaded: volunteersLoaded, assessed: assessed,
     pipeline: { complete: t.complete, expected: t.expected, rate: t.expected ? t.complete / t.expected : null } };
 }
@@ -235,8 +242,10 @@ function profileBacklogChips(model) {
 function profileBandHtml(model, opts) {
   var acts = profileStageActivities(model), totals = activityProgressSum(acts.map(function (a) { return a.tally; }));
   var mix = profileMixSum(acts.map(function (a) { return profileMix(model, a); }));
-  return '<header class="profile-band"><div class="profile-band-id"><div class="profile-monogram sm" aria-hidden="true">' + esc(model.municipality.slice(0, 2).toUpperCase()) + '</div><div><span class="eyebrow">Municipality profile · ' + esc(model.province) + '</span><h1>' + esc(model.municipality) + '</h1>' +
-    '<p class="tiny muted">' + model.barangays.length + ' monitored barangays' + (model.batch ? ' · ' + esc(/^batch/i.test(model.batch) ? model.batch : 'Batch ' + model.batch) : '') + (model.focalArea ? ' · Focal area: ' + esc(model.focalArea) : '') + ' · Pull date ' + esc(prefs().evalDate || today()) + '</p></div></div>' +
+  var pullStr = typeof pubPullDate === 'function' ? pubPullDate(model.key) : (prefs().evalDate || today());
+  var pubNote = model.published && typeof pubOfficialStamp === 'function' ? pubOfficialStamp(model.key) : null;
+  return '<header class="profile-band"><div class="profile-band-id"><div class="profile-monogram sm" aria-hidden="true">' + esc(model.municipality.slice(0, 2).toUpperCase()) + '</div><div><span class="eyebrow">' + (pubNote ? esc(pubNote.badge + ' · ' + model.province) : 'Municipality profile · ' + esc(model.province)) + '</span><h1>' + esc(model.municipality) + '</h1>' +
+    '<p class="tiny muted">' + model.barangays.length + ' monitored barangays' + (model.batch ? ' · ' + esc(/^batch/i.test(model.batch) ? model.batch : 'Batch ' + model.batch) : '') + (model.focalArea ? ' · Focal area: ' + esc(model.focalArea) : '') + ' · Pull date ' + esc(pullStr) + (pubNote ? ' · ' + esc(pubNote.scopeInfo) : '') + '</p></div></div>' +
     '<div class="profile-band-progress"><span class="eyebrow">Stage ' + PROFILE_STATE.stage + ' · all activities</span>' + profileStack(mix, { tracker: model.trackerImported, head: true }) + profileMeasures(model, totals, PROFILE_STATE.stage) + '<div class="pseq-flags">' + profileBacklogChips(model) + '</div></div></header>';
 }
 // The three municipality views as tabs, with the municipality picker (regional users only) and Print at the right.
@@ -279,10 +288,11 @@ function profileBarangayHtml(model, b) {
   if (model.trackerImported && model.movImported && b.movDue.length) flags += profileFlag('bad', b.movDue.length + ' MOV due');
   if (!flags && model.trackerImported) flags = profileFlag('ok', 'No backlog');
   var brestRow = profileIndex().barangays[b.key], brest = brestRow && brestRow.volunteers && brestRow.volunteers.BREST && brestRow.volunteers.BREST.status;
-  if (LOADED.volunteers) flags += profileFlag(brest === 'Encoded' ? 'ok' : 'warn', 'BResT: ' + (brest === 'Encoded' ? 'compliant' : brest === 'Needs fixing' ? 'needs fixing' : 'not encoded'));
+  if (typeof pubHas === 'function' ? pubHas('volunteers') : !!LOADED.volunteers) flags += profileFlag(brest === 'Encoded' ? 'ok' : 'warn', 'BResT: ' + (brest === 'Encoded' ? 'compliant' : brest === 'Needs fixing' ? 'needs fixing' : 'not encoded'));
   b.items.forEach(function (i) { if (i.row && i.row.hh && model.trackerImported && i.row.hh.status === 'below') flags += profileFlag('warn', i.act.label.replace('Barangay Assembly', 'BA') + ' quorum ' + pctText(i.row.hh.rate)); });
+  var pullStr = typeof pubPullDate === 'function' ? pubPullDate(model.key) : (prefs().evalDate || today());
   var header = '<header class="profile-band"><div class="profile-band-id"><div class="profile-monogram sm brgy" aria-hidden="true">' + esc(b.name.slice(0, 2).toUpperCase()) + '</div><div><span class="eyebrow">Barangay profile · ' + esc(model.municipality + ', ' + model.province) + '</span><h1>' + esc(b.name) + '</h1>' +
-    '<p class="tiny muted">' + (b.place.stage2Prio === true ? 'Stage 2 prioritized' : 'Not Stage 2 prioritized') + ' · ' + b.items.length + ' barangay-level activities · Pull date ' + esc(prefs().evalDate || today()) + '</p></div></div>' +
+    '<p class="tiny muted">' + (b.place.stage2Prio === true ? 'Stage 2 prioritized' : 'Not Stage 2 prioritized') + ' · ' + b.items.length + ' barangay-level activities · Pull date ' + esc(pullStr) + '</p></div></div>' +
     '<div class="profile-band-progress"><span class="eyebrow">Stage ' + PROFILE_STATE.stage + ' · this barangay</span>' + profileStack(b.mix, { tracker: model.trackerImported, head: true }) + profileMeasures(model, b.tally, PROFILE_STATE.stage) + '<div class="pseq-flags">' + flags + '</div></div></header>';
   var controls = '<div class="profile-controls">' + profileButton('profile-barangay', '← ' + model.municipality + ' activities', '') +
     '<div class="row-actions">' + (prev ? profileButton('profile-barangay', '← ' + prev.barangay, profileKey(prev)) : '') +

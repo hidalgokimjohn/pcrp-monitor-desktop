@@ -154,23 +154,20 @@ function renderTrends() {
   var u = typeof SYNC_STATE !== 'undefined' ? SYNC_STATE.user : null;
   var configured = typeof SYNC_STATE !== 'undefined' && SYNC_STATE.configured;
 
-  if (u && u.role === 'pea_mdm' && u.muniKey) TRENDS_UI.muni = u.muniKey;
-
   var header = '<div class="card" style="margin-bottom:16px"><div class="bgv-section-head" style="margin-bottom:0">' +
     '<div><span class="bgv-eyebrow bgv-eyebrow-navy">Live Monitoring · Stage ' + stage + '</span>' +
     '<h2 style="margin:4px 0 2px">Progress Trends &amp; Live Monitoring</h2>' +
-    '<div class="muted">' + (u ? 'Signed in as <strong>' + esc(u.displayName) + '</strong>' + (u.position ? ' <span class="bgv-flag bgv-flag-navy" style="margin-left:4px">' + esc(u.position) + '</span>' : '') + ' · ' + esc(u.role === 'rpmo' ? 'RPMO Region-wide' : u.muniKey || u.role) : 'Track compliance progress, burn-down, SM7 KPIs, and reporting freshness across KCIS pulls.') + '</div></div>' +
-    '<div class="row-actions" style="margin:0 0 0 auto">' +
+    '<div class="muted">' + (u ? 'Signed in as <strong>' + esc(u.displayName) + '</strong>' + (u.position ? ' <span class="bgv-flag bgv-flag-navy" style="margin-left:4px">' + esc(u.position) + '</span>' : '') + ' · ' + esc(u.role === 'rpmo' ? 'RPMO Region-wide' : u.muniKey || u.role) : 'Public read-only official Caraga progress trends, burn-down, SM7 KPIs, and submission freshness.') + '</div></div>' +
+    '<div class="row-actions" style="margin:0 0 0 auto;align-items:center">' +
+      (configured ? '<button type="button" class="bgv-arrow-link" data-act="pub-mode" data-v="published" style="margin-right:6px">Official Reports →</button>' : '') +
       (u && u.role !== 'viewer' ? '<button type="button" class="bgv-btn bgv-btn-solid" data-act="sync-publish">' + icon('upload-cloud') + ' <span>Publish Local Findings</span></button>' : '') +
-      (u ? '<button type="button" class="bgv-btn bgv-btn-subtle" data-act="trd-refresh">' + icon('rotate-ccw') + ' <span>Refresh</span></button>'
-         : configured ? '<button type="button" class="bgv-btn bgv-btn-solid" data-act="sync-open-auth">' + icon('user') + ' <span>Sign in with Google</span></button>' : '') +
+      (configured ? '<button type="button" class="bgv-btn bgv-btn-subtle" data-act="trd-refresh">' + icon('rotate-ccw') + ' <span>Refresh</span></button>' : '') +
+      (!u && configured ? '<button type="button" class="bgv-btn bgv-btn-solid" data-act="sync-open-auth">' + icon('user') + ' <span>Sign in to Publish</span></button>' : '') +
     '</div></div></div>';
 
-  // If cloud DB is not configured or user is signed out, show calm BetterGov Notice + local preview
-  if (!u) {
-    var localNote = !configured
-      ? '<div class="bgv-notice" style="margin-bottom:14px"><span class="bgv-eyebrow bgv-eyebrow-navy">Offline / Local Mode</span><p class="bgv-notice-title">Cloud sync is not configured on this instance</p><p>Set <code>DATABASE_URL</code>, <code>GOOGLE_CLIENT_ID</code>, and <code>SESSION_SECRET</code> in Vercel to enable shared live monitoring and multi-pull trends. Local offline processing works without cloud sync.</p></div>'
-      : '<div class="bgv-notice" style="margin-bottom:14px"><span class="bgv-eyebrow bgv-eyebrow-navy">Cloud Monitoring</span><p class="bgv-notice-title">Sign in to view Published Monitoring</p><p>Click <strong>Sign in with Google</strong> with your approved email to view live trends and publish your municipality’s findings. Your local offline workspace stays available anytime without signing in.</p></div>';
+  // If offline / local file:// build, show Offline notice + local workspace preview
+  if (!configured && !SYNC_STATE.trends) {
+    var localNote = '<div class="bgv-notice" style="margin-bottom:14px"><span class="bgv-eyebrow bgv-eyebrow-navy">Offline / Local Mode</span><p class="bgv-notice-title">Cloud trends are offline in this browser</p><p>Multi-pull cloud trends load automatically when opened online on the deployed portal. Local offline processing works without cloud sync.</p></div>';
     var localBundle = (typeof STATE !== 'undefined' && STATE.computed && typeof syncBuildPublishBundle === 'function')
       ? syncBuildPublishBundle({}) : null;
     var localPts = [];
@@ -192,11 +189,14 @@ function renderTrends() {
     return;
   }
 
-  // Trigger initial fetch for signed-in user when stage/filter changed or empty
+  // Trigger public read-only fetch when stage/filter changed or empty
   var td = SYNC_STATE.trends;
+  var wantKey = 'trends:' + stage + ':' + (TRENDS_UI.cutoffOnly ? '1' : '0') + ':';
   if (!td || td.stage !== stage || !!td.cutoffOnly !== !!TRENDS_UI.cutoffOnly) {
-    root.innerHTML = header + '<div class="card"><p class="muted">Loading published trends from Neon…</p></div>';
-    syncFetchTrends(stage, TRENDS_UI.cutoffOnly, u.role === 'pea_mdm' ? u.muniKey : '');
+    root.innerHTML = header + '<div class="bgv-notice"><span class="bgv-eyebrow bgv-eyebrow-navy">Published Trends</span><p class="bgv-notice-title">' + (SYNC_STATE.trendsLoading ? 'Loading published trends…' : 'Published trends ready to load') + '</p><p>Fetching multi-pull Caraga region monitoring history from Neon Postgres.</p></div>';
+    if (!SYNC_STATE.trendsLoading && SYNC_STATE.trendsReqKey !== wantKey && typeof syncFetchTrends === 'function') {
+      syncFetchTrends(stage, TRENDS_UI.cutoffOnly, '');
+    }
     return;
   }
 
@@ -206,7 +206,7 @@ function renderTrends() {
   }).join('');
 
   var controls = '<div class="toolbar-row" style="margin-bottom:14px">' +
-    (u.role !== 'pea_mdm' ? '<label class="field"><span>Area</span><select class="bgv-select" data-act="trd-muni">' + muniOpts + '</select></label>' : '') +
+    '<label class="field"><span>Area</span><select class="bgv-select" data-act="trd-muni">' + muniOpts + '</select></label>' +
     '<label class="sync-check" style="margin:0"><input type="checkbox" data-act="trd-cutoff"' + (TRENDS_UI.cutoffOnly ? ' checked' : '') + '> <span>Official Regional Cut-offs only</span></label>' +
     '<div class="row-actions" style="margin:0 0 0 auto">' +
       '<button type="button" class="bgv-btn ' + (TRENDS_UI.metric === 'progress' ? 'bgv-btn-solid' : 'bgv-btn-subtle') + '" data-act="trd-tab" data-v="progress">Compliance</button>' +
@@ -271,16 +271,14 @@ registerActions('trends.js', {
   click: function (act, v) {
     if (act === 'trd-tab') { TRENDS_UI.metric = v; renderTrends(); }
     else if (act === 'trd-refresh') {
-      var u = SYNC_STATE.user;
-      syncFetchTrends(STATE.stage || 1, TRENDS_UI.cutoffOnly, u && u.role === 'pea_mdm' ? u.muniKey : '', true);
+      syncFetchTrends(STATE.stage || 1, TRENDS_UI.cutoffOnly, '', true);
     }
   },
   change: function (act, v, el) {
     if (act === 'trd-muni') { TRENDS_UI.muni = el.value || ''; renderTrends(); }
     else if (act === 'trd-cutoff') {
       TRENDS_UI.cutoffOnly = !!el.checked;
-      var u = SYNC_STATE.user;
-      syncFetchTrends(STATE.stage || 1, TRENDS_UI.cutoffOnly, u && u.role === 'pea_mdm' ? u.muniKey : '', true);
+      syncFetchTrends(STATE.stage || 1, TRENDS_UI.cutoffOnly, '', true);
     }
   }
 });

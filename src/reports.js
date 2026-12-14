@@ -19,26 +19,49 @@ var REPORTS = [
     blurb: 'Each barangay assembly against the 70% target, by municipality or by barangay, for the area you chose.',
     need: function () {
       if (!reportsComputed()) return 'Build the findings first, on Import &amp; Data.';
-      return LOADED.activityTracker ? '' : 'Import the Activity Tracker and the BA Household Participation export.';
+      return (typeof pubHas === 'function' ? pubHas('activityTracker') : !!LOADED.activityTracker) ? '' : 'Import the Activity Tracker and the BA Household Participation export.';
     },
     open: function () { reportsGo('kpis'); kpiPrintHouseholds(); return true; } },
   { id: 'mrest', title: 'MResT checklist and KPI 1.10', where: 'KPI \u00b7 MResTs',
     blurb: 'Composition, encoding in KCIS and women\u2019s representation, one row per municipality, with what to complete.',
-    need: function () { return LOADED.mrest || LOADED.volunteers ? '' : 'Import the KCIS MResT Profile.'; },
+    need: function () {
+      var hasMr = typeof pubHas === 'function' ? (pubHas('mrest') || pubHas('volunteers')) : !!(LOADED.mrest || LOADED.volunteers);
+      return hasMr ? '' : 'Import the KCIS MResT Profile.';
+    },
     open: function () { reportsGo('kpis'); mrestPrintChecklist(); return true; } },
   { id: 'sfm', title: 'SFM narrative report', where: 'SFM \u00b7 report form',
     blurb: 'The Social Facilitation and Monitoring write-up: purpose, status of entries and the basis of the figures.',
-    need: function () { return 'Fill the report form on the SFM page, then print it, save it for Word or copy it.'; },
-    open: function () { reportsGo('sfm'); return false; } },
+    need: function () {
+      if (typeof isPublishedMode === 'function' && isPublishedMode()) {
+        return (typeof pubHas === 'function' && pubHas('sfm')) ? '' : 'No SFM summary has been published yet.';
+      }
+      return 'Fill the report form on the SFM page, then print it, save it for Word or copy it.';
+    },
+    open: function () {
+      if (typeof isPublishedMode === 'function' && isPublishedMode()) {
+        if (!(typeof pubHas === 'function' && pubHas('sfm'))) return false;
+        if (typeof SFM_UI !== 'undefined') SFM_UI.view = 'report';
+        reportsGo('sfm');
+        return true;
+      }
+      reportsGo('sfm'); return false;
+    } },
   { id: 'clearance', title: 'ACT clearance and promissory note', where: 'Clearance \u00b7 one volunteer',
     blurb: 'The clearance for one ACT member, and the note committing to finish what is lacking by a date.',
-    need: function () { return reportsClearanceReady() ? '' : 'Pick a volunteer on Clearance and generate the result first.'; },
+    need: function () {
+      if (typeof isPublishedMode === 'function' && isPublishedMode()) return 'Switch to Local Draft to generate individual ACT clearance (requires local KCIS files).';
+      return reportsClearanceReady() ? '' : 'Pick a volunteer on Clearance and generate the result first.';
+    },
     open: function () {
+      if (typeof isPublishedMode === 'function' && isPublishedMode()) return false;
       if (!reportsClearanceReady()) { reportsGo('clearance'); return false; }
       clearancePrint(); return true;
     } }
 ];
-function reportsComputed() { return typeof STATE !== 'undefined' && !!STATE.computed; }
+function reportsComputed() {
+  if (typeof pubComputed === 'function') return pubComputed();
+  return typeof STATE !== 'undefined' && !!STATE.computed;
+}
 function reportsMuniOpen() {
   return typeof PROFILE_STATE !== 'undefined' && !!PROFILE_STATE && !!(typeof profileModel === 'function' && profileModel(PROFILE_STATE.municipality));
 }
@@ -46,7 +69,8 @@ function reportsClearanceReady() { return typeof CLEARANCE_UI !== 'undefined' &&
 function reportsGo(page) { if (typeof STATE !== 'undefined' && STATE.page !== page && typeof go === 'function') go(page); }
 function renderReportsMenu() {
   var menu = document.getElementById('reports-menu'); if (!menu) return;
-  menu.innerHTML = '<div class="guide-menu-head">Reports <span>everything this tool can print or save as PDF</span></div>' +
+  var pubFlag = (typeof isPublishedMode === 'function' && isPublishedMode()) ? ' <span class="bgv-flag bgv-flag-navy" style="margin-left:6px">PUBLISHED OFFICIAL</span>' : '';
+  menu.innerHTML = '<div class="guide-menu-head">Reports' + pubFlag + ' <span>everything this tool can print or save as PDF</span></div>' +
     REPORTS.map(function (r) {
       var need = r.need();
       return '<button type="button" class="guide-menu-item reports-item' + (need ? ' is-blocked' : '') + '" role="menuitem" data-act="rep-open" data-v="' + attr(r.id) + '">' +

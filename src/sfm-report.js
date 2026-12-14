@@ -82,17 +82,21 @@ function sfmReportModel(data, o) {
         : 'No entry carries a feedback rating; satisfaction is therefore not reported, and should not be read as zero.');
       if (s.medianLag !== null) w.para('The median interval between the date of intake and the date of encoding is ' + sfmCount(s.medianLag, 'calendar day', 'calendar days') + '.');
       var months = {};
-      data.entries.forEach(function (e) {
-        if (e.intake) { var a = e.intake.slice(0, 7); (months[a] = months[a] || [0, 0])[0]++; }
-        if (e.encoded) { var b = e.encoded.slice(0, 7); (months[b] = months[b] || [0, 0])[1]++; }
-      });
+      if (data.published && data.pubMonths) {
+        months = data.pubMonths;
+      } else {
+        data.entries.forEach(function (e) {
+          if (e.intake) { var a = e.intake.slice(0, 7); (months[a] = months[a] || [0, 0])[0]++; }
+          if (e.encoded) { var b = e.encoded.slice(0, 7); (months[b] = months[b] || [0, 0])[1]++; }
+        });
+      }
       w.table(caption('Entries received and entries encoded per month. Entries encoded in a later month than they were received show the delay in encoding.'), ['Month', 'Received', 'Encoded'],
         Object.keys(months).sort().map(function (k) { return [SFM_MONTH_NAMES[+k.slice(5, 7) - 1] + ' ' + k.slice(0, 4), months[k][0], months[k][1]]; }), [1, 2]);
     });
 
     if (on('nature')) section('NATURE OF THE FEEDBACK', function (w) {
       function breakdown(field, heading, limit) {
-        var tally = sfmTally(data.entries, field), named = tally.filter(function (t) { return t[0]; }), blank = tally.filter(function (t) { return !t[0]; })[0];
+        var tally = typeof sfmDataTally === 'function' ? sfmDataTally(data, field) : sfmTally(data.entries, field), named = tally.filter(function (t) { return t[0]; }), blank = tally.filter(function (t) { return !t[0]; })[0];
         var rows = named.slice(0, limit).map(function (t) { return [t[0], t[1], sfmPct(t[1], s.total) + '%']; });
         var rest = named.slice(limit).reduce(function (x, t) { return x + t[1]; }, 0);
         if (rest) rows.push(['Others (' + (named.length - limit) + ')', rest, sfmPct(rest, s.total) + '%']);
@@ -107,10 +111,13 @@ function sfmReportModel(data, o) {
       if (subj) w.table(caption('Entries by subject of complaint.'), subj.head, subj.rows, [1, 2]);
       if (who) w.table(caption('Entries by designation of the sender.'), who.head, who.rows, [1, 2]);
       if (data.has('Sex')) {
-        var female = data.entries.filter(function (e) { return e.sex === 'female'; }).length, male = data.entries.filter(function (e) { return e.sex === 'male'; }).length, none = s.total - female - male;
+        var sexTally = typeof sfmDataTally === 'function' ? sfmDataTally(data, 'sex') : sfmTally(data.entries, 'sex');
+        var findSex = function (lbl) { var row = sexTally.filter(function (t) { return t[0].toLowerCase() === lbl; })[0]; return row ? row[1] : 0; };
+        var female = findSex('female'), male = findSex('male'), none = Math.max(0, s.total - female - male);
         w.para('Of the senders, ' + sfmNum(female) + ' ' + (female === 1 ? 'is' : 'are') + ' female and ' + sfmNum(male) + ' ' + (male === 1 ? 'is' : 'are') + ' male.' + (none ? ' The sex of the sender is not stated in ' + sfmCount(none, 'entry', 'entries') + '.' : ''));
       }
-      var filing = sfmTally(data.entries, 'filing').filter(function (t) { return t[0]; }).slice(0, 3);
+      var filingList = typeof sfmDataTally === 'function' ? sfmDataTally(data, 'filing') : sfmTally(data.entries, 'filing');
+      var filing = filingList.filter(function (t) { return t[0]; }).slice(0, 3);
       if (filing.length) w.para('By mode of filing, the entries were mostly received through ' + sfmList(filing.map(function (t) { return t[0] + ' (' + n(t[1]) + ')'; })) + '.');
     });
 
@@ -172,7 +179,7 @@ function sfmReportModel(data, o) {
   }
 
   section('BASIS OF THE FIGURES', function (w) {
-    w.para('All figures are counted from the SFM Masterlist exported from the KCIS' + (o.source ? ' (' + o.source + ')' : '') + ', as of ' + sfmLongDate(data.asOf) + ', the latest date of encoding in the file.' +
+    w.para((data.published ? 'All figures are counted from the Published Official Monitoring Database (Caraga PCRP)' : 'All figures are counted from the SFM Masterlist exported from the KCIS' + (o.source ? ' (' + o.source + ')' : '')) + ', as of ' + sfmLongDate(data.asOf) + ', the latest date of encoding in the record.' +
       (data.from || data.to ? ' The period is applied to the date of intake; an entry without a date of intake is not included.' : ''));
     w.para('An entry is counted as open when its status is not Resolved. Its age is counted in working days from the date of intake, against the entry\'s own EODB classification: three (3) working days for Simple, seven (7) for Complex and twenty (20) for Highly Technical.');
     w.para('The proportion rated satisfied counts the ratings Satisfied and Very Satisfied over the entries that carry a rating. A possible duplicate is an entry that has the same municipality, barangay, date of intake and narrative as another entry.');
@@ -271,15 +278,26 @@ function sfmReportState() {
 }
 /** The entries the report covers: the chosen area and period, inside the workspace's own scope. */
 function sfmReportData() {
-  var r = sfmReportState(), t = TABS.Raw_SFM, home = isMunicipalUser() ? homeKey() : (r.scope.indexOf('m:') === 0 ? r.scope.slice(2) : '');
-  var province = !home && r.scope.indexOf('p:') === 0 ? r.scope.slice(2) : '', munis = baselineMunis(), key = [home, province, r.from, r.to, munis.length].join('|');
-  if (SFM_REPORT_CACHE && SFM_REPORT_CACHE.table === t && SFM_REPORT_CACHE.key === key) return SFM_REPORT_CACHE.data;
+  var r = sfmReportState();
+  var home = isMunicipalUser() ? homeKey() : (r.scope.indexOf('m:') === 0 ? r.scope.slice(2) : '');
+  var province = !home && r.scope.indexOf('p:') === 0 ? r.scope.slice(2) : '';
+  if (typeof isPublishedMode === 'function' && isPublishedMode() && typeof pubSfmData === 'function') {
+    var etag = (typeof SYNC_STATE !== 'undefined' && SYNC_STATE.monitoring && SYNC_STATE.monitoring.etag) || '';
+    var cut = typeof SYNC_STATE !== 'undefined' && !!SYNC_STATE.publishedCutoffOnly;
+    var pKey = [etag, cut, home, province].join('|');
+    if (SFM_REPORT_CACHE && SFM_REPORT_CACHE.published && SFM_REPORT_CACHE.key === pKey) return SFM_REPORT_CACHE.data;
+    SFM_REPORT_CACHE = { published: true, key: pKey, data: pubSfmData({ home: home, province: province }) };
+    return SFM_REPORT_CACHE.data;
+  }
+  var t = TABS.Raw_SFM, munis = baselineMunis(), key = [home, province, r.from, r.to, munis.length].join('|');
+  if (SFM_REPORT_CACHE && !SFM_REPORT_CACHE.published && SFM_REPORT_CACHE.table === t && SFM_REPORT_CACHE.key === key) return SFM_REPORT_CACHE.data;
   SFM_REPORT_CACHE = { table: t, key: key, data: sfmBuild(t, { munis: munis, home: home, province: province, from: r.from, to: r.to, today: today() }) };
   return SFM_REPORT_CACHE.data;
 }
 function sfmReportCurrent() {
   var r = sfmReportState();
-  return sfmReportModel(sfmReportData(), { memoFor: r.memoFor, thru: r.thru, sender: r.sender, name: r.name, position: r.position, date: today(), source: LOADED.sfm ? LOADED.sfm.file : '', sections: r.sections });
+  var srcLabel = (typeof isPublishedMode === 'function' && isPublishedMode()) ? 'Published Official Monitoring Database' : (LOADED.sfm ? LOADED.sfm.file : '');
+  return sfmReportModel(sfmReportData(), { memoFor: r.memoFor, thru: r.thru, sender: r.sender, name: r.name, position: r.position, date: today(), source: srcLabel, sections: r.sections });
 }
 function sfmReportSet(key, value, soft) {
   var r = sfmReportState();
@@ -308,11 +326,14 @@ function sfmReportView(whole) {
   var periods = [['all', 'All dates in the file']].concat(sfmTally(whole.entries, 'month').filter(function (t) { return t[0]; }).map(function (t) { return t[0]; }).sort().map(function (k) { return [k, SFM_MONTH_NAMES[+k.slice(5, 7) - 1] + ' ' + k.slice(0, 4)]; }), [['custom', 'Custom dates']]);
   var text = function (key, label, hint) { return '<label class="field"><span>' + esc(label) + '</span><input type="text" data-act="sfm-rt" data-k="' + key + '" value="' + attr(r[key]) + '" placeholder="' + attr(hint) + '"></label>'; };
   var date = function (key, label) { return '<label class="field"><span>' + label + '</span><input type="date" data-act="sfm-r" data-k="' + key + '" value="' + attr(r[key]) + '"></label>'; };
+  var periodControls = whole.published
+    ? '<p class="tiny muted">Period: All dates in published snapshot.</p>'
+    : '<label class="field"><span>Period, by date of intake</span><select data-act="sfm-r" data-k="period">' + periods.map(function (o) { return movOption(o[0], o[1], r.period === o[0]); }).join('') + '</select></label>' +
+      '<div class="sfm-report-dates">' + date('from', 'From') + date('to', 'To') + '</div>';
   return '<div class="sfm-report"><aside class="sfm-report-side" aria-label="Report settings">' +
     '<h2>Report settings</h2>' +
     (whole.home ? '<p class="tiny muted">Coverage: ' + esc(homeLabel()) + '</p>' : '<label class="field"><span>Coverage</span><select data-act="sfm-r" data-k="scope">' + scope.map(function (o) { return movOption(o[0], o[1], r.scope === o[0]); }).join('') + '</select></label>') +
-    '<label class="field"><span>Period, by date of intake</span><select data-act="sfm-r" data-k="period">' + periods.map(function (o) { return movOption(o[0], o[1], r.period === o[0]); }).join('') + '</select></label>' +
-    '<div class="sfm-report-dates">' + date('from', 'From') + date('to', 'To') + '</div>' +
+    periodControls +
     '<p class="sfm-report-n"><b>' + n(data.summary.total) + '</b> ' + (data.summary.total === 1 ? 'entry' : 'entries') + ' covered</p>' +
     '<h3>Address block</h3>' + text('memoFor', 'For', 'Name and position of the addressee') + text('thru', 'Thru (optional)', 'Leave blank to omit') + text('sender', 'From', 'Office or officer sending') +
     text('name', 'Submitted by', 'Name') + text('position', 'Position', 'Position or designation') +

@@ -188,6 +188,7 @@ const html = tpl
   .replace('/*@@SFM@@*/', () => ['sfm.js', 'sfm-report.js'].map(readSrc).join('\n'))
   .replace('/*@@REPORTS@@*/', () => readSrc('reports.js'))
   .replace('/*@@SYNC@@*/', () => readSrc('sync.js'))
+  .replace('/*@@PUBLISHED@@*/', () => readSrc('published.js'))
   .replace('/*@@TRENDS@@*/', () => readSrc('trends.js'))
   .replace('/*@@TRACKER@@*/', () => readSrc('activity-tracker.js'))
   .replace('/*@@HEALTH@@*/', () => safe(script('JS_Health.html')))

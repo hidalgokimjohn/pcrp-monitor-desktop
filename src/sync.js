@@ -14,6 +14,10 @@ var SYNC_STATE = {
   user: null,             // { id, email, displayName, role, muniKey }
   busy: false,
   mode: 'local',          // 'local' | 'published'
+  publishedCutoffOnly: false,
+  monitoringLoading: false,
+  trendsLoading: false,
+  trendsReqKey: '',
   monitoring: null,       // { etag, fetchedAt, scope, snapshots }
   trends: null,           // { etag, stage, cutoffOnly, scope, points, freshness }
   dryRun: null,           // last dry-run response
@@ -236,9 +240,10 @@ function syncBuildPublishBundle(opts) {
   });
 
   var munis = typeof baselineMunis === 'function' ? baselineMunis() : [];
+  var isLocalMuniScope = typeof userRole === 'function' ? (userRole() !== 'rpmo') : (typeof isMunicipalUser === 'function' && isMunicipalUser());
   if (o.muniKey) {
     munis = munis.filter(function (m) { return (m.province + '|' + m.municipality) === o.muniKey; });
-  } else if (typeof isMunicipalUser === 'function' && isMunicipalUser() && typeof homeKey === 'function' && homeKey()) {
+  } else if (isLocalMuniScope && typeof homeKey === 'function' && homeKey()) {
     var hk = homeKey();
     munis = munis.filter(function (m) { return (m.province + '|' + m.municipality) === hk; });
   }
@@ -281,6 +286,9 @@ function syncBuildPublishBundle(opts) {
         gaps: extras.sfmGaps
       } : null
     };
+    if (typeof pubBuildOfficialPayload === 'function') {
+      payload.official = pubBuildOfficialPayload(m, model, extras, exportKinds);
+    }
 
     built.push({
       muniKey: mKey,
@@ -328,6 +336,14 @@ function syncCollectComplianceRecords(allowedMuniKey) {
 
 // ---- Cloud session, Google Sign-In & data fetches ---------------------------
 
+function syncHasOfficialUrlParam() {
+  try {
+    if (typeof window === 'undefined' || !window.location || !window.location.search) return false;
+    var p = new URLSearchParams(window.location.search);
+    return p.get('view') === 'official' || p.get('mode') === 'published';
+  } catch (e) { return false; }
+}
+
 function syncInit() {
   // Bind backdrop click to close dialog (BetterGov ReportHotlineModal pattern)
   var dlg = syncDialogEl();
@@ -355,7 +371,19 @@ function syncInit() {
     SYNC_STATE.googleClientId = (data && data.googleClientId) || '';
     SYNC_STATE.user = (data && data.user) || null;
     syncRenderHeader();
-    if (typeof STATE !== 'undefined' && STATE.page === 'trends' && typeof renderTrends === 'function') {
+
+    if (SYNC_STATE.configured && syncHasOfficialUrlParam()) {
+      var qp = new URLSearchParams(window.location.search);
+      var allowedPages = ['profile', 'kpis', 'trends', 'mrest', 'sfm'];
+      var reqPage = qp.get('page') || '';
+      var targetPage = allowedPages.indexOf(reqPage) !== -1 ? reqPage : 'profile';
+      syncSetMode('published', {
+        page: targetPage,
+        cutoff: qp.get('cutoff') === '1',
+        stage: qp.get('stage') || '',
+        muni: qp.get('muni') || ''
+      });
+    } else if (typeof STATE !== 'undefined' && STATE.page === 'trends' && typeof renderTrends === 'function') {
       renderTrends();
     }
   }).catch(function () {
@@ -423,18 +451,38 @@ function syncLogout() {
 }
 
 function syncFetchMonitoring(force) {
-  if (!SYNC_STATE.user || !syncCanReachApi()) return Promise.resolve(SYNC_STATE.monitoring);
   var cached = syncCacheRead('monitoring');
+  if (!syncCanReachApi() || !SYNC_STATE.configured) {
+    if (cached && !SYNC_STATE.monitoring) SYNC_STATE.monitoring = cached;
+    return Promise.resolve(SYNC_STATE.monitoring);
+  }
   var headers = {};
   if (!force && cached && cached.etag) headers['If-None-Match'] = cached.etag;
-  return syncApi('/api/monitoring', { headers: headers }).then(function (res) {
+  SYNC_STATE.monitoringLoading = true;
+  if (typeof pubRenderModeBar === 'function' && typeof isPublishedMode === 'function' && isPublishedMode()) pubRenderModeBar();
+  return syncApi('/api/monitoring' + (force ? '?fresh=1' : ''), { headers: headers }).then(function (res) {
+    SYNC_STATE.monitoringLoading = false;
     if (res && res.notModified && cached) {
       SYNC_STATE.monitoring = cached;
-      return cached;
+    } else {
+      SYNC_STATE.monitoring = res;
+      syncCacheWrite('monitoring', res);
     }
-    SYNC_STATE.monitoring = res;
-    syncCacheWrite('monitoring', res);
-    return res;
+    if (typeof pubInvalidate === 'function') pubInvalidate();
+    if (typeof pubRenderModeBar === 'function') pubRenderModeBar();
+    if (typeof isPublishedMode === 'function' && isPublishedMode()) {
+      if (typeof setTabsEnabled === 'function') setTabsEnabled(true);
+      if (typeof updateTabBadges === 'function') updateTabBadges();
+      if (typeof renderPage === 'function') renderPage();
+    }
+    return SYNC_STATE.monitoring;
+  }).catch(function (err) {
+    SYNC_STATE.monitoringLoading = false;
+    if (cached && !SYNC_STATE.monitoring) SYNC_STATE.monitoring = cached;
+    if (typeof pubRenderModeBar === 'function') pubRenderModeBar();
+    if (force && typeof toast === 'function') toast((err && err.message) || 'Could not load published data.');
+    if (typeof isPublishedMode === 'function' && isPublishedMode() && typeof renderPage === 'function') renderPage();
+    return SYNC_STATE.monitoring;
   });
 }
 
@@ -442,29 +490,94 @@ function syncFetchTrends(stage, cutoffOnly, muniKey, force) {
   var st = stage || 1;
   var key = 'trends:' + st + ':' + (cutoffOnly ? '1' : '0') + ':' + (muniKey || '');
   var cached = syncCacheRead(key);
-  if (!SYNC_STATE.user || !syncCanReachApi()) {
+  SYNC_STATE.trendsReqKey = key;
+  if (!syncCanReachApi() || !SYNC_STATE.configured) {
     SYNC_STATE.trends = cached;
     if (typeof renderTrends === 'function') renderTrends();
     return Promise.resolve(cached);
   }
   var headers = {};
   if (!force && cached && cached.etag) headers['If-None-Match'] = cached.etag;
-  var qs = '?stage=' + encodeURIComponent(st) + (cutoffOnly ? '&cutoffOnly=1' : '') + (muniKey ? '&muni=' + encodeURIComponent(muniKey) : '');
+  SYNC_STATE.trendsLoading = true;
+  var qs = '?stage=' + encodeURIComponent(st) + (cutoffOnly ? '&cutoffOnly=1' : '') + (muniKey ? '&muni=' + encodeURIComponent(muniKey) : '') + (force ? '&fresh=1' : '');
   return syncApi('/api/trends' + qs, { headers: headers }).then(function (res) {
+    SYNC_STATE.trendsLoading = false;
     if (res && res.notModified && cached) {
       SYNC_STATE.trends = cached;
     } else {
-      SYNC_STATE.trends = res;
-      syncCacheWrite(key, res);
+      var normalized = Object.assign({ stage: st, cutoffOnly: !!cutoffOnly, points: [], freshness: [] }, res || {});
+      SYNC_STATE.trends = normalized;
+      syncCacheWrite(key, normalized);
     }
     if (typeof renderTrends === 'function') renderTrends();
     return SYNC_STATE.trends;
   }).catch(function (err) {
+    SYNC_STATE.trendsLoading = false;
     if (cached) SYNC_STATE.trends = cached;
     if (typeof toast === 'function') toast(err.message || 'Could not refresh trends.');
     if (typeof renderTrends === 'function') renderTrends();
     return SYNC_STATE.trends;
   });
+}
+
+function syncSetMode(mode, opts) {
+  var o = opts || {};
+  var target = mode === 'published' ? 'published' : 'local';
+  if (target === 'published' && !SYNC_STATE.configured) {
+    if (typeof toast === 'function') toast('Cloud official monitoring is only available on the web deployment.');
+    return;
+  }
+  if (typeof syncCloseDialog === 'function') syncCloseDialog();
+  if (typeof profileClosePanel === 'function') profileClosePanel(true);
+
+  SYNC_STATE.mode = target;
+  if (o.cutoff !== undefined) SYNC_STATE.publishedCutoffOnly = !!o.cutoff;
+  if (o.stage && typeof STATE !== 'undefined') {
+    var st = Math.min(3, Math.max(1, Number(o.stage) || 1));
+    STATE.stage = st;
+    if (typeof PROFILE_STATE !== 'undefined') PROFILE_STATE.stage = st;
+    if (typeof KPI_UI !== 'undefined') KPI_UI.stage = st;
+  }
+  if (o.muni !== undefined && typeof PROFILE_STATE !== 'undefined') {
+    PROFILE_STATE.municipality = o.muni || '';
+  }
+
+  try {
+    if (typeof window !== 'undefined' && window.history && window.history.replaceState && window.location) {
+      var u = new URL(window.location.href);
+      if (target === 'published') u.searchParams.set('view', 'official');
+      else {
+        u.searchParams.delete('view');
+        u.searchParams.delete('mode');
+        u.searchParams.delete('page');
+        u.searchParams.delete('cutoff');
+        u.searchParams.delete('muni');
+      }
+      window.history.replaceState({}, '', u.pathname + (u.search ? u.search : '') + (u.hash || ''));
+    }
+  } catch (e) {}
+
+  if (typeof pubInvalidate === 'function') pubInvalidate();
+  syncRenderHeader();
+  if (typeof pubRenderModeBar === 'function') pubRenderModeBar();
+  if (typeof setTabsEnabled === 'function') setTabsEnabled(target === 'published' || !!(typeof STATE !== 'undefined' && STATE.computed) || !!(typeof LOADED !== 'undefined' && LOADED.sfm));
+  if (typeof updateTabBadges === 'function') updateTabBadges();
+
+  if (target === 'published') {
+    var localOnly = ['settings', 'import', 'volunteers', 'brest', 'cspmc', 'clearance', 'health', 'verify'];
+    var nextPage = o.page || (typeof STATE !== 'undefined' && localOnly.indexOf(STATE.page) === -1 ? STATE.page : 'profile');
+    if (typeof go === 'function') go(nextPage);
+    if (!SYNC_STATE.monitoring || o.fresh) syncFetchMonitoring(!!o.fresh);
+  } else if (!o.silent) {
+    var curPage = typeof STATE !== 'undefined' ? STATE.page : 'settings';
+    var hasComp = typeof STATE !== 'undefined' && !!STATE.computed;
+    var hasSfm = typeof LOADED !== 'undefined' && !!LOADED.sfm;
+    if (!hasComp && (curPage === 'sfm' ? !hasSfm : curPage !== 'settings' && curPage !== 'trends')) {
+      if (typeof go === 'function') go('settings');
+    } else if (typeof renderPage === 'function') {
+      renderPage();
+    }
+  }
 }
 
 // ---- Publish modal (pre-flight dry-run + commit) ----------------------------
@@ -538,6 +651,7 @@ function syncConfirmPublish() {
     if (c.override) parts.push(c.override + ' overridden');
     if (c.skip) parts.push(c.skip + ' kept newer');
     if (typeof toast === 'function') toast('Published to monitoring: ' + (parts.join(', ') || 'done') + '.');
+    syncFetchMonitoring(true);
     if (typeof STATE !== 'undefined' && STATE.page === 'trends') {
       syncFetchTrends(STATE.stage || 1, false, '', true);
     }
@@ -582,9 +696,17 @@ function syncRenderHeader() {
     return;
   }
   wrap.hidden = false;
+  var pubOn = SYNC_STATE.mode === 'published';
+  var modeSwitch =
+    '<div class="pub-mode-switch" role="group" aria-label="Data source">' +
+      '<button type="button" data-act="pub-mode" data-v="local" aria-pressed="' + (!pubOn) + '" title="Work offline with KCIS exports on this PC">Local Draft</button>' +
+      '<button type="button" data-act="pub-mode" data-v="published" aria-pressed="' + (pubOn) + '" title="View and print official published Caraga monitoring data">Published Official</button>' +
+    '</div>';
+
   var u = SYNC_STATE.user;
   if (!u) {
-    wrap.innerHTML = '<button class="bgv-btn bgv-btn-ghost" type="button" data-act="sync-open-auth" title="Sign in with your approved Google account to publish or view live monitoring">' +
+    wrap.innerHTML = modeSwitch +
+      '<button class="bgv-btn bgv-btn-ghost" type="button" data-act="sync-open-auth" title="Sign in with your approved Google account to publish updates">' +
       icon('user') + ' <span>Sign in</span></button>';
     return;
   }
@@ -592,7 +714,7 @@ function syncRenderHeader() {
   var firstName = (u.displayName || u.email).split(' ')[0];
   var subTag = u.position || (u.role === 'rpmo' ? 'RPMO' : (u.muniKey ? u.muniKey.split('|')[1] : u.role));
   var tip = [u.displayName, u.position, u.email, syncRoleLabel(u.role)].filter(Boolean).join(' · ');
-  wrap.innerHTML =
+  wrap.innerHTML = modeSwitch +
     (canPub ? '<button class="bgv-btn bgv-btn-ghost" type="button" data-act="sync-publish" title="Publish your local findings to the shared monitoring database">' +
       icon('upload-cloud') + ' <span>Publish</span></button>' : '') +
     '<button class="btn ghost sync-account-btn" type="button" data-act="sync-open-auth" title="' + attr(tip) + '">' +
@@ -620,14 +742,15 @@ function syncRenderAuthDialog() {
     body.innerHTML =
       '<div class="sync-dlg-head"><div>' +
         '<span class="bgv-eyebrow bgv-eyebrow-navy">KALAHI-CIDSS PCRP · CLOUD SYNC</span>' +
-        '<h2>Sign in to Cloud Monitoring</h2>' +
-        '<div class="tiny">Offline local processing never requires sign-in. Sign in with your approved Google account to publish findings or view live regional trends.</div>' +
+        '<h2>Sign in to Publish</h2>' +
+        '<div class="tiny">Viewing <strong>Published Official Reports</strong> and <strong>Trends</strong> is open without sign-in. Sign in with your approved Google account to publish municipality or regional updates to the database.</div>' +
       '</div><button class="btn ghost icon-btn" type="button" data-act="sync-close" aria-label="Close">' + icon('x') + '</button></div>' +
       '<div class="sync-dlg-body">' +
         (SYNC_STATE.lastError ? '<div class="msg bad" style="margin:0 0 14px">' + esc(SYNC_STATE.lastError) + '</div>' : '') +
         '<div id="sync-gsi-btn" class="sync-gsi-slot"></div>' +
         '<div class="bgv-notice"><span class="bgv-eyebrow bgv-eyebrow-navy">Data Privacy · Basic OIDC</span>' +
-        '<p>Only your verified email, display name, and profile photo (basic Google sign-in) are checked against the RPMO allowlist. No Drive or Gmail permissions are requested.</p></div>' +
+        '<p>Only your verified email, display name, and profile photo (basic Google sign-in) are checked against the RPMO allowlist. No Drive or Gmail permissions are requested.</p>' +
+        '<div style="margin-top:10px"><button type="button" class="bgv-arrow-link" data-act="pub-mode" data-v="published">Browse Published Official Reports without signing in →</button></div></div>' +
       '</div>';
     if (!dlg.open) dlg.showModal();
     if (SYNC_STATE.googleClientId) {
@@ -694,6 +817,7 @@ function syncRenderAuthDialog() {
       '<div class="sync-account-actions">' +
         (u.role !== 'viewer' ? '<button type="button" class="bgv-btn bgv-btn-solid" data-act="sync-publish">' + icon('upload-cloud') + ' <span>Publish Findings</span></button>' : '') +
         (u.role === 'rpmo' ? '<button type="button" class="bgv-btn bgv-btn-subtle" data-act="sync-admin-open">' + icon('users') + ' <span>Manage Allowlist</span></button>' : '') +
+        '<button type="button" class="bgv-arrow-link" data-act="pub-mode" data-v="published">Official Reports →</button>' +
         '<button type="button" class="bgv-arrow-link" data-act="sync-open-trends">View Trends →</button>' +
       '</div>' +
       '<button type="button" class="bgv-btn bgv-btn-danger" data-act="sync-logout">Sign Out</button>' +

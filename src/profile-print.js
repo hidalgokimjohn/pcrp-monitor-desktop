@@ -78,7 +78,9 @@ function profileDirCompactBlocks(items, settings, format) {
 }
 /** Cross-stage regional model: evaluates each chosen stage and combines them cleanly per municipality and for the region. */
 function profileDirMultiModel(stages) {
-  var tracker = !!LOADED.activityTracker, movsLoaded = !!LOADED.movs, volsLoaded = !!LOADED.volunteers;
+  var tracker = typeof pubHas === 'function' ? pubHas('activityTracker') : !!LOADED.activityTracker;
+  var movsLoaded = typeof pubHas === 'function' ? pubHas('movs') : !!LOADED.movs;
+  var volsLoaded = typeof pubHas === 'function' ? pubHas('volunteers') : !!LOADED.volunteers;
   var perStage = stages.map(function (st) {
     return profileWithStage(st, function () {
       var src = profileDirMatrixRows(), mx = profileDirMatrixModel(src.rows, src.all);
@@ -186,14 +188,16 @@ function profileDirMatrixReportHtml(settings) {
   function tone(x) { var c = profileDirMatrixCss(x); return c === 'pdm-low' ? 'prep-neg' : c === 'pdm-mid' ? 'prep-warn' : ''; }
   function cell(x, extra) { return '<td class="' + profileDirMatrixCss(x) + (extra || '') + '">' + profileDirMatrixText(x, format) + '</td>'; }
   var filtered = !mm.whole;
+  var stamp = typeof pubOfficialStamp === 'function' ? pubOfficialStamp('') : null;
+  var pullStr = typeof pubPullDate === 'function' ? pubPullDate('') : (prefs().evalDate || today());
   var meta = [stageLabel, layoutLabel,
     filtered ? n(mm.lines ? mm.lines.length : 0) + ' of ' + n(mm.allCount) + ' municipalities matching “' + esc(PROFILE_DIR.search) + '”' : n(mm.allCount) + ' municipalities',
     mm.show === 'behind' && !mm.empty ? 'Below 100% only: ' + n(mm.shown.length) : '',
     esc(PROFILE_MATRIX_ORDERS[mm.sort || 'high']),
     format === 'pct' ? 'Values as percentages' : 'Values as done/target',
-    'Pull date ' + esc(prefs().evalDate || today()), 'Printed ' + esc(today())].filter(Boolean).join(' · ');
-  var head = '<header class="prep-head"><div><p class="prep-eyebrow">PCRP · KALAHI-CIDSS · ' + esc(stageLabel) + ' activity &amp; MOV checklist</p><h1>Activity &amp; MOV checklist</h1><p class="prep-meta">' + meta + '</p></div>' +
-    '<div class="prep-sources"><p' + (mm.tracker ? '' : ' class="prep-muted"') + '>Activity Tracker · ' + (mm.tracker ? 'imported' : 'not imported') + '</p><p' + (mm.movsLoaded ? '' : ' class="prep-muted"') + '>MOV attachments · ' + (mm.movsLoaded ? 'imported' : 'not imported') + '</p><p' + (mm.volsLoaded ? '' : ' class="prep-muted"') + '>Volunteer List · ' + (mm.volsLoaded ? 'imported' : 'not imported') + '</p></div></header>';
+    'Pull date ' + esc(pullStr), 'Printed ' + esc(today())].filter(Boolean).join(' · ');
+  var head = '<header class="prep-head"><div><p class="prep-eyebrow">' + (stamp ? '<span class="prep-official-flag">' + esc(stamp.badge) + '</span> ' : '') + 'PCRP · KALAHI-CIDSS · ' + esc(stageLabel) + ' activity &amp; MOV checklist</p><h1>Activity &amp; MOV checklist</h1><p class="prep-meta">' + meta + '</p></div>' +
+    '<div class="prep-sources">' + (stamp ? stamp.sourcesHtml : '<p' + (mm.tracker ? '' : ' class="prep-muted"') + '>Activity Tracker · ' + (mm.tracker ? 'imported' : 'not imported') + '</p><p' + (mm.movsLoaded ? '' : ' class="prep-muted"') + '>MOV attachments · ' + (mm.movsLoaded ? 'imported' : 'not imported') + '</p><p' + (mm.volsLoaded ? '' : ' class="prep-muted"') + '>Volunteer List · ' + (mm.volsLoaded ? 'imported' : 'not imported') + '</p>') + '</div></header>';
   var overallNote = multi ? 'Weighted average of ' + stageLabel + ' overall rates by activity targets' : profileDirAvgNote(mm.region.overall);
   var foot = '<footer class="prep-foot"><span>Fully complete counts a target only when it is encoded, has attendees, has every required MOV attached and (once the Volunteer List is imported) has its required volunteer teams encoded in KCIS — the same rule as PEA Clearance. ' +
     (multi ? 'Combined Overall weights each stage\u2019s overall rate by its activity targets; totals add counts and targets.' : 'Overall averages Encoded, With attendees, MOVs and CV rates across ' + esc(stageLabel.toLowerCase()) + '; totals add counts and targets.') +
@@ -334,7 +338,11 @@ function profileDirStageBlockSections(mx, stage, settings, format, breakFirst) {
 function profileDirSingleStageReportHtml(settings, stage) {
   return profileWithStage(stage, function () {
     var src = profileDirMatrixRows(), mx = profileDirMatrixModel(src.rows, src.all), format = PROFILE_DIR.format === 'pct' ? 'pct' : 'frac';
-    var tracker = !!LOADED.activityTracker, movsLoaded = !!LOADED.movs, volsLoaded = !!LOADED.volunteers;
+    var tracker = typeof pubHas === 'function' ? pubHas('activityTracker') : !!LOADED.activityTracker;
+    var movsLoaded = typeof pubHas === 'function' ? pubHas('movs') : !!LOADED.movs;
+    var volsLoaded = typeof pubHas === 'function' ? pubHas('volunteers') : !!LOADED.volunteers;
+    var stamp = typeof pubOfficialStamp === 'function' ? pubOfficialStamp('') : null;
+    var pullStr = typeof pubPullDate === 'function' ? pubPullDate('') : (prefs().evalDate || today());
     function pct(x) { return x && x.assessed && (x.rate !== undefined ? x.rate !== null : x.t > 0) ? Math.round((x.rate !== undefined ? x.rate : x.v / x.t) * 100) + '%' : '—'; }
     function tone(x) { var c = profileDirMatrixCss(x); return c === 'pdm-low' ? 'prep-neg' : c === 'pdm-mid' ? 'prep-warn' : ''; }
     var filtered = src.rows.length !== src.all.length;
@@ -343,9 +351,9 @@ function profileDirSingleStageReportHtml(settings, stage) {
       mx.show === 'behind' && !mx.empty ? 'Below 100% only: ' + n(mx.shown.length) : '',
       esc(PROFILE_MATRIX_ORDERS[mx.sort || 'high']),
       format === 'pct' ? 'Values as percentages' : 'Values as done/target',
-      'Pull date ' + esc(prefs().evalDate || today()), 'Printed ' + esc(today())].filter(Boolean).join(' · ');
-    var head = '<header class="prep-head"><div><p class="prep-eyebrow">PCRP · KALAHI-CIDSS · Stage ' + stage + ' activity &amp; MOV checklist</p><h1>Activity &amp; MOV checklist</h1><p class="prep-meta">' + meta + '</p></div>' +
-      '<div class="prep-sources"><p' + (tracker ? '' : ' class="prep-muted"') + '>Activity Tracker · ' + (tracker ? 'imported' : 'not imported') + '</p><p' + (movsLoaded ? '' : ' class="prep-muted"') + '>MOV attachments · ' + (movsLoaded ? 'imported' : 'not imported') + '</p><p' + (volsLoaded ? '' : ' class="prep-muted"') + '>Volunteer List · ' + (volsLoaded ? 'imported' : 'not imported') + '</p></div></header>';
+      'Pull date ' + esc(pullStr), 'Printed ' + esc(today())].filter(Boolean).join(' · ');
+    var head = '<header class="prep-head"><div><p class="prep-eyebrow">' + (stamp ? '<span class="prep-official-flag">' + esc(stamp.badge) + '</span> ' : '') + 'PCRP · KALAHI-CIDSS · Stage ' + stage + ' activity &amp; MOV checklist</p><h1>Activity &amp; MOV checklist</h1><p class="prep-meta">' + meta + '</p></div>' +
+      '<div class="prep-sources">' + (stamp ? stamp.sourcesHtml : '<p' + (tracker ? '' : ' class="prep-muted"') + '>Activity Tracker · ' + (tracker ? 'imported' : 'not imported') + '</p><p' + (movsLoaded ? '' : ' class="prep-muted"') + '>MOV attachments · ' + (movsLoaded ? 'imported' : 'not imported') + '</p><p' + (volsLoaded ? '' : ' class="prep-muted"') + '>Volunteer List · ' + (volsLoaded ? 'imported' : 'not imported') + '</p>') + '</div></header>';
     var foot = '<footer class="prep-foot"><span>Fully complete counts a target only when it is encoded, has attendees, has every required MOV attached and (once the Volunteer List is imported) has its required volunteer teams encoded in KCIS — the same rule as PEA Clearance, so it means the same for every municipality and can be compared. Overall is the average of the rates beside it and gives partial credit. Enc (Encoded) and Att (With attendees) count against each activity’s target: its barangays, or the municipality for municipal activities. MOV counts the required MOV forms submitted. MResT, BResT, SFMSC and CV (the 2nd BA CSPMC and sub-committees) count the volunteer teams with members encoded in KCIS. Overall averages a municipality’s Encoded, With attendees, MOVs and CV rates; totals add counts and targets.</span><span class="prep-foot-id">PCRP Activity &amp; MOV checklist · Stage ' + stage + '</span></footer>';
     if (!mx.cols.length) return '<article class="prep">' + head + '<p>No activities are configured for this stage.</p>' + foot + '</article>';
     if (mx.empty) return '<article class="prep">' + head + '<p>No municipalities match “' + esc(PROFILE_DIR.search) + '”.</p>' + foot + '</article>';
@@ -364,7 +372,7 @@ function profileDirSingleStageReportHtml(settings, stage) {
 }
 /** The checklist's headline figures for the email message. */
 function profileDirMatrixEmailSummary(settings) {
-  if (!LOADED.activityTracker) return ['Activity Tracker not imported: the checklist is not assessed.'];
+  if (!(typeof pubHas === 'function' ? pubHas('activityTracker') : !!LOADED.activityTracker)) return ['Activity Tracker not imported: the checklist is not assessed.'];
   var stages = profilePrintStages(settings && settings.stages);
   function pct(x) { return x && x.assessed && (x.rate !== undefined ? x.rate !== null : x.t > 0) ? Math.round((x.rate !== undefined ? x.rate : x.v / x.t) * 100) + '%' : 'not assessed'; }
   if (stages.length > 1) {
@@ -400,7 +408,7 @@ function profileDirMatrixPrint() {
     prefKey: PROFILE_MATRIX_PRINT.prefKey, orient: PROFILE_MATRIX_PRINT.orient,
     extras: profilePrintStageExtras(stage, true),
     render: function (s) { return profileDirMatrixReportHtml(s); },
-    title: function (s) { return 'PCRP Activity and MOV Checklist - ' + (filtered ? PROFILE_DIR.search : 'Region') + ' - ' + profilePrintStageLabel(profilePrintStages(s && s.stages)) + ' - ' + (prefs().evalDate || today()); },
+    title: function (s) { return 'PCRP Activity and MOV Checklist - ' + (filtered ? PROFILE_DIR.search : 'Region') + ' - ' + profilePrintStageLabel(profilePrintStages(s && s.stages)) + ' - ' + (typeof pubPullDate === 'function' ? pubPullDate('') : (prefs().evalDate || today())); },
     summary: function (s) { return profileDirMatrixEmailSummary(s); }
   });
 }
@@ -595,26 +603,29 @@ function profileReportHtml(model, settings) {
     if (low.length) parts.push('<b class="prep-warn">Quorum &lt;70%:</b> ' + low.join(', '));
     return parts.length ? '<li><strong>' + esc(p.barangay) + '</strong> — ' + parts.join('; ') + '</li>' : '';
   }).join('');
+  var stamp = model.published && typeof pubOfficialStamp === 'function' ? pubOfficialStamp(model.key) : null;
+  var pullStr = typeof pubPullDate === 'function' ? pubPullDate(model.key) : (prefs().evalDate || today());
   var metaBits = [
     model.barangays.length + ' monitored barangays',
     model.batch ? esc(/^batch/i.test(model.batch) ? model.batch : 'Batch ' + model.batch) : '',
     model.focalArea ? 'Focal area: ' + esc(model.focalArea) : '',
     layout === 'summary' ? 'Summary only' : '',
-    'Pull date ' + esc(prefs().evalDate || today()),
+    'Pull date ' + esc(pullStr),
     'Printed ' + esc(today())
   ].filter(Boolean).join(' · ');
   var stageStrip = multi ? '<section class="prep-strip">' + seqGroups.map(function (g) {
     return profileReportCell('Stage ' + g.stage + ' complete', tracker ? profilePct(g.mix.complete, g.mix.total) : '—',
       tracker ? n(g.mix.complete) + ' of ' + n(g.mix.total) + ' · ' + esc(PROFILE_STAGE_NAMES[g.stage] || '') : 'Not assessed');
   }).join('') + '</section>' : '';
+  var volsLoaded = typeof pubHas === 'function' ? pubHas('volunteers') : !!LOADED.volunteers;
   return '<article class="prep">' +
     '<header class="prep-head">' +
       '<div>' +
-        '<p class="prep-eyebrow">PCRP · KALAHI-CIDSS · ' + esc(stageLabel) + ' monitoring report</p>' +
+        '<p class="prep-eyebrow">' + (stamp ? '<span class="prep-official-flag">' + esc(stamp.badge) + '</span> ' : '') + 'PCRP · KALAHI-CIDSS · ' + esc(stageLabel) + ' monitoring report</p>' +
         '<h1>' + esc(model.municipality) + ', ' + esc(model.province) + '</h1>' +
         '<p class="prep-meta">' + metaBits + '</p>' +
       '</div>' +
-      '<div class="prep-sources">' + src('Activity Tracker', tracker) + src('MOV attachments', model.movImported) + src('Volunteer List', !!LOADED.volunteers) + '</div>' +
+      '<div class="prep-sources">' + (stamp ? stamp.sourcesHtml : src('Activity Tracker', tracker) + src('MOV attachments', model.movImported) + src('Volunteer List', volsLoaded)) + '</div>' +
     '</header>' +
     '<div class="prep-progress">' + profileStack(mix, { tracker: tracker, legend: true }) + '</div>' +
     '<section class="prep-strip">' +
@@ -693,7 +704,7 @@ function profilePrintReport() {
     label: function (s) { return model.municipality + ', ' + model.province + ' · ' + profilePrintStageLabel(profilePrintStages(s && s.stages)); },
     extras: profilePrintStageExtras(stage, false),
     render: function (s) { return profileReportHtml(model, s); },
-    title: function (s) { return 'PCRP Monitoring Report - ' + model.municipality + ', ' + model.province + ' - ' + profilePrintStageLabel(profilePrintStages(s && s.stages)) + ' - ' + (prefs().evalDate || today()); },
+    title: function (s) { return 'PCRP Monitoring Report - ' + model.municipality + ', ' + model.province + ' - ' + profilePrintStageLabel(profilePrintStages(s && s.stages)) + ' - ' + (typeof pubPullDate === 'function' ? pubPullDate(model.key) : (prefs().evalDate || today())); },
     summary: function (s) { return profileEmailSummary(model, stage, s); }
   });
 }
@@ -724,7 +735,7 @@ function profileEmailParts(doc, settings) {
   var s = settings || (PROFILE_PREVIEW && PROFILE_PREVIEW.settings) || null;
   var title = profileFileName(profileDocText(doc.title, s) || profileDocText(doc.label, s)), lines = doc.summary ? doc.summary(s) : [];
   var body = 'Good day,\n\nPlease find attached the ' + title + '.' + (lines.length ? '\n\n' + lines.join('\n') : '') +
-    '\n\nPull date: ' + (prefs().evalDate || today()) + '. Prepared with the PCRP Monitor.\n\nThank you.';
+    '\n\nPull date: ' + (typeof pubPullDate === 'function' ? pubPullDate('') : (prefs().evalDate || today())) + (typeof isPublishedMode === 'function' && isPublishedMode() ? '. Source: Caraga PCRP Published Official Monitoring Database.' : '. Prepared with the PCRP Monitor.') + '\n\nThank you.';
   return { subject: title, body: body, file: title + '.pdf',
     mailto: 'mailto:?subject=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(body),
     gmail: 'https://mail.google.com/mail/?view=cm&fs=1&su=' + encodeURIComponent(title) + '&body=' + encodeURIComponent(body) };

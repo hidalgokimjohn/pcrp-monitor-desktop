@@ -36,7 +36,10 @@ function profileDirectorySort(rows, sort, dir) {
   });
 }
 function profileDirectoryHtml() {
-  var stage = PROFILE_STATE.stage, q = normSearch(PROFILE_DIR.search), tracker = !!LOADED.activityTracker;
+  if (typeof isPublishedMode === 'function' && isPublishedMode() && typeof pubSnapshots === 'function' && !pubSnapshots().length && typeof pubEmptyNoticeHtml === 'function') {
+    return pubEmptyNoticeHtml('Municipality Profile');
+  }
+  var stage = PROFILE_STATE.stage, q = normSearch(PROFILE_DIR.search), tracker = typeof pubHas === 'function' ? pubHas('activityTracker') : !!LOADED.activityTracker;
   var all = profileDirectoryRows(), movs = all.length && all[0].model.movImported && movStageAssessed(stage);
   var rows = profileDirectorySort(all.filter(function (c) { return !q || normSearch(c.model.municipality + ' ' + c.model.province).indexOf(q) !== -1; }), PROFILE_DIR.sort, PROFILE_DIR.dir);
   function frac(v, t, assessed) { return assessed ? '<b>' + n(v) + '</b><span class="muted">/' + n(t) + '</span>' : '<span class="muted">—</span>'; }
@@ -152,7 +155,7 @@ function profileMuniCodes(models) {
 // initials, stacked over the activity it is conducting now (the first not yet completed in all of its locations).
 // It sits above the Activity & MOV checklist, which adds the outputs (MOVs) to the same activities.
 function profileFieldHtml(rows, all) {
-  if (!LOADED.activityTracker || !rows.length) return '';
+  if (!(typeof pubHas === 'function' ? pubHas('activityTracker') : !!LOADED.activityTracker) || !rows.length) return '';
   var scope = profileRaceScope(), whole = scope === 'all', acts = profileRaceActivities(rows[0].model, scope);
   if (!acts.length) return '';
   var done = whole ? 'All stages complete' : 'Stage complete', everyone = all && all.length ? all : rows;
@@ -210,11 +213,12 @@ function profileSwimlaneHtml(rows, all) {
   var count = { finished: 0, swimming: 0, blocks: 0, out: 0 };
   field.forEach(function (f) { count[f.data.status === 'complete' ? 'finished' : !f.standing.racing ? 'out' : f.standing.done ? 'swimming' : 'blocks']++; });
   var leader = field.filter(function (f) { return f.rank; }).sort(function (a, b) { return a.rank - b.rank; })[0];
-  var summary = !LOADED.activityTracker ? '' : '<div class="psw-summary" aria-label="Race summary"><span><b>' + n(count.finished) + '</b> finished</span><span><b>' + n(count.swimming) + '</b> swimming</span><span><b>' + n(count.blocks) + '</b> on the blocks</span>' +
+  var trackerOn = typeof pubHas === 'function' ? pubHas('activityTracker') : !!LOADED.activityTracker;
+  var summary = !trackerOn ? '' : '<div class="psw-summary" aria-label="Race summary"><span><b>' + n(count.finished) + '</b> finished</span><span><b>' + n(count.swimming) + '</b> swimming</span><span><b>' + n(count.blocks) + '</b> on the blocks</span>' +
     (count.out ? '<span><b>' + n(count.out) + '</b> not in the race</span>' : '') + (leader ? '<span class="psw-lead">In front: <b>' + esc(leader.entry.model.municipality) + '</b></span>' : '') + '</div>';
   // Race board: the three leaders. "Where the field is" sits above the Activity & MOV checklist (profileFieldHtml).
   var racers = field.filter(function (f) { return f.standing.racing; }).sort(function (a, b) { return a.rank - b.rank; }), board = '';
-  if (LOADED.activityTracker && racers.length) {
+  if (trackerOn && racers.length) {
     var podium = racers.slice(0, 3).map(function (f) {
       var m = f.entry.model, st = f.standing, cur = f.data.cells[st.at];
       var where = f.data.status === 'complete' ? done : 'Activity ' + esc(cur.activity.seq) + ' · ' + esc(cur.activity.label) + ' · ' + cur.completed + '/' + cur.target;
@@ -249,7 +253,7 @@ function profileSwimlaneHtml(rows, all) {
       '<div>' + profileButton('profile-open-muni', m.municipality, m.key) + '<span class="psw-note">' + (byRank ? esc(m.province) + ' · ' : '') + note + '</span></div></div>' +
       '<div class="psw-track' + (data.status === 'complete' ? ' psw-done' : '') + '" style="--at:' + (st.racing ? st.at : 0) + ';--f:' + (Math.round(st.share * 1000) / 1000) + '">' + cells + '<div class="psw-fin' + (data.status === 'complete' ? ' psw-complete' : '') + '">' + finish + '</div>' + swimmer + '</div></div>';
   }).join('');
-  return intro + summary + board + legend + (!LOADED.activityTracker ? '<div class="msg info">Import Activity Tracker to assess conduct dates and position the municipalities.</div>' : '') +
+  return intro + summary + board + legend + (!(typeof pubHas === 'function' ? pubHas('activityTracker') : !!LOADED.activityTracker) ? '<div class="msg info">Import Activity Tracker to assess conduct dates and position the municipalities.</div>' : '') +
     '<div class="psw-wrap" role="region" tabindex="0" aria-label="' + (whole ? 'All stages' : 'Stage ' + PROFILE_STATE.stage) + ' municipality activity swimlane, ' + (byRank ? 'leaders first' : 'grouped by province') + '; scroll to view more activities">' +
     '<div class="psw-race' + (animate ? ' psw-go' : '') + (acts.length > 10 ? ' psw-long' : '') + '" style="--n:' + acts.length + '">' + head + '<div role="list" aria-label="Lanes">' + body + '</div></div></div>' + help + '</section>';
 }
@@ -293,13 +297,14 @@ function profileDirMatrixColumns(models) {
 // MResT at the MResT Organizational Meeting (one per municipality); BResT and SFMSC at the 1st BA; the CSPMC and
 // its sub-committees at the 2nd BA (one of each per barangay where the assembly is expected).
 var PROFILE_CV_OUTPUT = { MREST: 'mrest', BA1: 1, BA2: 2 };
-function profileCvLoaded() { return !!LOADED.volunteers; }
+function profileCvLoaded() { return typeof pubHas === 'function' ? pubHas('volunteers') : !!LOADED.volunteers; }
 /**
  * A team counts once it has members encoded in KCIS, whether or not it meets its composition rules (Chairperson,
  * minimum members, MResT composition): those depend on the LGU and community, not on the encoding team.
  */
 function profileCvEncoded(status) { return status === 'Encoded' || status === 'Needs fixing'; }
 function profileCvOutput(model, code) {
+  if (model && model.published && typeof pubProfileCvOutput === 'function') return pubProfileCvOutput(model, code);
   var kind = PROFILE_CV_OUTPUT[code]; if (!kind) return null;
   var assessed = profileCvLoaded(), out = { v: 0, t: 0, assessed: assessed, teams: [] };
   if (kind === 'mrest') {
@@ -455,7 +460,7 @@ function profileDirTile(label, x, note, main) {
 function profileDirMatrixModel(rows, all) {
   var cols = profileDirMatrixColumns(all.map(function (c) { return c.model; }));
   if (!cols.length || !rows.length) return { cols: cols, empty: true };
-  var tracker = !!LOADED.activityTracker, movs = all[0].model.movImported && movStageAssessed(PROFILE_STATE.stage);
+  var tracker = typeof pubHas === 'function' ? pubHas('activityTracker') : !!LOADED.activityTracker, movs = all[0].model.movImported && movStageAssessed(PROFILE_STATE.stage);
   // Without a MOV import the MOV columns would be a third of the table saying nothing, so they are left out; so are
   // the CV columns without a Volunteer List.
   var cvs = profileCvLoaded();

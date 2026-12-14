@@ -49,8 +49,9 @@ function kpiPageLink(section, municipality) {
 function kpiCollect(scope, stage) {
   scope = isMunicipalUser() ? (homeKey() ? 'm:' + homeKey() : 'unassigned') : scope || '';
   stage = normStage(stage);
-  var models = baselineMunis().filter(function (m) { return kpiInScope(m, scope); }).map(function (m) { return profileModel(m.province + '|' + m.municipality); }).filter(Boolean);
-  var tracker = !!LOADED.activityTracker && STATE.computed;
+  var scopeMunis = typeof pubMunis === 'function' ? pubMunis() : baselineMunis();
+  var models = scopeMunis.filter(function (m) { return kpiInScope(m, scope); }).map(function (m) { return profileModel(m.province + '|' + m.municipality); }).filter(Boolean);
+  var tracker = (typeof pubHas === 'function' ? pubHas('activityTracker') : !!LOADED.activityTracker) && (typeof pubComputed === 'function' ? pubComputed() : STATE.computed);
   var cards = profileQuorumCodes(stage).map(function (code) {
     var q = models.reduce(function (t, m) {
       var a = profileQuorum(m, code);
@@ -83,11 +84,13 @@ function kpiCollect(scope, stage) {
 function kpiWomenCard(scope) {
   var card = { id: 'mrestWomen', label: 'KPI 1.10 · Women’s representation and leadership in MResTs', value: null, note: '',
     source: 'SM7 §2.4, p. 27 (Component 1, indicator 9); Results Matrix, p. 57; Indicator Documentation, p. 75–76' };
-  if (!(LOADED.mrest || LOADED.volunteers) || typeof mrestChecklist !== 'function') {
+  var hasMr = typeof pubHas === 'function' ? (pubHas('mrest') || pubHas('volunteers')) : !!(LOADED.mrest || LOADED.volunteers);
+  if (!hasMr || typeof mrestChecklist !== 'function') {
     card.detail = 'Import the KCIS MResT Profile to assess it.'; return card;
   }
-  var all = people().mrest || [];
-  var rows = baselineMunis().filter(function (m) { return kpiInScope(m, scope); }).map(function (m) { return mrestChecklist(m, all); });
+  var all = (typeof isPublishedMode === 'function' && isPublishedMode()) ? [] : (people().mrest || []);
+  var scopeMunis = typeof pubMunis === 'function' ? pubMunis() : baselineMunis();
+  var rows = scopeMunis.filter(function (m) { return kpiInScope(m, scope); }).map(function (m) { return mrestChecklist(m, all); });
   var t = mrestChecklistTotals(rows);
   if (!t.inKcis) { card.detail = 'No MResT member in KCIS for this area. Target ' + Math.round(t.target * 100) + '% of municipalities.'; return card; }
   card.value = pctText(t.rate);
@@ -140,7 +143,7 @@ function kpiHhBarangayCell(cell, tracker, name, print) {
 function kpiHhRow(name, cells, css) { return '<tr' + (css ? ' class="' + css + '"' : '') + '><th scope="row">' + name + '</th>' + cells.join('') + '</tr>'; }
 function kpiScopeLabel(scope) { return !scope ? 'Whole region' : scope.indexOf('p:') === 0 ? 'All of ' + scope.slice(2) : scope.slice(2).split('|').reverse().join(', '); }
 function kpiHouseholdView(data, view) {
-  var hh = kpiHouseholdData(data.models), tracker = !!LOADED.activityTracker && STATE.computed;
+  var hh = kpiHouseholdData(data.models), tracker = (typeof pubHas === 'function' ? pubHas('activityTracker') : !!LOADED.activityTracker) && (typeof pubComputed === 'function' ? pubComputed() : STATE.computed);
   var tabs = Object.keys(KPI_HH_VIEWS).map(function (k) { return '<button type="button" class="btn ghost btn-sm" data-act="kpi-hh-view" data-v="' + k + '" aria-pressed="' + (view === k) + '">' + esc(KPI_HH_VIEWS[k]) + '</button>'; }).join('');
   var html = '<section class="kpi-hh-view" id="kpi-hh-view" aria-label="Household participation by assembly">' +
     '<div class="kpi-hh-head"><h3>Household participation by assembly · ' + esc(kpiScopeLabel(data.scope)) + '</h3><div class="profile-view-tabs" role="group" aria-label="Level">' + tabs + '</div>' +
@@ -258,7 +261,10 @@ function kpiHouseholdTable(data, hh, view, tracker, print, opts) {
 /** Printed household participation report: the open level of the breakdown for the area chosen on the KPI page. */
 function kpiHouseholdReportHtml(data, view, opts) {
   opts = opts || kpiHhOptions();
-  var hh = kpiHouseholdData(data.models), tracker = !!LOADED.activityTracker && STATE.computed, scope = kpiScopeLabel(data.scope);
+  var hh = kpiHouseholdData(data.models), tracker = (typeof pubHas === 'function' ? pubHas('activityTracker') : !!LOADED.activityTracker) && (typeof pubComputed === 'function' ? pubComputed() : STATE.computed), scope = kpiScopeLabel(data.scope);
+  var baOn = typeof pubHas === 'function' ? pubHas('baParticipation') : !!LOADED.baParticipation;
+  var pullStr = typeof pubPullDate === 'function' ? pubPullDate('') : (prefs().evalDate || today());
+  var stamp = typeof pubOfficialStamp === 'function' ? pubOfficialStamp('') : null;
   var layout = kpiHouseholdLayout(hh, view, opts), sorted = kpiSortLabel(hh, opts.sort);
   var below = opts.below && view === 'barangay';
   var shaped = (opts.search || below ? ' · Filtered' + (below ? ' to barangays below 70% in at least one assembly' : '') + (opts.search ? (below ? ' and' : ' by') + ' “' + esc(opts.search) + '”' : '') + ': ' + n(layout.shown) + ' of ' + n(layout.total) + (view === 'municipal' ? ' municipalities' : ' barangays') : '') +
@@ -274,10 +280,10 @@ function kpiHouseholdReportHtml(data, view, opts) {
       '<p class="prep-legend"><b>Key</b> Rate = households represented ÷ households listed (count under each rate); green meets the 70% target. Totals pool the households of the reporting barangays. ○ no household counts · ◐ incomplete counts · – not in the assembly’s target (the 2nd and 3rd BA cover Stage 2 prioritized barangays).</p>';
   return '<article class="prep">' +
     '<header class="prep-head"><div>' +
-      '<p class="prep-eyebrow">PCRP · KALAHI-CIDSS · Household participation report</p>' +
+      '<p class="prep-eyebrow">' + (stamp ? '<span class="prep-official-flag">' + esc(stamp.badge) + '</span> ' : '') + 'PCRP · KALAHI-CIDSS · Household participation report</p>' +
       '<h1>Household participation in barangay assemblies</h1>' +
-      '<p class="prep-meta">' + esc(scope) + ' · ' + esc(KPI_HH_VIEWS[view]) + ' · Pull date ' + esc(prefs().evalDate || today()) + ' · Printed ' + esc(today()) + shaped + '</p>' +
-    '</div><div class="prep-sources"><p' + (tracker ? '' : ' class="prep-muted"') + '>Activity Tracker · ' + (tracker ? 'imported' : 'not imported') + '</p><p' + (LOADED.baParticipation ? '' : ' class="prep-muted"') + '>BA Household Participation · ' + (LOADED.baParticipation ? 'imported' : 'not imported') + '</p></div></header>' +
+      '<p class="prep-meta">' + esc(scope) + ' · ' + esc(KPI_HH_VIEWS[view]) + ' · Pull date ' + esc(pullStr) + ' · Printed ' + esc(today()) + shaped + '</p>' +
+    '</div><div class="prep-sources">' + (stamp ? stamp.sourcesHtml : '<p' + (tracker ? '' : ' class="prep-muted"') + '>Activity Tracker · ' + (tracker ? 'imported' : 'not imported') + '</p><p' + (baOn ? '' : ' class="prep-muted"') + '>BA Household Participation · ' + (baOn ? 'imported' : 'not imported') + '</p>') + '</div></header>' +
     '<section class="prep-strip">' + strip + '</section>' +
     '<section class="prep-section"><h2>' + (view === 'municipal' ? 'By municipality' : 'By barangay') + ' · all barangay assemblies</h2>' + table + '</section>' +
     '<footer class="prep-foot"><span>Barangays without complete household counts are left out of the totals, not counted as zero. Household counts come from the assembly records as encoded; they are not verified against the household roster.</span><span class="prep-foot-id">PCRP Household Participation · ' + esc(scope) + '</span></footer>' +
@@ -287,12 +293,12 @@ function kpiPrintHouseholds() {
   var view = KPI_UI.hhView || 'municipal', data = kpiCollect(kpiScope(), KPI_UI.stage), opts = kpiHhOptions();
   profileOpenPreview({ label: 'Household participation · ' + kpiScopeLabel(data.scope) + ' · ' + KPI_HH_VIEWS[view], prefKey: 'kpiHouseholdPrint', orient: 'portrait',
     render: function () { return kpiHouseholdReportHtml(data, view, opts); },
-    title: 'PCRP Household Participation - ' + kpiScopeLabel(data.scope) + ' - ' + KPI_HH_VIEWS[view] + ' - ' + (prefs().evalDate || today()),
+    title: 'PCRP Household Participation - ' + kpiScopeLabel(data.scope) + ' - ' + KPI_HH_VIEWS[view] + ' - ' + (typeof pubPullDate === 'function' ? pubPullDate('') : (prefs().evalDate || today())),
     summary: function () { return kpiHouseholdEmailSummary(data, view, opts); } });
 }
 /** The email message's figures: each assembly's pooled rate for the area, and any filter on the table. */
 function kpiHouseholdEmailSummary(data, view, opts) {
-  if (!(LOADED.activityTracker && STATE.computed)) return ['Activity Tracker not imported: household participation is not assessed.'];
+  if (!((typeof pubHas === 'function' ? pubHas('activityTracker') : !!LOADED.activityTracker) && (typeof pubComputed === 'function' ? pubComputed() : STATE.computed))) return ['Activity Tracker not imported: household participation is not assessed.'];
   var hh = kpiHouseholdData(data.models), layout = kpiHouseholdLayout(hh, view, opts || kpiHhOptions());
   var lines = hh.assemblies.map(function (a, i) {
     var q = hh.total[i];
@@ -357,21 +363,26 @@ function kpiOpenTarget(target) {
 }
 function renderKpis() {
   var body = $('kpi-body'); if (!body) return;
+  if (typeof isPublishedMode === 'function' && isPublishedMode() && typeof pubSnapshots === 'function' && !pubSnapshots().length && typeof pubEmptyNoticeHtml === 'function') {
+    body.innerHTML = pubEmptyNoticeHtml('KPI Dashboard');
+    return;
+  }
   kpiRestore(); KPI_UI.scope = kpiScope();
   KPI_UI.stage = normStage(STATE.stage);   // the header's global stage switch
   KPI_UI.section = kpiSection(KPI_UI.section);
   if (KPI_UI.scope === 'unassigned') { body.innerHTML = '<div class="msg info">Choose your municipality in Settings &amp; Setup to view its KPIs.</div>'; return; }
   var scope = KPI_UI.scope, muniOptions = movOption('', 'Whole region', !scope), province = '';
-  baselineMunis().forEach(function (m) {
+  (typeof pubMunis === 'function' ? pubMunis() : baselineMunis()).forEach(function (m) {
     if (province !== m.province) { if (province) muniOptions += '</optgroup>'; province = m.province; muniOptions += '<optgroup label="' + attr(province) + '">' + movOption('p:' + province, 'All of ' + province, scope === 'p:' + province); }
     var key = 'm:' + m.province + '|' + m.municipality; muniOptions += movOption(key, m.municipality, scope === key);
   });
   if (province) muniOptions += '</optgroup>';
   var area = isMunicipalUser() ? '<span class="pill idle">' + esc(homeLabel()) + ' · assigned scope</span>' : '<label class="field"><span>Area</span><select data-act="kpi-scope">' + muniOptions + '</select></label>';
   var data = kpiCollect(scope, KPI_UI.stage);
+  var pullStr = typeof pubPullDate === 'function' ? pubPullDate('') : (prefs().evalDate || today());
   body.innerHTML = '<h1 class="sr-only">KPI: PCRP indicators from the SM7 Monitoring and Evaluation manual</h1>' +
     '<div class="kpi-controls">' + area +
-    '<span class="tiny muted">Pull date: ' + esc(prefs().evalDate || today()) + '</span><button class="btn ghost btn-sm kpi-export" data-act="kpi-export">Export this section</button></div><p class="tiny muted">The Stage switch in the header selects the household participation breakdown by assembly. The MResT KPIs apply across stages. These assembly rates are not a cumulative annual result.</p>' +
+    '<span class="tiny muted">Pull date: ' + esc(pullStr) + '</span><button class="btn ghost btn-sm kpi-export" data-act="kpi-export">Export this section</button></div><p class="tiny muted">The Stage switch in the header selects the household participation breakdown by assembly. The MResT KPIs apply across stages. These assembly rates are not a cumulative annual result.</p>' +
     '<nav class="kpi-section-tabs" aria-label="KPI sections">' + Object.keys(KPI_SECTIONS).map(function (k) { return '<button type="button" class="btn ghost" data-act="kpi-section" data-v="' + k + '" aria-pressed="' + (KPI_UI.section === k) + '">' + esc(KPI_SECTIONS[k]) + '</button>'; }).join('') + '</nav>' +
     kpiVisibleGroups(data, KPI_UI.section).map(function (g) {
       var households = g.id === 'households', mrest = g.id === 'mrest' && typeof mrestChecklistView === 'function';
