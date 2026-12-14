@@ -328,8 +328,8 @@ test('checklist summary, below-100% filter and the row orders work on the same f
  load(c,[tracker(c)],[attachment(c,'29')]);
  const all=c.profileDirectoryRows().sort((a,b)=>a.model.province.localeCompare(b.model.province));
  let html=c.profileDirMatrixHtml(all,all);
- assert.match(html,/class="pdm-summary" aria-label="Region summary, Stage 1"/);assert.match(html,/Region overall \(average\) · Stage 1<\/span><strong>\d+%<\/strong>/);assert.match(html,/0 of 2 municipalities at 100%/);
- assert.match(html,/>Encoded<\/span><strong>\d+%<\/strong>[\s\S]*?<small>1 of \d+ activity targets<\/small>/);assert.match(html,/MOVs submitted<\/span>[\s\S]*?<small>1 of \d+ required MOV forms<\/small>/);
+ assert.match(html,/class="pdm-summary" aria-label="Region summary, Stage 1"/);assert.match(html,/Overall avg<\/span><strong>\d+%<\/strong>/);assert.match(html,/0\/2 at 100%/);
+ assert.match(html,/>Encoded<\/span><strong>\d+%<\/strong>[\s\S]*?<small>1 \/ \d+ targets<\/small>/);assert.match(html,/>MOVs<\/span>[\s\S]*?<small>1 \/ \d+ forms<\/small>/);
  assert.match(html,/data-act="profile-dir-matrix-show" data-v="behind" aria-pressed="false">Below 100% <b>2<\/b>/);
  assert.match(html,/<i class="pdm-bar" aria-hidden="true"><b style="width:\d+%">/);
  const table=h=>h.slice(h.indexOf('<table'));
@@ -354,7 +354,7 @@ test('checklist summary, below-100% filter and the row orders work on the same f
  const done=all[0].model;c.profileStageActivities(done,1).forEach(a=>{a.tally.encoded=a.tally.complete=a.tally.expected;a.tally.movSubmitted=a.tally.movRequired;
    a.rows.forEach(r=>{if(r.expected){r.encoded=true;r.withAttendees=true;if(r.group)r.group.ready=true;}});});
  c.PROFILE_DIR.mshow='behind';html=c.profileDirMatrixHtml(all,all);
- assert.match(html,/1 of 2 municipalities at 100%/);assert.match(html,/Total shown/);assert.doesNotMatch(table(html),/data-act="profile-open-muni" data-v="Province A\|Town"/);
+ assert.match(html,/1\/2 at 100%/);assert.match(html,/Total shown/);assert.doesNotMatch(table(html),/data-act="profile-open-muni" data-v="Province A\|Town"/);
  c.profileDirSaveView();c.PROFILE_DIR.mshow='all';c.PROFILE_DIR.msort='province';c.PROFILE_DIR.viewLoaded=false;c.profileDirLoadView();
  assert.equal(c.PROFILE_DIR.mshow,'behind');assert.equal(c.PROFILE_DIR.msort,'low');
  // An order saved before "highest first" existed was only the old default, so it is not carried over.

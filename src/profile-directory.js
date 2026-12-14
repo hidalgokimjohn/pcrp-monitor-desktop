@@ -446,12 +446,15 @@ function profileDirAvgNote(x) {
   var used = x && x.keys ? x.keys.filter(function (k) { var p = x.parts[k]; return p && p.assessed && p.t; }).map(function (k) { return labels[k]; }) : [];
   return used.length ? 'Average of ' + (used.length > 1 ? used.slice(0, -1).join(', ') + ' and ' + used[used.length - 1] : used[0]) : '';
 }
-function profileDirTile(label, x, note, main) {
+var PROFILE_DIR_TILE_NAMES = { encoded: 'Encoded', attendees: 'With attendees', movs: 'MOVs', cv: 'Volunteer teams' };
+var PROFILE_DIR_TILE_NOUN = { encoded: 'targets', attendees: 'targets', movs: 'forms', cv: 'teams' };
+function profileDirTile(label, x, note, main, tip) {
   var assessed = x && x.assessed && (x.rate !== undefined ? x.rate !== null : x.t > 0), rate = !assessed ? 0 : x.rate !== undefined ? x.rate : x.v / x.t;
-  return '<div class="pdm-tile' + (main ? ' pdm-tile-main' : '') + ' ' + profileDirMatrixCss(assessed ? x : null) + '"><span class="pdm-tile-label">' + esc(label) + '</span>' +
+  var titleAttr = tip ? ' title="' + attr(tip) + '"' : '';
+  return '<div class="pdm-tile' + (main ? ' pdm-tile-main' : '') + ' ' + profileDirMatrixCss(assessed ? x : null) + '"' + titleAttr + '><span class="pdm-tile-label">' + esc(label) + '</span>' +
     '<strong>' + (assessed ? Math.round(rate * 100) + '%' : '—') + '</strong>' +
-    '<span class="pdm-meter" aria-hidden="true"><i style="width:' + Math.round(rate * 100) + '%"></i></span>' +
-    '<small>' + (assessed ? note : 'Not assessed') + '</small></div>';
+    '<small>' + (assessed ? note : 'Not assessed') + '</small>' +
+    '<span class="pdm-meter" aria-hidden="true"><i style="width:' + Math.round(rate * 100) + '%"></i></span></div>';
 }
 /**
  * The checklist's figures, worked out once for the screen and the printed report: columns, each municipality's
@@ -529,14 +532,21 @@ function profileDirMatrixHtml(rows, all) {
   }).join('') + '</tr>';
   var head2 = '<tr>' + cols.filter(function (c) { return !c.act.overall; }).map(function (c) { return c.measures.map(function (m, i) { return '<th scope="col" class="pdm-measure' + (i === 0 ? ' pdm-first' : '') + '" title="' + attr(m[1]) + '"><abbr title="' + attr(m[1]) + '" aria-label="' + attr(m[1]) + '">' + esc(m[2]) + '</abbr></th>'; }).join(''); }).join('') + '</tr>';
   var lines = mx.lines, whole = mx.whole, region = mx.region, regionOverall = mx.regionOverall, behind = mx.behind, full = mx.full;
-  var noun = PROFILE_DIR_NOUN, names = PROFILE_DIR_NAMES;
+  var tNames = PROFILE_DIR_TILE_NAMES, tNoun = PROFILE_DIR_TILE_NOUN;
+  var strictNote = mx.regionComplete && mx.regionComplete.assessed && mx.regionComplete.t
+    ? n(mx.regionComplete.v) + ' / ' + n(mx.regionComplete.t) + ' · ' + n(full) + '/' + n(lines.length) + ' at 100%'
+    : profileDirStrictCount(mx.regionComplete);
+  var strictTip = profileDirStrictCount(mx.regionComplete) + ' · ' + n(full) + ' of ' + n(lines.length) + ' municipalities at 100%. ' + PROFILE_DIR_STRICT_NOTE;
+  var avgCount = regionOverall && regionOverall.used ? regionOverall.used : 0;
+  var avgShort = avgCount ? 'Avg. of ' + avgCount + ' measure' + (avgCount === 1 ? '' : 's') : '';
   var summary = '<div class="pdm-summary" aria-label="' + (whole ? 'Region' : 'Shown municipalities') + ' summary, Stage ' + PROFILE_STATE.stage + '">' +
-    profileDirTile((whole ? 'Region' : 'Shown') + ' fully complete · Stage ' + PROFILE_STATE.stage, mx.regionComplete,
-      profileDirStrictCount(mx.regionComplete) + ' · ' + n(full) + ' of ' + n(lines.length) + ' municipalities at 100%', true) +
-    profileDirTile((whole ? 'Region' : 'Shown') + ' overall (average) · Stage ' + PROFILE_STATE.stage, regionOverall, profileDirAvgNote(regionOverall)) +
+    profileDirTile('Fully complete', mx.regionComplete, strictNote, true, strictTip) +
+    profileDirTile('Overall avg', regionOverall, avgShort, false, profileDirAvgNote(regionOverall)) +
     cols[0].parts.filter(function (p) { return (p[0] !== 'movs' || movs) && (p[0] !== 'cv' || mx.cvs); }).map(function (p) {
       var x = region[PROFILE_DIR_OVERALL + '|' + p[0]];
-      return profileDirTile(names[p[0]], x, x ? n(x.v) + ' of ' + n(x.t) + ' ' + noun[p[0]] : '');
+      var shortNote = x ? n(x.v) + ' / ' + n(x.t) + ' ' + tNoun[p[0]] : '';
+      var fullTip = x ? PROFILE_DIR_NAMES[p[0]] + ': ' + n(x.v) + ' of ' + n(x.t) + ' ' + PROFILE_DIR_NOUN[p[0]] : '';
+      return profileDirTile(tNames[p[0]], x, shortNote, false, fullTip);
     }).join('') + '</div>';
   var show = mx.show, sort = mx.sort, ranked = mx.ranked;
   function seg(label, act, options, current) {
@@ -579,7 +589,7 @@ function profileDirMatrixHtml(rows, all) {
     (movStageAssessed(PROFILE_STATE.stage) && !movs ? '<div class="msg warn">Import KCIS MOV attachments to assess MOV submission. The MOV columns appear once they are imported.</div>' : '');
   var help = '<details class="pdm-help"><summary>How these figures are counted</summary><p class="tiny muted"><b>Enc</b> Encoded and <b>Att</b> With attendees count against each activity\'s target (barangays, or the municipality for municipal activities).' + (hasMovCols ? ' <b>MOV</b> counts the required MOV forms submitted.' : '') + (mx.hasCvCols ? ' <b>MResT</b> (activity 1), <b>BResT</b> and <b>SFMSC</b> (1st BA, one each per barangay) and <b>CV</b> (2nd BA: the CSPMC and its sub-committees per barangay) count the volunteer teams that have members encoded in KCIS; composition rules are not applied here.' : '') +
     ' <b>Fully complete</b> counts an activity target only when it is encoded, has attendees, has every required MOV attached' + (mx.hasCvCols ? ' and has all required volunteer teams encoded in KCIS (the same rule as PEA Clearance)' : '') + '. <b>Overall</b> is one percentage per municipality: the average of its Encoded, With attendees, MOVs and CV rates across all of the stage\'s activities (hover it for the parts). Totals add counts and targets, so a total is the region\'s own rate. Click a figure to open that activity in the municipality profile.</p></details>';
-  var title = '<h2 class="pdm-title">Activity &amp; MOV checklist <small>Conduct and outputs (MOVs, volunteer teams) · Stage ' + PROFILE_STATE.stage + '</small></h2>';
+  var title = '<h2 class="pdm-title">Activity &amp; MOV checklist <small>Stage ' + PROFILE_STATE.stage + ' · Conduct, MOVs &amp; volunteer teams</small></h2>';
   return notes + profileFieldHtml(rows, all) + title + summary + toolbar +
     (shown.length ? '<div class="table-wrap pdm-wrap"><table class="grid pdm-table' + (ranked ? ' pdm-ranked' : '') + '"><thead>' + head1 + head2 + '</thead><tbody>' + body + '</tbody><tfoot>' + foot + '</tfoot></table></div>' :
       '<div class="msg info">Every municipality shown is at 100%.</div>') + help;
