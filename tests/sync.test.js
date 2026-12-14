@@ -337,3 +337,39 @@ test('v2 official payload extracts full checklists/MResT/SFM with ZERO PII and h
   assert.equal(c.pubSnapshots().length, 1);
   assert.equal(c.pubSnapshots()[0].muniKey, 'Agusan del Norte|Las Nieves');
 });
+
+test('decluttered masthead places mode switcher in utility row and only shows Publish when local findings are computed', () => {
+  const els = {
+    'sync-header-wrap': { hidden: true, innerHTML: '' },
+    'sync-mode-wrap': { hidden: true, innerHTML: '' },
+    'masthead-offline-note': { hidden: false, textContent: 'Files stay on this PC' },
+    'masthead-mode-note': { textContent: 'Offline field console' }
+  };
+  const c = makeContext({
+    STATE: { page: 'settings', stage: 1, computed: false },
+    document: { addEventListener() {}, getElementById: id => els[id] || null }
+  });
+  c.SYNC_STATE.configured = true;
+  c.SYNC_STATE.user = { email: 'kimpoyhidalgo@gmail.com', displayName: 'Kim John', position: 'PEO III', role: 'rpmo' };
+  c.SYNC_STATE.mode = 'local';
+
+  // Local draft with no computed files: mode switch in utility bar, Publish hidden from header
+  c.syncRenderHeader();
+  assert.equal(els['sync-mode-wrap'].hidden, false);
+  assert.match(els['sync-mode-wrap'].innerHTML, /pub-mode-switch/);
+  assert.equal(els['masthead-offline-note'].hidden, true);
+  assert.doesNotMatch(els['sync-header-wrap'].innerHTML, /pub-mode-switch/);
+  assert.doesNotMatch(els['sync-header-wrap'].innerHTML, /data-act="sync-publish"/);
+  assert.match(els['sync-header-wrap'].innerHTML, /sync-account-btn/);
+
+  // Once local findings are computed: Publish appears in header
+  c.STATE.computed = true;
+  c.syncRenderHeader();
+  assert.match(els['sync-header-wrap'].innerHTML, /data-act="sync-publish"/);
+
+  // In Published Official mode: Publish hides again and mode note updates
+  c.SYNC_STATE.mode = 'published';
+  c.syncRenderHeader();
+  assert.equal(els['masthead-mode-note'].textContent, 'Published Official · Read-only');
+  assert.doesNotMatch(els['sync-header-wrap'].innerHTML, /data-act="sync-publish"/);
+});

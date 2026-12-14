@@ -25,11 +25,17 @@
     <span class="masthead-meta-l">
       <span class="masthead-date" id="masthead-date"></span>
       <span class="masthead-sep">·</span>
-      <span>Offline field console</span>
+      <span id="masthead-mode-note">Offline field console</span>
     </span>
     <span class="masthead-meta-r">
-      <span>Files stay on this PC</span>
-      <span class="masthead-sep">·</span>
+      <span class="masthead-offline-note" id="masthead-offline-note">Files stay on this PC</span>
+      <span id="sync-mode-wrap" class="sync-mode-wrap" hidden></span>
+      <span class="masthead-sep" aria-hidden="true">·</span>
+      <div class="guide-wrap masthead-guide-wrap">
+        <button class="masthead-util-btn" id="btn-guides" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="guide-menu"><i data-lucide="help-circle"></i> <span>Guides</span></button>
+        <div class="guide-menu" id="guide-menu" role="menu" hidden></div>
+      </div>
+      <span class="masthead-sep" aria-hidden="true">·</span>
       <button class="btn ghost icon-btn" id="btn-theme" type="button" aria-label="Toggle light or dark theme">
         <i data-lucide="sun"></i>
       </button>
@@ -52,17 +58,13 @@
       </div>
     </div>
     <div class="top-actions">
-      <span id="sync-header-wrap" class="sync-header-wrap" hidden></span>
       <div class="guide-wrap">
         <button class="btn ghost" id="btn-reports" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="reports-menu"><i data-lucide="file-text"></i> <span>Reports</span></button>
         <div class="guide-menu reports-menu" id="reports-menu" role="menu" hidden></div>
       </div>
-      <div class="guide-wrap">
-        <button class="btn ghost" id="btn-guides" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="guide-menu"><i data-lucide="help-circle"></i> <span>Guides</span></button>
-        <div class="guide-menu" id="guide-menu" role="menu" hidden></div>
-      </div>
-      <button class="btn ghost on" id="btn-import-top" type="button"><i data-lucide="settings"></i> <span>Settings &amp; Setup</span> <span class="tab-badge" id="badge-settings" hidden></span></button>
-      <button class="btn primary" id="btn-export" type="button" disabled><i data-lucide="download"></i> <span>Export to Excel</span></button>
+      <button class="btn ghost on" id="btn-import-top" type="button" title="Settings, baseline configuration, and KCIS file imports"><i data-lucide="settings"></i> <span>Settings</span> <span class="tab-badge" id="badge-settings" hidden></span></button>
+      <button class="btn primary" id="btn-export" type="button" title="Export tracker and DQA findings to Excel" disabled hidden><i data-lucide="download"></i> <span>Export</span></button>
+      <span id="sync-header-wrap" class="sync-header-wrap" hidden></span>
     </div>
   </div>
 </header>

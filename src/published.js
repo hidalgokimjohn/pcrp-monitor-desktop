@@ -1071,19 +1071,19 @@ function pubRenderModeBar() {
     '<div class="pub-mode-inner">' +
       '<div class="pub-mode-left">' +
         '<span class="bgv-flag ' + (cutoff ? 'bgv-flag-gold' : 'bgv-flag-navy') + '">' +
-          (cutoff ? 'OFFICIAL REGIONAL CUT-OFF' : 'PUBLISHED OFFICIAL · READ-ONLY') +
+          (cutoff ? 'OFFICIAL CUT-OFF' : 'OFFICIAL · READ-ONLY') +
         '</span>' +
         '<span class="pub-mode-stat">' +
-          (loading ? 'Loading latest snapshots from cloud…'
-            : ('<strong>' + n(meta.count) + '</strong> of <strong>' + n(meta.totalBaseline) + '</strong> municipalities published · As of <strong>' + esc(meta.pullDateLabel) + '</strong>')) +
+          (loading ? 'Loading latest snapshots…'
+            : ('<strong>' + n(meta.count) + '</strong> / <strong>' + n(meta.totalBaseline) + '</strong> municipalities · As of <strong>' + esc(meta.pullDateLabel) + '</strong>')) +
         '</span>' +
-        (meta.pendingMunis.length && !loading ? '<span class="pub-mode-pending tiny" title="' + attr(pendingTip) + '">' + n(meta.pendingMunis.length) + ' pending publish</span>' : '') +
+        (meta.pendingMunis.length && !loading ? '<span class="pub-mode-pending tiny" title="' + attr(pendingTip) + '">' + n(meta.pendingMunis.length) + ' pending</span>' : '') +
       '</div>' +
       '<div class="pub-mode-right">' +
-        '<label class="pub-cutoff-toggle"><input type="checkbox" data-act="pub-cutoff"' + (cutoff ? ' checked' : '') + '> <span>Official Regional Cut-offs only</span></label>' +
-        '<button type="button" class="bgv-btn bgv-btn-subtle" data-act="pub-refresh"' + (loading ? ' disabled' : '') + '>' + icon('rotate-ccw') + ' <span>Refresh</span></button>' +
-        '<button type="button" class="bgv-btn bgv-btn-ghost" data-act="pub-copy-link" title="Copy public read-only link for managers and reviewers"><span>Copy Official Link</span></button>' +
-        '<button type="button" class="bgv-btn bgv-btn-subtle" data-act="pub-mode" data-v="local"><span>Switch to Local Draft</span></button>' +
+        '<label class="pub-cutoff-toggle"><input type="checkbox" data-act="pub-cutoff"' + (cutoff ? ' checked' : '') + '> <span>Cut-offs only</span></label>' +
+        '<span class="pub-bar-sep" aria-hidden="true"></span>' +
+        '<button type="button" class="pub-bar-btn" data-act="pub-refresh"' + (loading ? ' disabled' : '') + ' title="Refresh published snapshots from cloud">' + icon('rotate-ccw') + ' <span>Refresh</span></button>' +
+        '<button type="button" class="pub-bar-btn" data-act="pub-copy-link" title="Copy public read-only link for managers and reviewers">' + icon('copy') + ' <span>Copy link</span></button>' +
       '</div>' +
     '</div>';
   if (typeof refreshIcons === 'function') refreshIcons(bar);

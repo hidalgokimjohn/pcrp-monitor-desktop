@@ -135,6 +135,34 @@ body {
 .masthead-date { font-weight: 600; color: var(--ink-2); }
 .masthead-top #btn-theme { width: 26px; height: 26px; border-color: transparent; color: var(--ink-2); }
 .masthead-top #btn-theme:hover:not(:disabled) { background: var(--paper-2); color: var(--accent); border-color: var(--rule); }
+.masthead-guide-wrap { display: inline-flex; align-items: center; }
+.masthead-util-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font-family: var(--font-hero);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.masthead-util-btn:hover,
+.masthead-util-btn[aria-expanded="true"] {
+  background: var(--paper-2);
+  color: var(--accent);
+  border-color: var(--rule);
+}
+.masthead-util-btn svg,
+.masthead-util-btn .ico { width: 13px; height: 13px; flex-shrink: 0; }
+.sync-mode-wrap { display: inline-flex; align-items: center; }
+.sync-mode-wrap[hidden] { display: none !important; }
 
 .logo-row { display: flex; align-items: center; gap: 20px; padding: 16px 0 14px; flex-wrap: wrap; }
 .brand { display: flex; align-items: center; gap: 16px; min-width: 0; }
@@ -169,7 +197,17 @@ html.dark .brand-tag.region,
 }
 .brand-tag + .brand-tag::before { content: "·"; margin: 0 8px; color: var(--ink-mute); }
 .brand-tag:first-child { color: var(--accent); font-weight: 600; }
-.top-actions { margin-left: auto; gap: 10px; }
+.top-actions { margin-left: auto; gap: 8px; flex-wrap: nowrap; }
+.top-actions .sync-header-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 10px;
+  margin-left: 2px;
+  border-left: 1px solid var(--ed-rule);
+}
+.top-actions .sync-header-wrap[hidden] { display: none !important; }
+.top-actions #btn-export[hidden] { display: none !important; }
 #btn-import-top.on,
 html.dark #btn-import-top.on,
 [data-theme="dark"] #btn-import-top.on { background: var(--ink); color: var(--paper); border-color: var(--ink); }
@@ -877,6 +915,9 @@ dialog.sync-dialog::backdrop { background: rgba(12, 27, 51, 0.56); }
   :root { --gutter: 24px; }
   .tabs button, .tab-group-trigger { padding: 0 5px; }
 }
+@media (max-width: 1180px) {
+  .sync-account-meta span { display: none; }
+}
 @media (max-width: 1024px) {
   :root { --gutter: 20px; }
 }
@@ -888,15 +929,15 @@ dialog.sync-dialog::backdrop { background: rgba(12, 27, 51, 0.56); }
 }
 @media (max-width: 720px) {
   :root { --gutter: 16px; }
-  .masthead-top { font-size: 11px; }
-  .masthead-meta-r > span { display: none; }
+  .masthead-top { font-size: 11px; gap: 10px; }
+  .masthead-offline-note { display: none; }
   .logo-row { padding: 12px 0 10px; gap: 12px; }
   .gv-logo-dswd { height: 30px; }
   .gv-logo-kalahi { height: 26px; }
   .logo-tag-divider { display: none; }
   .brand-title { font-size: 16px; }
   .top-actions { margin-left: 0; width: 100%; flex-wrap: wrap; }
-  .top-actions .btn { flex: 1 1 auto; }
+  .top-actions .sync-header-wrap { border-left: 0; padding-left: 0; margin-left: auto; }
   .page-banner h2 { font-size: 26px; }
   .kpi-value { font-size: 26px; }
 }
@@ -905,22 +946,22 @@ dialog.sync-dialog::backdrop { background: rgba(12, 27, 51, 0.56); }
 .pub-mode-switch {
   display: inline-flex;
   align-items: stretch;
-  height: 36px;
-  border: 1px solid var(--ed-navy);
+  height: 26px;
+  border: 1px solid var(--ed-rule-strong);
   border-radius: 0;
   background: var(--ed-paper);
   overflow: hidden;
 }
 .pub-mode-switch button {
   border: 0;
-  border-right: 1px solid var(--ed-rule-strong);
+  border-right: 1px solid var(--ed-rule);
   border-radius: 0;
   background: transparent;
   color: var(--ed-ink-2);
-  font-family: var(--font-body);
-  font-size: 12px;
+  font-family: var(--font-hero);
+  font-size: 11.5px;
   font-weight: 600;
-  padding: 0 12px;
+  padding: 0 10px;
   cursor: pointer;
   white-space: nowrap;
   transition: background-color 0.15s ease, color 0.15s ease;
@@ -937,31 +978,31 @@ dialog.sync-dialog::backdrop { background: rgba(12, 27, 51, 0.56); }
 
 .pub-mode-bar {
   background: var(--ed-paper-2);
-  border-bottom: 1px solid var(--ed-ink);
-  border-left: 4px solid var(--ed-navy);
-  padding: 8px var(--gutter);
+  border-bottom: 1px solid var(--ed-rule-strong);
+  border-left: 3px solid var(--ed-navy);
+  padding: 6px var(--gutter);
 }
 .pub-mode-inner {
-  max-width: var(--max-w, 1440px);
+  max-width: var(--container, 1440px);
   margin: 0 auto;
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 8px 16px;
+  gap: 6px 14px;
 }
 .pub-mode-left, .pub-mode-right {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px 12px;
+  gap: 6px 10px;
 }
 .pub-mode-stat {
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--ed-ink);
 }
 .pub-mode-pending {
-  padding: 2px 8px;
+  padding: 1px 7px;
   border: 1px solid var(--ed-rule-strong);
   background: var(--ed-paper);
   color: var(--ed-ink-3);
@@ -970,13 +1011,43 @@ dialog.sync-dialog::backdrop { background: rgba(12, 27, 51, 0.56); }
 .pub-cutoff-toggle {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  font-size: 12.5px;
+  gap: 5px;
+  font-size: 12px;
   font-weight: 500;
   color: var(--ed-ink-2);
   cursor: pointer;
 }
 .pub-cutoff-toggle input { accent-color: var(--ed-navy); }
+.pub-bar-sep {
+  display: inline-block;
+  width: 1px;
+  height: 16px;
+  background: var(--ed-rule-strong);
+}
+.pub-bar-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 9px;
+  border: 1px solid var(--ed-rule);
+  border-radius: 0;
+  background: var(--ed-paper);
+  color: var(--ed-ink-2);
+  font-family: var(--font-body);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.pub-bar-btn:hover:not(:disabled) {
+  background: var(--ed-paper);
+  border-color: var(--ed-navy);
+  color: var(--ed-navy);
+}
+.pub-bar-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.pub-bar-btn .ico { width: 13px; height: 13px; }
 
 .prep-official-flag {
   display: inline-block;

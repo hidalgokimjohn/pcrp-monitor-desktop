@@ -915,7 +915,13 @@ function setTabsEnabled(on) {
   if (clrBtn) {
     clrBtn.title = pub ? 'ACT Clearance uses named volunteer records and stays offline (switch to Local Draft)' : '';
   }
-  $('btn-export').disabled = pub || !on || !LOADED.activityTracker;
+  var expBtn = $('btn-export');
+  if (expBtn) {
+    var canExport = !pub && !!on && !!LOADED.activityTracker;
+    expBtn.disabled = !canExport;
+    expBtn.hidden = !canExport;
+  }
+  if (typeof syncRenderHeader === 'function') syncRenderHeader();
 }
 
 // Hooks the Data Health page calls.

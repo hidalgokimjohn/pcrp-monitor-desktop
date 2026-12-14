@@ -689,33 +689,49 @@ function syncRoleLabel(role) {
 
 function syncRenderHeader() {
   var wrap = document.getElementById('sync-header-wrap');
-  if (!wrap) return;
+  var modeWrap = document.getElementById('sync-mode-wrap');
+  var offNote = document.getElementById('masthead-offline-note');
+  var modeNote = document.getElementById('masthead-mode-note');
+  if (!wrap && !modeWrap) return;
   if (!SYNC_STATE.configured) {
-    wrap.hidden = true;
-    wrap.innerHTML = '';
+    if (wrap) { wrap.hidden = true; wrap.innerHTML = ''; }
+    if (modeWrap) { modeWrap.hidden = true; modeWrap.innerHTML = ''; }
+    if (offNote) offNote.hidden = false;
+    if (modeNote) modeNote.textContent = 'Offline field console';
     return;
   }
-  wrap.hidden = false;
   var pubOn = SYNC_STATE.mode === 'published';
+  if (offNote) offNote.hidden = true;
+  if (modeNote) modeNote.textContent = pubOn ? 'Published Official · Read-only' : 'Offline field console';
+
   var modeSwitch =
     '<div class="pub-mode-switch" role="group" aria-label="Data source">' +
       '<button type="button" data-act="pub-mode" data-v="local" aria-pressed="' + (!pubOn) + '" title="Work offline with KCIS exports on this PC">Local Draft</button>' +
-      '<button type="button" data-act="pub-mode" data-v="published" aria-pressed="' + (pubOn) + '" title="View and print official published Caraga monitoring data">Published Official</button>' +
+      '<button type="button" data-act="pub-mode" data-v="published" aria-pressed="' + (pubOn) + '" title="View and print official published Caraga monitoring data">Official</button>' +
     '</div>';
+  if (modeWrap) {
+    modeWrap.hidden = false;
+    modeWrap.innerHTML = modeSwitch;
+  }
+  if (!wrap) return;
+  wrap.hidden = false;
 
   var u = SYNC_STATE.user;
+  var inlineSwitch = modeWrap ? '' : modeSwitch;
   if (!u) {
-    wrap.innerHTML = modeSwitch +
-      '<button class="bgv-btn bgv-btn-ghost" type="button" data-act="sync-open-auth" title="Sign in with your approved Google account to publish updates">' +
+    wrap.innerHTML = inlineSwitch +
+      '<button class="bgv-btn bgv-btn-subtle sync-signin-btn" type="button" data-act="sync-open-auth" title="Sign in with your approved Google account to publish updates">' +
       icon('user') + ' <span>Sign in</span></button>';
     return;
   }
   var canPub = u.role === 'pea_mdm' || u.role === 'rpmo';
+  var hasLocalComputed = typeof STATE !== 'undefined' && !!STATE.computed;
+  var showPublishBtn = canPub && !pubOn && hasLocalComputed;
   var firstName = (u.displayName || u.email).split(' ')[0];
   var subTag = u.position || (u.role === 'rpmo' ? 'RPMO' : (u.muniKey ? u.muniKey.split('|')[1] : u.role));
   var tip = [u.displayName, u.position, u.email, syncRoleLabel(u.role)].filter(Boolean).join(' · ');
-  wrap.innerHTML = modeSwitch +
-    (canPub ? '<button class="bgv-btn bgv-btn-ghost" type="button" data-act="sync-publish" title="Publish your local findings to the shared monitoring database">' +
+  wrap.innerHTML = inlineSwitch +
+    (showPublishBtn ? '<button class="bgv-btn bgv-btn-ghost" type="button" data-act="sync-publish" title="Publish your local findings to the shared monitoring database">' +
       icon('upload-cloud') + ' <span>Publish</span></button>' : '') +
     '<button class="btn ghost sync-account-btn" type="button" data-act="sync-open-auth" title="' + attr(tip) + '">' +
       '<span class="sync-avatar-wrap">' + syncAvatarHtml(u, 'sm') + '<span class="sync-dot" aria-hidden="true"></span></span>' +
