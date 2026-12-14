@@ -68,7 +68,7 @@ function profileModel(key) {
   activity({ code: 'APPRAISAL', label: 'RPMO appraisal', level: 'Municipal', stage: 1, seq: '' });
   ix.models[key] = model; return model;
 }
-function profileDefaults() { return { search: '', encoding: '', attendance: '', mov: '', scope: '', backlog: '', quorum: '', sort: 'name' }; }
+function profileDefaults() { return { search: '', encoding: '', attendance: '', mov: '', cv: '', scope: '', backlog: '', quorum: '', sort: 'name' }; }
 // Household quorum for one assembly in one barangay, as the monitor computes it (present ÷ listed, met at 70%).
 var PROFILE_QUORUM = 0.7;
 var PROFILE_QUORUM_LABEL = { met: 'Met (≥70%)', below: 'Below 70%', incomplete: 'Counts incomplete', noreport: 'No household counts' };
@@ -84,6 +84,7 @@ function profileFilters() {
 }
 function profileFilterRows(model, activity, filters) {
   var f = Object.assign(profileDefaults(), filters || {}), q = normSearch(f.search);
+  var cvOut = f.cv === 'missing' ? profileActivityCv(model, activity) : null;
   return activity.rows.filter(function (r) {
     if (q && normSearch(r.name).indexOf(q) === -1) return false;
     if (f.backlog && !r.attendanceBacklog) return false;
@@ -96,6 +97,7 @@ function profileFilterRows(model, activity, filters) {
       if (!model.movImported || !r.group) return false;
       if (f.mov === 'ready' && !r.group.ready || f.mov === 'incomplete' && r.group.ready || f.mov === 'due' && !r.group.lacking) return false;
     }
+    if (f.cv === 'missing' && (!r.expected || !cvOut || !profileRowCvMissing(cvOut, activity, r).length)) return false;
     return true;
   }).sort(function (a, b) {
     if (f.sort === 'attendance') return ((b.attendance ? b.attendance.participants.total : 0) - (a.attendance ? a.attendance.participants.total : 0)) || a.name.localeCompare(b.name);
@@ -160,7 +162,10 @@ function profileRestore() {
       Object.keys(profileDefaults()).forEach(function (k) { if (typeof f[k] === 'string') PROFILE_STATE.filters[code][k] = f[k].slice(0, 200); });
       if (PROFILE_STATE.filters[code].mov === 'review') PROFILE_STATE.filters[code].mov = '';   // the MOV review filter was removed
     });
-    if (saved.panel && typeof saved.panel.row === 'string') PROFILE_STATE.panel = { row: saved.panel.row, requirement: typeof saved.panel.requirement === 'string' ? saved.panel.requirement : '', kind: saved.panel.kind === 'movs' ? 'movs' : 'attendance' };
+    if (saved.panel && typeof saved.panel.row === 'string') {
+      var pk = saved.panel.kind;
+      PROFILE_STATE.panel = { row: saved.panel.row, requirement: typeof saved.panel.requirement === 'string' ? saved.panel.requirement : '', kind: pk === 'movs' || pk === 'cv' ? pk : 'attendance' };
+    }
   }
 }
 function profilePersist() {
@@ -249,6 +254,27 @@ function profileMovDue(activity) { return activity.rows.filter(function (r) { re
 function profilePct(count, total) { return total ? Math.round(count / total * 100) + '%' : '—'; }
 
 // ---- Segmented progress: every target slot sits in exactly one segment, ordered by how far it has progressed.
+// Same completeness rule as PEA Clearance: an activity target is fully complete only when encoded, with attendees,
+// every required MOV attached and (for MREST, BA1, BA2 once Volunteer List is imported) every required volunteer
+// team encoded in KCIS.
+function profileActivityCv(model, activity) {
+  var code = (activity && activity.code) || (activity && activity.rows && activity.rows[0] && activity.rows[0].code) || '';
+  if (!code || typeof PROFILE_CV_OUTPUT === 'undefined' || !PROFILE_CV_OUTPUT[code] || typeof profileCvOutput !== 'function' || !profileCvLoaded()) return null;
+  var out = profileCvOutput(model, code);
+  return out && out.assessed ? out : null;
+}
+function profileRowCvMissing(cvOut, activity, r) {
+  if (!cvOut || !cvOut.assessed || !r || !r.expected) return [];
+  var municipal = (activity && activity.level === 'Municipal') || !(r.place && r.place.barangay);
+  var key = profileKey(r.place);
+  return cvOut.teams.filter(function (t) {
+    return (t.key === undefined ? municipal : !municipal && t.key === key) && !profileCvEncoded(t.status);
+  });
+}
+function profileCvMissingLabel(missing) {
+  if (!missing || !missing.length) return '';
+  return 'Missing ' + (missing.length <= 2 ? missing.map(function (t) { return t.body; }).join(', ') : n(missing.length) + ' volunteer teams');
+}
 var PROFILE_SEGMENTS = [
   { key: 'complete', label: 'Complete', hint: 'encoded, with attendees and MOVs ready' },
   { key: 'attendees', label: 'With attendees', hint: 'MOVs not yet ready' },
@@ -256,11 +282,14 @@ var PROFILE_SEGMENTS = [
   { key: 'none', label: 'Not encoded', hint: 'no Activity Tracker record' }];
 function profileMix(model, activity) {
   var movs = !!model.movImported && activity.requirements.length > 0;
-  var m = { total: 0, complete: 0, attendees: 0, encoded: 0, none: 0, movs: movs };
+  var cvOut = profileActivityCv(model, activity), cvs = !!cvOut;
+  var m = { total: 0, complete: 0, attendees: 0, encoded: 0, none: 0, movs: movs, cvs: cvs };
   activity.rows.forEach(function (r) {
     if (!r.expected) return;
     m.total++;
-    if (r.withAttendees && (!movs || (r.group && r.group.ready))) m.complete++;
+    var movOk = !movs || (r.group && r.group.ready);
+    var cvOk = !cvs || !profileRowCvMissing(cvOut, activity, r).length;
+    if (r.withAttendees && movOk && cvOk) m.complete++;
     else if (r.withAttendees) m.attendees++;
     else if (r.encoded) m.encoded++;
     else m.none++;
@@ -270,14 +299,23 @@ function profileMix(model, activity) {
 function profileMixSum(mixes) {
   return mixes.reduce(function (t, m) {
     ['total', 'complete', 'attendees', 'encoded', 'none'].forEach(function (k) { t[k] += m[k]; });
-    t.movs = t.movs || m.movs; return t;
-  }, { total: 0, complete: 0, attendees: 0, encoded: 0, none: 0, movs: false });
+    t.movs = t.movs || !!m.movs; t.cvs = t.cvs || !!m.cvs; return t;
+  }, { total: 0, complete: 0, attendees: 0, encoded: 0, none: 0, movs: false, cvs: false });
 }
 function profileSegments(m) {
-  return m.movs ? PROFILE_SEGMENTS : [{ key: 'complete', label: 'With attendees', hint: 'MOVs not assessed here' }, PROFILE_SEGMENTS[2], PROFILE_SEGMENTS[3]];
+  if (m.movs && m.cvs) return [
+    { key: 'complete', label: 'Complete', hint: 'encoded, with attendees, MOVs ready and volunteer teams encoded' },
+    { key: 'attendees', label: 'With attendees', hint: 'MOVs or volunteer teams not yet complete' },
+    PROFILE_SEGMENTS[2], PROFILE_SEGMENTS[3]];
+  if (m.movs) return PROFILE_SEGMENTS;
+  if (m.cvs) return [
+    { key: 'complete', label: 'With attendees & teams', hint: 'volunteer teams encoded; MOVs not assessed here' },
+    { key: 'attendees', label: 'With attendees', hint: 'volunteer teams not yet encoded (MOVs not assessed)' },
+    PROFILE_SEGMENTS[2], PROFILE_SEGMENTS[3]];
+  return [{ key: 'complete', label: 'With attendees', hint: 'MOVs not assessed here' }, PROFILE_SEGMENTS[2], PROFILE_SEGMENTS[3]];
 }
-function profileLegend(movs) {
-  return '<div class="pstack-legend" aria-hidden="true">' + profileSegments({ movs: movs }).map(function (s) { return '<span><i class="seg-' + s.key + '"></i>' + esc(s.label) + '</span>'; }).join('') + '</div>';
+function profileLegend(movs, cvs) {
+  return '<div class="pstack-legend" aria-hidden="true">' + profileSegments({ movs: movs, cvs: !!cvs }).map(function (s) { return '<span><i class="seg-' + s.key + '"></i>' + esc(s.label) + '</span>'; }).join('') + '</div>';
 }
 function profileStack(m, opts) {
   opts = opts || {};
@@ -288,9 +326,12 @@ function profileStack(m, opts) {
   var bar = '<div class="pstack-bar' + (total ? '' : ' empty') + '" role="img" aria-label="' + attr(total ? pct + ' ' + segs[0].label.toLowerCase() + '. ' + summary + ', of ' + total + ' target' : 'No target for this stage') + '">' +
     segs.map(function (s) { return m[s.key] ? '<i class="seg-' + s.key + '" style="flex-grow:' + m[s.key] + '" title="' + attr(s.label + ': ' + m[s.key] + ' of ' + total + ' (' + s.hint + ')') + '"></i>' : ''; }).join('') + '</div>';
   // Strict measure: a target counts only when everything is done. The checklist's Overall (an average of rates) differs.
-  var head = opts.head ? '<div class="pstack-head"><strong>' + pct + '</strong><span>' + (!total ? 'No target' : m.movs
-    ? 'fully complete · ' + n(m.complete) + ' of ' + n(total) + ' targets encoded, with attendees and every required MOV'
-    : 'with attendees · ' + n(m.complete) + ' of ' + n(total) + ' targets (MOVs not assessed)') + '</span></div>' : '';
+  var headText = !total ? 'No target'
+    : m.movs && m.cvs ? 'fully complete · ' + n(m.complete) + ' of ' + n(total) + ' targets encoded, with attendees, required MOVs and volunteer teams'
+    : m.movs ? 'fully complete · ' + n(m.complete) + ' of ' + n(total) + ' targets encoded, with attendees and every required MOV'
+    : m.cvs ? 'with attendees & teams · ' + n(m.complete) + ' of ' + n(total) + ' targets (MOVs not assessed)'
+    : 'with attendees · ' + n(m.complete) + ' of ' + n(total) + ' targets (MOVs not assessed)';
+  var head = opts.head ? '<div class="pstack-head"><strong>' + pct + '</strong><span>' + headText + '</span></div>' : '';
   var legend = opts.legend ? '<div class="pstack-legend">' + segs.map(function (s) { return '<span><i class="seg-' + s.key + '"></i>' + esc(s.label) + ' <b>' + n(m[s.key]) + '</b></span>'; }).join('') + '</div>' : '';
   return '<div class="' + cls + '">' + head + bar + legend + '</div>';
 }

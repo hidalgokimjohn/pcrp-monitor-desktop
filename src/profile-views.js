@@ -6,8 +6,9 @@
 // ---- Barangay list filters: a search box and quick-filter chips over the same filter fields.
 var PROFILE_QUICK = [['', 'All', {}], ['missing', 'Not encoded', { encoding: 'missing' }], ['zero', 'No attendees', { attendance: 'zero' }], ['backlog', 'Attendance due', { backlog: 'due' }],
   ['below', 'Below 70% quorum', { quorum: 'below' }], ['nohh', 'No household counts', { quorum: 'missing' }],
+  ['nocv', 'Volunteer teams missing', { cv: 'missing' }],
   ['incomplete', 'MOVs incomplete', { mov: 'incomplete' }], ['movdue', 'MOV due', { mov: 'due' }], ['additional', 'Outside target', { scope: 'additional' }]];
-var PROFILE_QUICK_FIELDS = ['encoding', 'attendance', 'mov', 'scope', 'backlog', 'quorum'];
+var PROFILE_QUICK_FIELDS = ['encoding', 'attendance', 'mov', 'cv', 'scope', 'backlog', 'quorum'];
 function profileQuickActive(f) {
   var hit = PROFILE_QUICK.filter(function (q) { return PROFILE_QUICK_FIELDS.every(function (k) { return (f[k] || '') === (q[2][k] || ''); }); })[0];
   return hit ? hit[0] : null;
@@ -19,9 +20,10 @@ function profileApplyQuick(f, key) {
   return f;
 }
 function profileFiltersHtml(model, activity, f) {
-  var active = profileQuickActive(f), movs = model.movImported && activity.requirements.length;
+  var active = profileQuickActive(f), movs = model.movImported && activity.requirements.length, cvs = !!profileActivityCv(model, activity);
   var chips = PROFILE_QUICK.filter(function (q) {
     if (q[2].quorum) return model.trackerImported && activity.households;
+    if (q[2].cv) return cvs;
     if (q[2].mov) return movs && (q[0] !== 'movdue' || model.trackerImported);
     if (q[2].encoding || q[2].attendance || q[2].backlog) return model.trackerImported;
     if (q[2].scope) return activity.rows.some(function (r) { return !r.expected; });
@@ -47,6 +49,8 @@ function profileStatusTable(model, activity, rows) {
     var a = r.attendance, p = a && a.participants, flags = '';
     if (model.trackerImported && r.attendanceBacklog) flags += profileFlag('bad', 'Attendance due');
     if (model.trackerImported && model.movImported && r.group && r.group.lacking) flags += profileFlag('bad', 'MOV due');
+    var missingCv = cvOut && cvOut.assessed ? profileRowCvMissing(cvOut, activity, r) : [];
+    if (missingCv.length) flags += profileFlag('warn', profileCvMissingLabel(missingCv));
     var attendees = !model.trackerImported ? '<span class="muted">Not assessed</span>' : !a ? '<span class="muted">—</span>' :
       profileCountLine(p);
     return '<tr><th scope="row">' + profileBarangayLink(r) + profileScopeNote(r) + '</th><td>' + profilePill(profileEncodingLabel(model, r)) + '</td><td>' + (a ? profileCellButton(r, '', attendees) : attendees) + '</td>' + cvGroups.map(function (g) { return '<td>' + profileCvStatusCell(cvOut, g, activity, r) + '</td>'; }).join('') + (activity.households ? '<td>' + profileQuorumCell(model, r) + '</td>' : '') + '<td>' +
@@ -128,6 +132,13 @@ function profileMunicipalHtml(model, activity) {
       '<div class="pmuni-counts"><div><span>Participants</span>' + profileCountLine(a.participants) + '</div><div><span>Person Volunteers</span>' + profileCountLine(a.personVolunteers) + '</div></div>' +
       (a.repeated ? '<p class="tiny muted">Includes repeated source records, so these are not unique-person totals.</p>' : '');
     html += '<div class="card pmuni-att"><h3>Municipal attendance</h3>' + body + '</div>';
+  }
+  var cvGroups = PROFILE_CV_GROUPS[activity.code] || [];
+  if (cvGroups.length) {
+    var cvOut = profileCvOutput(model, activity.code);
+    html += '<div class="card pmuni-cv"><h3>Volunteer team</h3>' + cvGroups.map(function (g) {
+      return '<div class="pmuni-counts"><div><span>' + esc(g.label) + '</span>' + profileCvStatusCell(cvOut, g, activity, row) + '</div></div>';
+    }).join('') + '</div>';
   }
   var reqs = activity.requirements, submitted = reqs.filter(function (d) { return profileRequirementStatus(model, row, d.id) === 'Submitted'; }).length;
   html += '<div class="card"><div class="pfiles-head"><h3>Required MOVs</h3><span class="tiny muted">' + (!reqs.length ? '' : model.movImported ? submitted + ' of ' + reqs.length + ' submitted' : 'Not assessed') + '</span></div>' +
@@ -248,7 +259,7 @@ function profileBarangayModel(model, key) {
   var place = profileBarangayPlace(model, key); if (!place) return null;
   var items = profileStageActivities(model).filter(function (a) { return a.level !== 'Municipal'; }).map(function (a) {
     var r = model.rows[key + '|' + a.code] || null;
-    return { act: a, row: r, mix: profileMix(model, { rows: r ? [r] : [], requirements: a.requirements }) };
+    return { act: a, row: r, mix: profileMix(model, { code: a.code, level: a.level, rows: r ? [r] : [], requirements: a.requirements }) };
   });
   var rows = items.map(function (i) { return i.row; }).filter(Boolean);
   return { key: key, place: place, name: place.barangay, items: items, mix: profileMixSum(items.map(function (i) { return i.mix; })), tally: profileTally(rows),
@@ -283,6 +294,8 @@ function profileBarangayHtml(model, b) {
     var att = r.attendance, p = att && att.participants, rowFlags = '';
     if (model.trackerImported && r.attendanceBacklog) rowFlags += profileFlag('bad', 'Attendance due');
     if (model.trackerImported && model.movImported && r.group && r.group.lacking) rowFlags += profileFlag('bad', 'MOV due');
+    var rowCv = profileActivityCv(model, a), missingCv = rowCv ? profileRowCvMissing(rowCv, a, r) : [];
+    if (missingCv.length) rowFlags += profileFlag('warn', profileCvMissingLabel(missingCv));
     var attendees = !model.trackerImported ? '<span class="muted">Not assessed</span>' : !att ? '<span class="muted">—</span>' :
       profileCellButton(r, '', profileCountLine(p));
     var docs = !a.requirements.length ? '<span class="tiny muted">Not configured for this stage</span>' :

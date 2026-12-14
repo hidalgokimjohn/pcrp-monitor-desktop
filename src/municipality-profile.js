@@ -62,6 +62,8 @@ function profileRenderPanel() {
     if (!group.requirements.some(function (r) { return r.id === selection.requirement; })) selection.requirement = '';
     MOV_UI.municipality = model.key; MOV_UI.requirement = selection.requirement;
     editor = movRenderGroup(model.mov, group);
+  } else if (selection.kind === 'cv') {
+    editor = profileCvPanelHtml(model, row);
   } else editor = profileAttendanceHtml(model, row) + (group ? profileButton('profile-panel-movs', 'Inspect MOV checklist →') : '<p class="muted">MOV requirements are not configured for this stage.</p>');
   body.innerHTML = '<header class="profile-panel-head"><div><span class="eyebrow">' + esc(model.municipality + ' · ' + model.province) + '</span><h2 id="profile-panel-title">' + esc(row.name) + '</h2><p>' + esc(model.byCode[row.code].label) + '</p></div><button type="button" class="btn ghost icon-btn" data-act="profile-panel-close" aria-label="Close evidence panel">' + icon('x') + '</button></header>' +
     '<div class="profile-panel-content">' + (selection.kind === 'movs' ? '' : profileScopeNote(row)) + editor + '</div>';
@@ -128,8 +130,8 @@ function profileClickAction(action, value, button, event) {
     else if (action === 'profile-cell') {
       var model = profileValidate(), row = model && model.rows[button.getAttribute('data-row')];
       if (!row || !profilePanelAllowed(model, row.key)) return;
-      PROFILE_PANEL_FOCUS = button.id; var req = button.getAttribute('data-requirement') || '';
-      PROFILE_STATE.panel = { row: row.key, requirement: req, kind: req ? 'movs' : 'attendance' };
+      PROFILE_PANEL_FOCUS = button.id; var req = button.getAttribute('data-requirement') || '', kind = button.getAttribute('data-kind') || (req ? 'movs' : 'attendance');
+      PROFILE_STATE.panel = { row: row.key, requirement: req, kind: kind };
       profilePersist(); profileRenderPanel();
     } else if (action === 'profile-panel-close') profileClosePanel(false);
     else if (action === 'profile-panel-movs' || action === 'profile-panel-attendance') { if (PROFILE_STATE.panel) { PROFILE_STATE.panel.kind = action === 'profile-panel-movs' ? 'movs' : 'attendance'; profileRenderPanel(); profilePersist(); } }
@@ -153,7 +155,7 @@ function profileClickAction(action, value, button, event) {
       if (value) window.scrollTo(0, 0);
     } else if (action === 'profile-print') profilePrintReport();
     else if (action === 'profile-go') { if (!isMunicipalUser()) { STATE.muni = PROFILE_STATE.municipality; if (value === 'mrest' && typeof MRT_STATE !== 'undefined') MRT_STATE.muni = PROFILE_STATE.municipality; } go(value); }
-    else if (action === 'profile-cv-cell') profileOpenVolunteers(value, button.getAttribute('data-body') || '', button.getAttribute('data-position') || '');
+    else if (action === 'profile-cv-cell') { profileClosePanel(false); profileOpenVolunteers(value, button.getAttribute('data-body') || '', button.getAttribute('data-position') || ''); }
     else if (action === 'profile-cv-export') {
       var cvModel = profileValidate(); if (!cvModel) return;
       downloadCsv('PCRP_' + cvModel.municipality.replace(/[^a-z0-9]+/gi, '_') + '_Stage' + PROFILE_STATE.stage + '_Community_Volunteer_checklist.csv', csvOf(profileCvExportRows(cvModel)));

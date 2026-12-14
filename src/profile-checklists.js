@@ -100,12 +100,55 @@ function profileCvCellState(out, group, line, row) {
 }
 /** An activity row as a checklist location: the municipality for a municipal activity, else its barangay. */
 function profileCvLine(activity, r) { return { municipal: activity.level === 'Municipal', key: profileKey(r.place), name: r.name }; }
-/** Barangay Encoding Status cell: Encoded (members) or Not encoded, as a pill. */
+/** Barangay Encoding Status cell: Encoded (members) or Not encoded, as a pill. Multi-committee cells open a modal. */
 function profileCvStatusCell(out, group, activity, r) {
   var s = profileCvCellState(out, group, profileCvLine(activity, r), r);
   if (s.css === 'na' || s.css === 'none') return '<span class="muted" title="' + attr(s.label) + '">' + (s.css === 'none' ? 'Not assessed' : '—') + '</span>';
   var x = s.x, text = x.t === 1 ? (x.v ? 'Encoded' + (x.members ? ' · ' + n(x.members) + (x.members === 1 ? ' member' : ' members') : '') : 'Not encoded') : x.v + ' of ' + x.t + ' encoded';
-  return '<span class="pill ' + (s.css === 'ok' ? 'good' : s.css === 'review' ? 'warn' : 'bad') + '" title="' + attr(s.label) + '">' + esc(text) + '</span>';
+  var pill = '<span class="pill ' + (s.css === 'ok' ? 'good' : s.css === 'review' ? 'warn' : 'bad') + '" title="' + attr(s.label) + '">' + esc(text) + (x.t > 1 ? ' <span class="pcv-caret" aria-hidden="true">▾</span>' : '') + '</span>';
+  if (x.t > 1 && r && r.key) {
+    var id = 'profile-cell-' + encodeURIComponent(r.key + '|cv');
+    return '<button type="button" id="' + attr(id) + '" class="profile-cell-button profile-cv-btn" data-act="profile-cell" data-row="' + attr(r.key) + '" data-kind="cv" title="' + attr(s.label + '. Click to inspect sub-committees.') + '" aria-label="' + attr(r.name + ' · ' + group.label + ': ' + text + '. Click to inspect sub-committees') + '">' + pill + '</button>';
+  }
+  return pill;
+}
+/** Modal body for an activity's multi-committee volunteer output (Stage 2 BA2: CSPMC & all sub-committees). */
+function profileCvPanelHtml(model, row) {
+  var kind = PROFILE_CV_OUTPUT[row.code];
+  if (!kind || kind === 'mrest') return '<div class="msg info">No barangay sub-committees are configured for this activity.</div>';
+  if (!profileCvLoaded()) return '<div class="msg info">Import the Community Volunteer List to inspect the sub-committees.</div>';
+  var bodies = profileCvBodies(kind), ppl = profileCvPeople(model), place = row.place;
+  var p = ppl.barangays[profileKey(place)] || { all: [], untagged: 0, byBody: {} };
+  var items = bodies.map(function (body) { return { body: body, c: profileCvCell(model, place, body, p, kind) }; });
+  var encoded = items.filter(function (it) { return profileCvEncoded(it.c.status); }).length;
+  var totalMembers = items.reduce(function (sum, it) { return sum + it.c.members; }, 0);
+  var placeId = profileCvPlace(place);
+  var rowsHtml = items.map(function (it) {
+    var b = it.body, c = it.c;
+    var pillCls = c.status === 'Encoded' ? 'good' : c.status === 'Needs fixing' ? 'warn' : 'bad';
+    var pillIcon = c.status === 'Encoded' ? '✓ ' : c.status === 'Needs fixing' ? '⚠ ' : '○ ';
+    var membersText = c.members
+      ? '<b>' + n(c.members) + '</b>' + (b.chairRequired ? '<div class="tiny muted">' + n(c.chairs) + ' Chair · ' + n(c.others) + ' Member' + (c.others === 1 ? '' : 's') + '</div>' : '')
+      : '<span class="muted">0</span>';
+    var ruleParts = [];
+    if (b.chairRequired) ruleParts.push('Chairperson');
+    if (b.minMembers) ruleParts.push('min. ' + b.minMembers + ' CVs');
+    var note = c.status === 'Encoded' ? '<span class="tiny muted">Meets rules</span>'
+      : c.status === 'Needs fixing' ? '<span class="tiny">' + esc(c.reasons.join('; ')) + '</span><div class="tiny muted">Counted as encoded</div>'
+      : '<span class="tiny muted">Not in KCIS' + (ruleParts.length ? ' · ' + esc(ruleParts.join(', ')) : '') + '</span>';
+    var action = c.members
+      ? '<button type="button" class="btn ghost btn-sm" data-act="profile-cv-cell" data-v="' + attr(placeId) + '" data-body="' + attr(b.id) + '" title="' + attr('View ' + b.short + ' volunteers in ' + row.name) + '">View →</button>'
+      : '<span class="tiny muted">—</span>';
+    return '<tr><th scope="row"><strong>' + esc(b.short) + '</strong><div class="tiny muted">' + esc(b.label) + '</div></th>' +
+      '<td><span class="pill ' + pillCls + '">' + pillIcon + esc(c.status) + '</span></td>' +
+      '<td class="num">' + membersText + '</td><td>' + note + '</td><td>' + action + '</td></tr>';
+  }).join('');
+  return '<div class="profile-cv-panel"><h3>' + (kind === 2 ? 'CSPMC &amp; sub-committees' : 'Volunteer committees') + '</h3>' +
+    '<div class="pmeasures"><span>Encoded in KCIS <b>' + n(encoded) + '/' + n(items.length) + '</b></span><span>Total members <b>' + n(totalMembers) + '</b></span></div>' +
+    '<p class="tiny muted">A committee counts as encoded for Fully complete and PEA Clearance once at least one member is in KCIS; composition rules appear under Notes.</p>' +
+    '<div class="table-wrap"><table class="grid profile-cv-modal-table"><thead><tr><th>Sub-committee</th><th>Status</th><th class="num">Members</th><th>Notes</th><th><span class="sr-only">Inspect</span></th></tr></thead><tbody>' + rowsHtml + '</tbody></table></div>' +
+    '<div class="row-actions pcv-panel-actions">' + profileButton('profile-home', 'Open Volunteer checklist →', 'cvmap') +
+    (row.group ? profileButton('profile-panel-movs', 'Inspect MOV checklist →') : '') + '</div></div>';
 }
 function profileCvRows(model, activity, rows, lines) {
   var groups = PROFILE_CV_GROUPS[activity.code]; if (!groups) return '';
@@ -116,6 +159,10 @@ function profileCvRows(model, activity, rows, lines) {
       var s = profileCvCellState(out, g, l, rows[i]);
       if (s.x) { v += s.x.v; t += s.x.t; }
       var title = l.name + ' · ' + activity.label + ' · ' + g.label + ': ' + s.label;
+      if (s.x && s.x.t > 1 && rows[i] && rows[i].key) {
+        var id = 'profile-check-' + encodeURIComponent(rows[i].key + '|cv');
+        return '<td><button type="button" id="' + attr(id) + '" class="pcheck-cell pt-' + s.css + '" data-act="profile-cell" data-row="' + attr(rows[i].key) + '" data-kind="cv" title="' + attr(title + '. Click to inspect sub-committees.') + '" aria-label="' + attr(title + '. Click to inspect sub-committees') + '">' + esc(s.text) + '</button></td>';
+      }
       return '<td><span class="pcheck-cell pt-' + s.css + '" title="' + attr(title) + '" aria-label="' + attr(title) + '">' + esc(s.text) + '</span></td>';
     }).join('');
     return '<tr class="pcheck-row pcheck-cv' + (last ? ' pcheck-divider' : '') + '"><th scope="row" class="pmap-form" title="' + attr(g.label + ' in KCIS (Volunteer List)') + '">' + esc(g.label) + '</th>' + cells +

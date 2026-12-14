@@ -71,7 +71,7 @@ function profileDirectoryHtml() {
     '<div class="profile-controls profile-tabbar pdir-tabbar"><div class="sub-nav-tabs profile-home-tabs" role="tablist" aria-label="Municipality view">' + tabs + '</div><div class="row-actions">' + search + actions + '</div></div>' +
     (!swimlane && !matrix ? '<div class="pdir-region"><span class="eyebrow">Region-wide progress · Stage ' + stage + ' · ' + all.length + ' municipalities</span>' + profileStack(region, { tracker: tracker, head: true }) + '</div>' : '') +
     (swimlane ? profileSwimlaneHtml(rows, all) : matrix ? profileDirMatrixHtml(rows.slice().sort(function (a, b) { return a.model.province.localeCompare(b.model.province) || a.model.municipality.localeCompare(b.model.municipality); }), all) :
-      profileLegend(movs) + (rows.length ? '<div class="table-wrap pdir-wrap"><table class="grid pdir-table"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>' : '<div class="msg info">No municipalities match “' + esc(PROFILE_DIR.search) + '”.</div>'));
+      profileLegend(movs, region.cvs) + (rows.length ? '<div class="table-wrap pdir-wrap"><table class="grid pdir-table"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>' : '<div class="msg info">No municipalities match “' + esc(PROFILE_DIR.search) + '”.</div>'));
 }
 
 // Actual End is the swimlane's conduct measure; attendance/MOV tallies elsewhere stay independent.
@@ -377,10 +377,12 @@ function profileDirCombine(parts, keys) {
   return { rate: used.reduce(function (s, x) { return s + x.v / x.t; }, 0) / used.length, assessed: true, parts: parts, keys: keys, used: used.length };
 }
 /**
- * Fully complete: activity targets where everything is done at once — encoded, with attendees and every required
- * MOV attached. All-or-nothing per target, so it means the same thing for every municipality and can be ranked.
- * Overall beside it is an average of rates, which gives partial credit and averages a different number of
- * measures where a municipality has no MOV or volunteer target. The two are not interchangeable.
+ * Fully complete: activity targets where everything is done at once — encoded, with attendees, every required
+ * MOV attached and (for MREST, BA1, BA2 once the Volunteer List is imported) every required volunteer team
+ * encoded in KCIS, matching PEA Clearance. All-or-nothing per target, so it means the same thing for every
+ * municipality and can be ranked. Overall beside it is an average of rates, which gives partial credit and
+ * averages a different number of measures where a municipality has no MOV or volunteer target. The two are not
+ * interchangeable.
  */
 function profileDirStrict(model) {
   var acts = profileStageActivities(model, PROFILE_STATE.stage);
@@ -430,7 +432,7 @@ function profileDirOverallTitle(x) {
   }).join(', ');
 }
 /** One summary tile: a rate with its counts and a meter, coloured like the cells below it. */
-var PROFILE_DIR_STRICT_NOTE = 'Activity targets where everything is done: encoded, with attendees and every required MOV attached. The same rule for every municipality, so this is the figure to compare.';
+var PROFILE_DIR_STRICT_NOTE = 'Activity targets where everything is done: encoded, with attendees, every required MOV attached and (once the Volunteer List is imported) required volunteer teams encoded (MResT, BResT, SFMSC, CSPMC & sub-committees) — the same rule as PEA Clearance, so this is the figure to compare.';
 var PROFILE_DIR_NAMES = { encoded: 'Encoded', attendees: 'With attendees', movs: 'MOVs submitted', cv: 'Volunteer teams encoded' };
 var PROFILE_DIR_NOUN = { encoded: 'activity targets', attendees: 'activity targets', movs: 'required MOV forms', cv: 'required volunteer teams' };
 /** "Average of Encoded, With attendees and MOVs submitted": what an Overall figure is made of. */
@@ -571,7 +573,7 @@ function profileDirMatrixHtml(rows, all) {
   var notes = (!tracker ? '<div class="msg info">Import Activity Tracker to assess encoding and attendance.</div>' : '') +
     (movStageAssessed(PROFILE_STATE.stage) && !movs ? '<div class="msg warn">Import KCIS MOV attachments to assess MOV submission. The MOV columns appear once they are imported.</div>' : '');
   var help = '<details class="pdm-help"><summary>How these figures are counted</summary><p class="tiny muted"><b>Enc</b> Encoded and <b>Att</b> With attendees count against each activity\'s target (barangays, or the municipality for municipal activities).' + (hasMovCols ? ' <b>MOV</b> counts the required MOV forms submitted.' : '') + (mx.hasCvCols ? ' <b>MResT</b> (activity 1), <b>BResT</b> and <b>SFMSC</b> (1st BA, one each per barangay) and <b>CV</b> (2nd BA: the CSPMC and its sub-committees per barangay) count the volunteer teams that have members encoded in KCIS; composition rules are not applied here.' : '') +
-    ' Overall is one percentage per municipality: the average of its Encoded, With attendees, MOVs and CV rates across all of the stage\'s activities (hover it for the parts). Totals add counts and targets, so a total is the region\'s own rate. Click a figure to open that activity in the municipality profile.</p></details>';
+    ' <b>Fully complete</b> counts an activity target only when it is encoded, has attendees, has every required MOV attached' + (mx.hasCvCols ? ' and has all required volunteer teams encoded in KCIS (the same rule as PEA Clearance)' : '') + '. <b>Overall</b> is one percentage per municipality: the average of its Encoded, With attendees, MOVs and CV rates across all of the stage\'s activities (hover it for the parts). Totals add counts and targets, so a total is the region\'s own rate. Click a figure to open that activity in the municipality profile.</p></details>';
   var title = '<h2 class="pdm-title">Activity &amp; MOV checklist <small>Conduct and outputs (MOVs, volunteer teams) · Stage ' + PROFILE_STATE.stage + '</small></h2>';
   return notes + profileFieldHtml(rows, all) + title + summary + toolbar +
     (shown.length ? '<div class="table-wrap pdm-wrap"><table class="grid pdm-table' + (ranked ? ' pdm-ranked' : '') + '"><thead>' + head1 + head2 + '</thead><tbody>' + body + '</tbody><tfoot>' + foot + '</tfoot></table></div>' :

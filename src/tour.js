@@ -81,7 +81,7 @@ var GUIDES = {
         body: '<p><b>Print report</b> lays the whole checklist out for paper or PDF. <b>Export checklist</b> saves the same grid as CSV, named for the stage.</p>' +
           '<p>Both follow what is on screen, so filter to <b>Below 100%</b> first if the report is for a follow-up letter.</p>' },
       { target: '.pdir-region', fallback: '.pdir-table', before: function () { guideGoDirectory('list'); }, title: '6 \u00b7 Municipalities \u2014 the plain list',
-        body: '<p>The bar at the top is <b>Region-wide progress</b>: the share of barangay-activities that are fully complete \u2014 encoded, with attendees, and every required MOV in. All or nothing per barangay-activity, which is why it sits below the matrix overall.</p>' +
+        body: '<p>The bar at the top is <b>Region-wide progress</b>: the share of barangay-activities that are fully complete \u2014 encoded, with attendees, every required MOV in, and required volunteer teams encoded (matching PEA Clearance). All or nothing per activity target, which is why it sits below the matrix overall.</p>' +
           '<p>Below it, one row per municipality with its barangay count and its own bar. Every column heading sorts.</p>' },
       { target: '.psw-section', fallback: '.pdir-tabbar', before: function () { guideGoDirectory('swimlane'); }, title: '7 \u00b7 The swimlane race',
         body: '<p>Every municipality swims its own lane through the activities. The swimmer sits in the first unfinished activity, moved along by the share of its barangays already completed.</p>' +

@@ -14,9 +14,10 @@ function context() {
   // Same as app.js, which this context does not load.
   c.icon=()=>'<span class="ico"></span>';
   c.pctText=v=>v===null||v===undefined?'—':(Math.round(v*1000)/10).toFixed(1)+'%';
+  c.baselineMunis=()=>c.profileIndex().base.muniList.map(m=>({province:m.province,municipality:m.municipality,barangays:m.barangays}));
   c.activityProgressSum=items=>items.reduce((t,x)=>{['expected','encoded','complete','movsReady','movSubmitted','movRequired','movBacklog'].forEach(k=>{t[k]+=x[k]||0;});return t;},{expected:0,encoded:0,complete:0,movsReady:0,movSubmitted:0,movRequired:0,movBacklog:0});
   c.window=c;vm.createContext(c);
-  ['src/router.js','src/actions.js','vendor/monitor/Code.js','vendor/monitor/Store.js','vendor/monitor/WebApp.js','src/runtime.js','src/activity-tracker.js','src/mov-core.js','src/people-core.js','src/volunteers.js','src/brest.js','src/cspmc.js','src/mrest.js','src/people.js','src/mov-ui.js','src/profile-core.js','src/profile-checklists.js','src/profile-directory.js','src/profile-views.js','src/profile-print.js','src/municipality-profile.js'].forEach(f=>vm.runInContext(fs.readFileSync(path.join(ROOT,f),'utf8'),c,{filename:f}));
+  ['src/router.js','src/actions.js','vendor/monitor/Code.js','vendor/monitor/Store.js','vendor/monitor/WebApp.js','src/runtime.js','src/activity-tracker.js','src/mov-core.js','src/people-core.js','src/volunteers.js','src/brest.js','src/cspmc.js','src/mrest.js','src/people.js','src/verify.js','src/mov-ui.js','src/profile-core.js','src/profile-checklists.js','src/profile-directory.js','src/profile-views.js','src/profile-print.js','src/municipality-profile.js'].forEach(f=>vm.runInContext(fs.readFileSync(path.join(ROOT,f),'utf8'),c,{filename:f}));
   c.TABS.Baseline={headers:['Province','Municipality','Barangay','Monitored','Stage 2 Prioritized','lib_city.code_correspondence','lib_brgy.code_correspondence'],rows:[
     ['Province A','Town','Village A','Yes','Yes','1000','1001'],['Province A','Town','Village B','Yes','No','1000','1002'],['Province B','Town','Other village','Yes','Yes','2000','2001']]};
   c.TABS.Activities={headers:['Seq','Code','KCIS Name','Label','Level','Households','Field conduct','Stage','Prioritized'],rows:c.DEFAULT_ACTIVITIES.map(a=>[a.seq,a.code,a.name,a.label,a.level,a.households?'Yes':'No',a.field,a.stage,a.prioOnly?'Yes':'No'])};
@@ -419,7 +420,7 @@ test('stacked activity mix partitions the target and reconciles with the indepen
   assert.equal(x.complete+x.attendees+x.encoded+x.none,a.tally.expected,a.code+' partition');
   assert.equal(x.complete+x.attendees,a.tally.complete,a.code+' with attendees');
   if(x.movs)assert.ok(x.complete<=a.tally.movsReady,a.code+' complete needs MOVs');});
- const ba1=c.profileMix(m,m.byCode.BA1);assert.deepEqual(plain(ba1),{total:2,complete:1,attendees:0,encoded:1,none:0,movs:true});
+ const ba1=c.profileMix(m,m.byCode.BA1);assert.deepEqual(plain(ba1),{total:2,complete:1,attendees:0,encoded:1,none:0,movs:true,cvs:false});
 });
 test('without a MOV import the stack tops out at with-attendees and never claims completion',()=>{
  const c=context(),m=load(c),x=c.profileMix(m,m.byCode.BA1);
@@ -665,4 +666,92 @@ test('activity page: the teams an activity forms sit after With attendees in bot
  // An activity that forms no team gets no team column.
  assert.doesNotMatch(c.profileStatusTable(m,m.byCode.PROFILE,c.profileFilterRows(m,m.byCode.PROFILE,{})),/BResT/);
  assert.match(c.profileStatusTable(m,m.byCode.MREST,c.profileFilterRows(m,m.byCode.MREST,{})),/>MResT<\/th>/);
+});
+test('Fully complete includes required volunteer teams (MResT, BResT, SFMSC, CSPMCs), matching PEA Clearance',()=>{
+ const c=context();c.esc=v=>String(v??'');c.attr=c.esc;
+ const mrestName=c.DEFAULT_ACTIVITIES.find(a=>a.code==='MREST').name;
+ const ba2Name=c.DEFAULT_ACTIVITIES.find(a=>a.code==='BA2').name;
+ const mrestMovs=['32','34','132','26','27','133'].map(t=>attachment(c,t,{Barangay:'','Barangay Name':'','lib_brgy.code_correspondence':'',Activity_ID:1,Activity_Category:mrestName}));
+ const ba1Movs=['29','30','31','37','35','36'].map(t=>attachment(c,t));
+ const ba2Movs=['65','30','29','31','37'].map(t=>attachment(c,t,{Activity_ID:6,Activity_Category:ba2Name}));
+ const trs=[tracker(c,{Barangay:'','CRIP/MC09 Activity':mrestName}),tracker(c),tracker(c,{'CRIP/MC09 Activity':ba2Name})];
+ // Without Volunteer List imported, Fully complete falls back to Basic Details + Attendees + MOVs.
+ let m=load(c,trs,mrestMovs.concat(ba1Movs,ba2Movs));
+ assert.equal(c.profileMix(m,m.byCode.MREST).complete,1);assert.equal(c.profileMix(m,m.byCode.MREST).cvs,false);
+ assert.equal(c.profileMix(m,m.byCode.BA1).complete,1);assert.equal(c.profileMix(m,m.byCode.BA2).complete,1);
+ // Once Volunteer List is imported, missing required teams hold back Fully complete (same rule as PEA Clearance).
+ const BR='Barangay Resilience Team', SF='Stakeholders Feedback Mechanism Sub Committee (SFMSC - Barangay)';
+ volunteers(c,[['Village A','1001','Ana','Cruz',BR,'Member','female']]);
+ m=load(c,trs,mrestMovs.concat(ba1Movs,ba2Movs));
+ assert.deepEqual(plain(c.profileMix(m,m.byCode.MREST)),{total:1,complete:0,attendees:1,encoded:0,none:0,movs:true,cvs:true},'MResT missing holds MREST back');
+ assert.deepEqual(plain(c.profileMix(m,m.byCode.BA1)),{total:2,complete:0,attendees:1,encoded:0,none:1,movs:true,cvs:true},'SFMSC missing holds BA1 back');
+ assert.equal(c.profileDirMatrixValues(m,'__overall').complete.v,0,'checklist strict count reflects missing teams');
+ // Missing teams are surfaced in the status table, barangay profile, municipal MResT card and quick filter.
+ assert.match(c.profileStatusTable(m,m.byCode.BA1,m.byCode.BA1.rows),/Missing SFMSC/);
+ assert.deepEqual(plain(c.profileFilterRows(m,m.byCode.BA1,{cv:'missing'}).map(r=>r.name)),['Village A','Village B']);
+ assert.match(c.profileMunicipalHtml(m,m.byCode.MREST),/<h3>Volunteer team<\/h3>[\s\S]*MResT encoded[\s\S]*Not encoded/);
+ const vaKey=c.profileKey(m.barangays.find(b=>b.barangay==='Village A'));
+ const va=c.profileBarangayModel(m,vaKey);
+ assert.equal(c.profileItemState(m,va.items.find(i=>i.act.code==='BA1')).label,'With attendees');
+ assert.match(c.profileBarangayHtml(m,va),/Missing SFMSC/);
+ // Encoding members for SFMSC (even Needs fixing, not compliant) and MResT satisfies PEA Clearance and Fully complete.
+ const s2Names=c.STAGE2_BODIES.map(b=>b.name);
+ const stage1Complete=[['Village A','1001','Ana','Cruz',BR,'Member','female'],['Village A','1001','Ben','Reyes',SF,'Member','male'],
+   ['','','Mayor','One','Municipal Resilience Team (MResT)','Chairperson','male']];
+ // Add only one Stage 2 committee first: BA2 stays incomplete until every Stage 2 body has members encoded.
+ volunteers(c,stage1Complete.concat([['Village A','1001','C1','One',s2Names[0],'Member','female']]));
+ m=load(c,trs,mrestMovs.concat(ba1Movs,ba2Movs));
+ assert.equal(c.profileMix(m,m.byCode.MREST).complete,1,'MResT encoded makes MREST fully complete');
+ assert.equal(c.profileMix(m,m.byCode.BA1).complete,1,'BResT + SFMSC encoded (even Needs fixing) makes BA1 fully complete');
+ assert.equal(c.profileDirMatrixValues(m,'__overall').complete.v,2);
+ assert.equal(c.profileItemState(m,c.profileBarangayModel(m,vaKey).items.find(i=>i.act.code==='BA1')).label,'Complete');
+ assert.equal(c.profileMix(m,m.byCode.BA2).complete,0,'Stage 2 BA2 needs every CSPMC & sub-committee encoded');
+ assert.match(c.profileStatusTable(m,m.byCode.BA2,m.byCode.BA2.rows),/Missing 8 volunteer teams/);
+ // Encode a member for every Stage 2 body: BA2 becomes Fully complete.
+ volunteers(c,stage1Complete.concat(s2Names.map((name,i)=>['Village A','1001','S'+i,'Vol',name,'Member','female'])));
+ m=load(c,trs,mrestMovs.concat(ba1Movs,ba2Movs));
+ assert.equal(c.profileMix(m,m.byCode.BA2).complete,1,'all Stage 2 bodies encoded makes BA2 fully complete');
+ c.PROFILE_STATE.stage=2;
+ assert.equal(c.profileDirMatrixValues(m,'__overall').complete.v,1);
+ c.PROFILE_STATE.stage=1;
+ // Without MOVs imported, the stack still never claims "Complete" even when Volunteer List is loaded.
+ const cNoMov=context();cNoMov.esc=v=>String(v??'');cNoMov.attr=cNoMov.esc;
+ volunteers(cNoMov,stage1Complete);
+ const mNoMov=load(cNoMov,[tracker(cNoMov)]);
+ const xNoMov=cNoMov.profileMix(mNoMov,mNoMov.byCode.BA1);
+ assert.equal(xNoMov.movs,false);assert.equal(xNoMov.cvs,true);assert.equal(xNoMov.complete,1);
+ assert.equal(cNoMov.profileSegments(xNoMov)[0].label,'With attendees & teams');
+ assert.doesNotMatch(cNoMov.profileStack(xNoMov,{tracker:true,head:true}),/Complete|fully complete/);
+});
+test('Stage 2 BA2 CSPMC & sub-committees cell is clickable and renders a modal listing all 9 sub-committees',()=>{
+ const c=context();c.esc=v=>String(v??'');c.attr=c.esc;
+ const ba2Name=c.DEFAULT_ACTIVITIES.find(a=>a.code==='BA2').name;
+ const s2=c.STAGE2_BODIES;
+ // Encode 1 compliant committee (Bookkeeper), 1 needs-fixing committee (CSPMC with 1 member, no chair), and leave the remaining 7 unencoded.
+ volunteers(c,[
+   ['Village A','1001','Ana','Cruz',s2.find(b=>b.id==='BOOKKEEPER').name,'Member','female'],
+   ['Village A','1001','Ben','Reyes',s2.find(b=>b.id==='CSPMC').name,'Member','male']
+ ]);
+ const m=load(c,[tracker(c,{'CRIP/MC09 Activity':ba2Name})],[]);
+ const ba2=m.byCode.BA2, vaRow=ba2.rows.find(r=>r.name==='Village A');
+ // In Barangay Encoding Status, "2 of 9 encoded" is a clickable button targeting the cv modal.
+ const statusHtml=c.profileStatusTable(m,ba2,ba2.rows);
+ assert.match(statusHtml,new RegExp('<button type="button"[^>]*data-act="profile-cell" data-row="'+vaRow.key.replace(/[|]/g,'\\|')+'" data-kind="cv"[^>]*>.*2 of 9 encoded'));
+ // In the Activity & MOV checklist view, the 2/9 cell is also clickable to open the same modal.
+ const gridHtml=c.profileChecklistGrid(m,ba2,ba2.rows);
+ assert.match(gridHtml,new RegExp('<button type="button"[^>]*data-act="profile-cell" data-row="'+vaRow.key.replace(/[|]/g,'\\|')+'" data-kind="cv"[^>]*>2/9</button>'));
+ // The modal body lists all 9 Stage 2 committees with statuses, member counts, composition notes and View links.
+ const modalHtml=c.profileCvPanelHtml(m,vaRow);
+ assert.match(modalHtml,/CSPMC &amp; sub-committees/);
+ assert.match(modalHtml,/Encoded in KCIS <b>2\/9<\/b>/);
+ assert.match(modalHtml,/Total members <b>2<\/b>/);
+ s2.forEach(b=>assert.ok(modalHtml.indexOf('<strong>'+b.short+'</strong>')!==-1,'lists '+b.short));
+ assert.match(modalHtml,/✓ Encoded/);assert.match(modalHtml,/⚠ Needs fixing/);assert.match(modalHtml,/○ Not encoded/);
+ assert.match(modalHtml,/no Chairperson; 1 of 3 minimum members/);
+ assert.match(modalHtml,/data-act="profile-cv-cell" data-v="Province A\|Town\|Village A" data-body="CSPMC"/);
+ assert.match(modalHtml,/data-act="profile-home" data-v="cvmap"/);
+ // Restoring saved preferences preserves panel.kind === 'cv'.
+ c.preferences={municipalityProfile:{municipality:m.key,stage:2,activity:'BA2',panel:{row:vaRow.key,requirement:'',kind:'cv'}}};
+ c.PROFILE_RESTORED=false;c.profileRestore();
+ assert.equal(c.PROFILE_STATE.panel.kind,'cv');
 });

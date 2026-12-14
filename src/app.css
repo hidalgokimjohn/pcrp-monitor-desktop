@@ -3994,6 +3994,16 @@ html.dark .pdm-low, [data-theme="dark"] .pdm-low { background-color:#5c2318; col
 .profile-cell-button { display:inline-block; text-align:left; color:var(--accent,#164bca); font:inherit; font-weight:600; border:0; background:transparent; padding:4px 0; cursor:pointer; }
 .profile-cell-button:hover { text-decoration:underline; }
 .profile-cell-button:focus-visible { outline:2px solid var(--accent,#164bca); outline-offset:3px; }
+.profile-cv-btn { padding:0; }
+.profile-cv-btn:hover { text-decoration:none; }
+.profile-cv-btn:hover .pill { box-shadow:0 0 0 1.5px var(--accent,#164bca); }
+.profile-cv-btn .pcv-caret { opacity:0.75; font-size:10px; margin-left:2px; }
+.profile-cv-panel h3 { margin:0 0 8px; }
+.profile-cv-panel .pmeasures { margin-bottom:8px; }
+.profile-cv-modal-table th[scope="row"] { font-weight:400; text-align:left; }
+.profile-cv-modal-table th[scope="row"] strong { font-weight:600; }
+.profile-cv-modal-table td, .profile-cv-modal-table th { vertical-align:middle; }
+.pcv-panel-actions { margin-top:14px; }
 .profile-scope-note { margin-top:7px; color:var(--text-muted,#607080); font-weight:400; line-height:1.4; }
 .profile-dates { display:grid; grid-template-columns:1fr 1fr; gap:14px; padding:10px 0; }
 .profile-dates dt { font-size:10px; text-transform:uppercase; color:var(--text-muted,#607080); }

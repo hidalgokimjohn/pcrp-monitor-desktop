@@ -29,7 +29,7 @@ function profileDirMatrixBlocks(cols, settings, format) {
 }
 function profileDirMatrixReportHtml(settings) {
   var src = profileDirMatrixRows(), mx = profileDirMatrixModel(src.rows, src.all), stage = PROFILE_STATE.stage, format = PROFILE_DIR.format === 'pct' ? 'pct' : 'frac';
-  var tracker = !!LOADED.activityTracker, movsLoaded = !!LOADED.movs;
+  var tracker = !!LOADED.activityTracker, movsLoaded = !!LOADED.movs, volsLoaded = !!LOADED.volunteers;
   function pct(x) { return x && x.assessed && (x.rate !== undefined ? x.rate !== null : x.t > 0) ? Math.round((x.rate !== undefined ? x.rate : x.v / x.t) * 100) + '%' : '—'; }
   function tone(x) { var c = profileDirMatrixCss(x); return c === 'pdm-low' ? 'prep-neg' : c === 'pdm-mid' ? 'prep-warn' : ''; }
   var filtered = src.rows.length !== src.all.length;
@@ -40,8 +40,8 @@ function profileDirMatrixReportHtml(settings) {
     format === 'pct' ? 'Values as percentages' : 'Values as done/target',
     'Pull date ' + esc(prefs().evalDate || today()), 'Printed ' + esc(today())].filter(Boolean).join(' · ');
   var head = '<header class="prep-head"><div><p class="prep-eyebrow">PCRP · KALAHI-CIDSS · Stage ' + stage + ' activity &amp; MOV checklist</p><h1>Activity &amp; MOV checklist</h1><p class="prep-meta">' + meta + '</p></div>' +
-    '<div class="prep-sources"><p' + (tracker ? '' : ' class="prep-muted"') + '>Activity Tracker · ' + (tracker ? 'imported' : 'not imported') + '</p><p' + (movsLoaded ? '' : ' class="prep-muted"') + '>MOV attachments · ' + (movsLoaded ? 'imported' : 'not imported') + '</p></div></header>';
-  var foot = '<footer class="prep-foot"><span>Fully complete counts a target only when it is encoded, has attendees and has every required MOV attached, so it means the same for every municipality and can be compared. Overall is the average of the rates beside it and gives partial credit. Enc (Encoded) and Att (With attendees) count against each activity’s target: its barangays, or the municipality for municipal activities. MOV counts the required MOV forms submitted. MResT, BResT, SFMSC and CV (the 2nd BA CSPMC and sub-committees) count the volunteer teams with members encoded in KCIS. Overall averages a municipality’s Encoded, With attendees, MOVs and CV rates; totals add counts and targets.</span><span class="prep-foot-id">PCRP Activity &amp; MOV checklist · Stage ' + stage + '</span></footer>';
+    '<div class="prep-sources"><p' + (tracker ? '' : ' class="prep-muted"') + '>Activity Tracker · ' + (tracker ? 'imported' : 'not imported') + '</p><p' + (movsLoaded ? '' : ' class="prep-muted"') + '>MOV attachments · ' + (movsLoaded ? 'imported' : 'not imported') + '</p><p' + (volsLoaded ? '' : ' class="prep-muted"') + '>Volunteer List · ' + (volsLoaded ? 'imported' : 'not imported') + '</p></div></header>';
+  var foot = '<footer class="prep-foot"><span>Fully complete counts a target only when it is encoded, has attendees, has every required MOV attached and (once the Volunteer List is imported) has its required volunteer teams encoded in KCIS — the same rule as PEA Clearance, so it means the same for every municipality and can be compared. Overall is the average of the rates beside it and gives partial credit. Enc (Encoded) and Att (With attendees) count against each activity’s target: its barangays, or the municipality for municipal activities. MOV counts the required MOV forms submitted. MResT, BResT, SFMSC and CV (the 2nd BA CSPMC and sub-committees) count the volunteer teams with members encoded in KCIS. Overall averages a municipality’s Encoded, With attendees, MOVs and CV rates; totals add counts and targets.</span><span class="prep-foot-id">PCRP Activity &amp; MOV checklist · Stage ' + stage + '</span></footer>';
   if (!mx.cols.length) return '<article class="prep">' + head + '<p>No activities are configured for this stage.</p>' + foot + '</article>';
   if (mx.empty) return '<article class="prep">' + head + '<p>No municipalities match “' + esc(PROFILE_DIR.search) + '”.</p>' + foot + '</article>';
   var names = PROFILE_DIR_NAMES, noun = PROFILE_DIR_NOUN;
@@ -251,6 +251,8 @@ function profileReportHtml(model, settings) {
     var bm = profileBarangayModel(model, profileKey(p)), parts = [];
     if (tracker && bm.attendanceDue.length) parts.push('<b class="prep-neg">Attendance due:</b> ' + bm.attendanceDue.map(function (r) { return esc(model.byCode[r.code].label); }).join(', '));
     if (tracker && movs && bm.movDue.length) parts.push('<b class="prep-neg">MOV due:</b> ' + bm.movDue.map(function (r) { return esc(model.byCode[r.code].label); }).join(', '));
+    var cvGaps = bm.items.map(function (i) { var out = i.row ? profileActivityCv(model, i.act) : null, miss = out ? profileRowCvMissing(out, i.act, i.row) : []; return miss.length ? esc(i.act.label) + ' (' + esc(miss.map(function (t) { return t.body; }).join(', ')) + ')' : ''; }).filter(Boolean);
+    if (cvGaps.length) parts.push('<b class="prep-warn">Volunteer teams not encoded:</b> ' + cvGaps.join(', '));
     var low = bm.items.filter(function (i) { return tracker && i.row && i.row.hh && i.row.hh.status === 'below'; });
     if (low.length) parts.push('<b class="prep-warn">Quorum &lt;70%:</b> ' + low.map(function (i) { return esc(i.act.label) + ' (' + pctText(i.row.hh.rate) + ')'; }).join(', '));
     return parts.length ? '<li><strong>' + esc(p.barangay) + '</strong> — ' + parts.join('; ') + '</li>' : '';
@@ -286,7 +288,7 @@ function profileReportHtml(model, settings) {
       '<table class="prep-table prep-seq-table"><thead><tr><th class="prep-seq">Seq</th><th>Activity</th><th>Level</th><th class="prep-num">Target</th><th class="prep-num">Encoded</th><th class="prep-num">With attendees</th><th class="prep-num">MOVs ready</th><th>Complete</th><th class="prep-num">Attendance due</th><th class="prep-num">MOV due</th></tr></thead><tbody>' + activityRows + '</tbody></table>' +
     '</section>' +
     checklist +
-    '<section class="prep-section prep-follow-sec"><h2>Barangays needing follow-up</h2>' + (follow ? '<ul class="prep-follow">' + follow + '</ul>' : '<p>No attendance, MOV, or quorum follow-up is due.</p>') + '</section>' +
+    '<section class="prep-section prep-follow-sec"><h2>Barangays needing follow-up</h2>' + (follow ? '<ul class="prep-follow">' + follow + '</ul>' : '<p>No attendance, MOV, volunteer-team, or quorum follow-up is due.</p>') + '</section>' +
     '<footer class="prep-foot"><span>Reported attendance totals include repeated source records and are not unique-person totals. MOV submission records establish attachment presence; document contents and signatures remain unverified.</span><span class="prep-foot-id">PCRP Monitoring Report · ' + esc(model.municipality) + ' · Stage ' + stage + '</span></footer>' +
   '</article>';
 }
