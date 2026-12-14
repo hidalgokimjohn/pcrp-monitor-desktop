@@ -52,6 +52,7 @@
       </div>
     </div>
     <div class="top-actions">
+      <span id="sync-header-wrap" class="sync-header-wrap" hidden></span>
       <div class="guide-wrap">
         <button class="btn ghost" id="btn-reports" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="reports-menu"><i data-lucide="file-text"></i> <span>Reports</span></button>
         <div class="guide-menu reports-menu" id="reports-menu" role="menu" hidden></div>
@@ -69,6 +70,7 @@
 <nav class="tabs" id="tabs" role="tablist" aria-label="Pages">
   <button role="tab" data-page="kpis" id="tab-kpis" disabled><i data-lucide="target"></i> <span>KPI</span></button>
   <button role="tab" data-page="profile" id="tab-profile" disabled><i data-lucide="building-2"></i> <span id="profile-nav-label">Municipality Profile</span></button>
+  <button role="tab" data-page="trends" id="tab-trends"><i data-lucide="trending-up"></i> <span>Trends</span></button>
   <!-- Group 2: Volunteers & Committees -->
   <div class="nav-tab-group" id="group-volunteers-wrap">
     <button role="tab" class="tab-group-trigger" id="tab-group-volunteers" data-group="volunteers" disabled>
@@ -290,9 +292,11 @@
   <section class="page" id="page-clearance"><div id="clr-body"></div></section>
   <section class="page" id="page-verify"><div id="vf-body"></div></section>
   <section class="page" id="page-health"><div id="he-body" class="dh-page"></div></section>
+  <section class="page" id="page-trends"><div id="trends-body"></div></section>
 </main>
 <dialog id="profile-evidence-dialog" class="profile-drawer" aria-labelledby="profile-panel-title"><div id="profile-panel-body"></div></dialog>
 <dialog id="sfm-dialog" class="memo sfm-dialog"><form method="dialog"><div id="sfm-dialog-body"></div><div class="row-actions dialog-foot"><button class="btn ghost" value="close">Close</button></div></form></dialog>
+<dialog id="sync-dialog" class="memo sync-dialog"><div id="sync-dialog-body"></div></dialog>
 
 <footer class="app-footer" id="app-footer">
   <div class="footer-container">
@@ -459,6 +463,8 @@ function $(id) { return document.getElementById(id); }
 /*@@TOUR@@*/
 /*@@SFM@@*/
 /*@@REPORTS@@*/
+/*@@SYNC@@*/
+/*@@TRENDS@@*/
 startApp();
 </script>
 </body>

@@ -4,8 +4,12 @@
 # build.js reads version.json for the version it stamps into the app, so the
 # Vercel build needs it uploaded too. It holds only public release metadata.
 !/version.json
+!/package.json
+!/package-lock.json
 !/build-vercel.js
 !/vercel.json
+!/api
+!/db
 !/src
 !/vendor
 !/data

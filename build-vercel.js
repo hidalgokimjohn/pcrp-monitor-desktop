@@ -8,4 +8,5 @@ require('./build.js');
 const output = path.join(__dirname, 'web-dist');
 fs.mkdirSync(output, { recursive: true });
 fs.copyFileSync(path.join(__dirname, 'dist', 'PCRP Encoding and Data Quality Assessment Tool.html'), path.join(output, 'index.html'));
-console.log('Vercel output: web-dist/index.html');
+fs.copyFileSync(path.join(__dirname, 'src', 'privacy.html'), path.join(output, 'privacy.html'));
+console.log('Vercel output: web-dist/index.html, web-dist/privacy.html');

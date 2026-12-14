@@ -839,7 +839,7 @@ function go(page) {
 }
 
 // ---- The activity stage: one switch in the header for every stage-aware page (Municipality Profile, KPI).
-var STAGE_PAGES = ['profile', 'kpis'];
+var STAGE_PAGES = ['profile', 'kpis', 'trends'];
 function syncStageSwitch() {
   var wrap = $('stage-switch'); if (!wrap) return;
   var applies = STAGE_PAGES.indexOf(STATE.page) !== -1, stage = normStage(STATE.stage);
@@ -889,7 +889,7 @@ function setTabsEnabled(on) {
   // The stage switch sits in the tab band but is not a page tab; syncStageSwitch owns its state.
   Array.prototype.forEach.call(document.querySelectorAll('#tabs button:not([data-act="global-stage"])'), function (b) {
     var p = b.getAttribute('data-page');
-    if (p !== 'import' && p !== 'settings') b.disabled = !on;
+    if (p !== 'import' && p !== 'settings' && p !== 'trends') b.disabled = !on;
   });
   var grpVol = $('tab-group-volunteers');
   if (grpVol) grpVol.disabled = !on;
@@ -1609,6 +1609,7 @@ function startApp() {
   updateTabBadges();
   initSettingsScrollSpy();
   initTooltipEngine();
+  if (typeof syncInit === 'function') syncInit();
   var secPrefs = typeof PCRP_CRYPTO !== 'undefined' ? PCRP_CRYPTO.getSecurityPrefs() : null;
   if (secPrefs && secPrefs.enabled && secPrefs.pinHash) {
     PCRP_CRYPTO.lockSession('Workstation session protected by PIN.');

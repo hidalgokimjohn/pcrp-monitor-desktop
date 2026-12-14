@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy Policy — Caraga PCRP Progress Tracker Tool</title>
+  <style>
+    :root { --bg:#f4f7fc; --card:#fff; --ink:#11151c; --muted:#5b6373; --line:#d4d8e0; --accent:#0b4fd9; }
+    * { box-sizing:border-box; }
+    body { margin:0; padding:32px 16px; background:var(--bg); color:var(--ink); font:15px/1.65 Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    main { max-width:760px; margin:0 auto; background:var(--card); border:1px solid var(--line); border-top:3px solid var(--accent); border-radius:4px; padding:28px 32px; }
+    .eyebrow { font:600 11px/1.2 "JetBrains Mono", ui-monospace, monospace; letter-spacing:.08em; text-transform:uppercase; color:var(--accent); }
+    h1 { font-size:24px; line-height:1.25; margin:6px 0 6px; }
+    h2 { font-size:16px; margin:22px 0 8px; }
+    p, li { color:var(--ink); }
+    .meta { color:var(--muted); font-size:13px; margin:0 0 18px; }
+    ul { padding-left:20px; }
+    li { margin-bottom:6px; }
+    a { color:var(--accent); }
+    footer { margin-top:24px; padding-top:14px; border-top:1px solid var(--line); font-size:13px; color:var(--muted); display:flex; justify-content:space-between; flex-wrap:wrap; gap:8px; }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="eyebrow">KALAHI-CIDSS PCRP · Caraga Region</div>
+    <h1>Privacy Policy</h1>
+    <p class="meta">Caraga PCRP Progress Tracker Tool · Last updated: December 14, 2026</p>
+
+    <p>This Privacy Policy explains how the <strong>Caraga PCRP Progress Tracker Tool</strong> handles information when used offline in the browser and when authorized staff sign in to publish monitoring summaries.</p>
+
+    <h2>1. Offline-First Local Processing</h2>
+    <ul>
+      <li>KCIS workbooks and exports (<code>.xlsx</code>, <code>.csv</code>, <code>.pcrp</code>) dropped into the tool are read and processed locally inside your browser.</li>
+      <li>Local drafts and cached session data remain in your browser storage (IndexedDB / localStorage) on your device and are never uploaded automatically.</li>
+      <li>Signing in is not required for offline local processing.</li>
+    </ul>
+
+    <h2>2. Google Sign-In &amp; Account Information</h2>
+    <ul>
+      <li>Authorized staff may sign in using Google Sign-In to publish municipal compliance summaries or view shared regional progress trends.</li>
+      <li>The tool requests only basic identity information (<code>openid</code>, <code>email</code>, and <code>profile</code> — your verified email address and display name). It does <strong>not</strong> request access to Google Drive, Gmail, Google Sheets, Contacts, or any other Google user data.</li>
+      <li>Access is restricted to an RPMO-managed email allowlist mapping each authorized email to a role (PEA/MDM, RPMO, or Viewer) and assigned municipality.</li>
+      <li>An HTTP-only signed session cookie is stored in your browser to keep you signed in and is cleared immediately on sign-out.</li>
+    </ul>
+
+    <h2>3. Published Monitoring Data</h2>
+    <ul>
+      <li>When an authorized user explicitly clicks <strong>Publish to Monitoring</strong>, only computed municipal compliance summaries, stage trend metrics, export metadata (file names, row counts, pull dates), and verification/clearance status records are stored in the project database.</li>
+      <li>Raw KCIS beneficiary and participant Excel rosters are not uploaded during publishing.</li>
+    </ul>
+
+    <h2>4. Data Privacy Compliance &amp; Contact</h2>
+    <p>Handling of program monitoring records follows the Philippine <strong>Data Privacy Act of 2012 (Republic Act No. 10173)</strong>. To request allowlist updates, account deactivation, or deletion of your account record, contact the Regional Program Management Office (RPMO) administrator at <a href="mailto:kimpoyhidalgo@gmail.com">kimpoyhidalgo@gmail.com</a>.</p>
+
+    <footer>
+      <span><a href="/">← Back to Caraga PCRP Progress Tracker Tool</a></span>
+      <span>Caraga Region · KALAHI-CIDSS PCRP</span>
+    </footer>
+  </main>
+</body>
+</html>

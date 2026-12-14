@@ -5,7 +5,7 @@
   "minAppVersion": "2.0.0",
   "downloadUrl": "https://raw.githubusercontent.com/hidalgokimjohn/pcrp-monitor-desktop/main/dist/PCRP%20Encoding%20and%20Data%20Quality%20Assessment%20Tool.html",
   "releaseUrl": "https://github.com/hidalgokimjohn/pcrp-monitor-desktop",
-  "fileSize": "1674 KB",
+  "fileSize": "1736 KB",
   "notes": [
     "Guides in the header walks you through importing, the region-wide directory, one municipality and the KPI page, opening each view as it describes it",
     "Reports in the header lists every printable report, with the page it comes from and what is still missing for the ones you cannot print yet",
