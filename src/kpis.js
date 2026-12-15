@@ -129,7 +129,9 @@ function kpiHhAreaCell(q, tracker, print) {
     if (!q.barangays) return '<td class="kpi-hh is-na" title="No target barangays for this assembly">–</td>';
     return '<td class="kpi-hh is-none" title="' + attr('0 of ' + n(q.barangays) + ' target barangays reported complete household counts') + '">○ <span>0/' + n(q.barangays) + ' brgy</span></td>';
   }
-  return '<td class="kpi-hh ' + (q.rate >= PROFILE_QUORUM ? 'is-met' : 'is-below') + '" title="' + attr(n(q.present) + ' of ' + n(q.listed) + ' households · ' + n(q.reporting) + ' of ' + n(q.barangays) + ' barangays reporting, ' + n(q.met) + ' at 70% or more') + '"><b>' + pctText(q.rate) + '</b> <span>' + n(q.reporting) + '/' + n(q.barangays) + ' brgy</span>' +
+  var partial = q.barangays > 0 && q.reporting < q.barangays;
+  return '<td class="kpi-hh ' + (q.rate >= PROFILE_QUORUM ? 'is-met' : 'is-below') + (partial ? ' is-partial' : '') + '" title="' + attr(n(q.present) + ' of ' + n(q.listed) + ' households · ' + n(q.reporting) + ' of ' + n(q.barangays) + ' barangays reporting, ' + n(q.met) + ' at 70% or more' + (partial ? ' · Partial (' + n(q.barangays - q.reporting) + ' without complete household counts)' : '')) + '"><b>' + pctText(q.rate) + '</b> <span>' + n(q.reporting) + '/' + n(q.barangays) + ' brgy</span>' +
+    (partial ? ' <em class="kpi-hh-partial">Partial</em>' : '') +
     (print ? '<small>' + n(q.present) + '/' + n(q.listed) + '</small>' : '') + '</td>';
 }
 function kpiHhBarangayCell(cell, tracker, name, print) {
@@ -151,7 +153,7 @@ function kpiHouseholdView(data, view) {
   var html = '<section class="kpi-hh-view" id="kpi-hh-view" aria-label="Household participation by assembly">' +
     '<div class="kpi-hh-head"><h3>Household participation by assembly · ' + esc(kpiScopeLabel(data.scope)) + '</h3><div class="profile-view-tabs" role="group" aria-label="Level">' + tabs + '</div>' +
     '<div class="row-actions"><button type="button" class="btn ghost btn-sm" data-act="kpi-hh-print">Print report</button><button type="button" class="btn ghost btn-sm" data-act="kpi-hh-export"' + (tracker ? '' : ' disabled') + '>Export this table</button><button type="button" class="btn ghost btn-sm" data-act="kpi-hh-view" data-v="">Close</button></div></div>' +
-    '<p class="tiny muted">All barangay assemblies, all stages. Values are % of households represented (represented ÷ listed); green meets the 70% target. Totals pool the households of the reporting barangays (“x/y brgy” = reporting of target barangays). ○ no household counts · ◐ incomplete counts · – not in the assembly’s target (the 2nd and 3rd BA cover Stage 2 prioritized barangays). Hover a cell for the counts. ' + esc(profileAssemblySource()) + '.</p>';
+    '<p class="tiny muted">All barangay assemblies, all stages. Values are % of households represented (represented ÷ listed); green meets the 70% target. Totals pool the households of the reporting barangays (“x/y brgy” = reporting of target barangays; Partial = not all target barangays have complete household counts yet). ○ no household counts · ◐ incomplete counts · – not in the assembly’s target (the 2nd and 3rd BA cover Stage 2 prioritized barangays). Hover a cell for the counts. ' + esc(profileAssemblySource()) + '.</p>';
   if (!tracker) return html + '<div class="msg info">Import the Activity Tracker and the BA Household Participation export to see the rates.</div></section>';
   if (!hh.assemblies.length || !hh.munis.length) return html + '<div class="msg info">No barangay assembly or municipality in this area.</div></section>';
   var opts = kpiHhOptions(), layout = kpiHouseholdLayout(hh, view, opts), what = view === 'municipal' ? 'municipalities' : 'barangays';
@@ -273,14 +275,14 @@ function kpiHouseholdReportHtml(data, view, opts) {
   var shaped = (opts.search || below ? ' · Filtered' + (below ? ' to barangays below 70% in at least one assembly' : '') + (opts.search ? (below ? ' and' : ' by') + ' “' + esc(opts.search) + '”' : '') + ': ' + n(layout.shown) + ' of ' + n(layout.total) + (view === 'municipal' ? ' municipalities' : ' barangays') : '') +
     (sorted ? ' · Sorted by ' + esc(sorted) + (opts.dir === 1 ? ', ascending' : ', descending') : '');
   var strip = hh.assemblies.map(function (a, i) {
-    var q = hh.total[i], off = !tracker || q.rate === null;
+    var q = hh.total[i], off = !tracker || q.rate === null, partial = !off && q.barangays > 0 && q.reporting < q.barangays;
     return profileReportCell(esc(a.label.replace(/\s*\(.*\)$/, '')) + ' · Stage ' + a.stage, off ? '—' : pctText(q.rate),
-      off ? (tracker && q.barangays ? '0/' + n(q.barangays) + ' barangays reporting' : 'No household counts') : n(q.present) + ' of ' + n(q.listed) + ' households · ' + n(q.reporting) + '/' + n(q.barangays) + ' barangays reporting, ' + n(q.met) + ' at 70% or more', !off && q.rate < PROFILE_QUORUM ? 'prep-warn' : '');
+      off ? (tracker && q.barangays ? '0/' + n(q.barangays) + ' barangays reporting' : 'No household counts') : (partial ? 'Partial · ' : '') + n(q.present) + ' of ' + n(q.listed) + ' households · ' + n(q.reporting) + '/' + n(q.barangays) + ' barangays reporting, ' + n(q.met) + ' at 70% or more', !off && q.rate < PROFILE_QUORUM ? 'prep-warn' : '');
   }).join('');
   var table = !tracker ? '<p>Import the Activity Tracker and the BA Household Participation export to see the rates.</p>'
     : !hh.assemblies.length || !hh.munis.length ? '<p>No barangay assembly or municipality in this area.</p>'
     : '<table class="prep-table prep-hh">' + kpiHouseholdTable(data, hh, view, tracker, true, opts) + '</table>' +
-      '<p class="prep-legend"><b>Key</b> Rate = households represented ÷ households listed (count under each rate); green meets the 70% target. Totals pool the households of the reporting barangays. ○ no household counts · ◐ incomplete counts · – not in the assembly’s target (the 2nd and 3rd BA cover Stage 2 prioritized barangays).</p>';
+      '<p class="prep-legend"><b>Key</b> Rate = households represented ÷ households listed (count under each rate); green meets the 70% target. Totals pool the households of the reporting barangays; Partial = not all target barangays have complete household counts yet. ○ no household counts · ◐ incomplete counts · – not in the assembly’s target (the 2nd and 3rd BA cover Stage 2 prioritized barangays).</p>';
   return '<article class="prep">' +
     '<header class="prep-head"><div>' +
       '<p class="prep-eyebrow">' + (stamp ? '<span class="prep-official-flag">' + esc(stamp.badge) + '</span> ' : '') + 'PCRP · KALAHI-CIDSS · Household participation report</p>' +
@@ -304,9 +306,9 @@ function kpiHouseholdEmailSummary(data, view, opts) {
   if (!((typeof pubHas === 'function' ? pubHas('activityTracker') : !!LOADED.activityTracker) && (typeof pubComputed === 'function' ? pubComputed() : STATE.computed))) return ['Activity Tracker not imported: household participation is not assessed.'];
   var hh = kpiHouseholdData(data.models), layout = kpiHouseholdLayout(hh, view, opts || kpiHhOptions());
   var lines = hh.assemblies.map(function (a, i) {
-    var q = hh.total[i];
+    var q = hh.total[i], partial = q.rate !== null && q.barangays > 0 && q.reporting < q.barangays;
     return '- ' + a.label.replace(/\s*\(.*\)$/, '') + ' (Stage ' + a.stage + '): ' + (q.rate === null ? 'no household counts' + (q.barangays ? ' (0/' + n(q.barangays) + ' barangays reporting)' : '') :
-      pctText(q.rate) + ' (' + n(q.present) + ' of ' + n(q.listed) + ' households; ' + n(q.reporting) + '/' + n(q.barangays) + ' barangays reporting, ' + n(q.met) + ' at 70% or more)');
+      pctText(q.rate) + ' (' + (partial ? 'partial; ' : '') + n(q.present) + ' of ' + n(q.listed) + ' households; ' + n(q.reporting) + '/' + n(q.barangays) + ' barangays reporting, ' + n(q.met) + ' at 70% or more)');
   });
   lines.push('Target: 70% of households represented.');
   if (opts && opts.below && view === 'barangay') lines.push('The table lists the ' + n(layout.shown) + ' of ' + n(layout.total) + ' barangays below 70% in at least one assembly' + (opts.search ? ', matching “' + opts.search + '”' : '') + '.');
@@ -326,7 +328,12 @@ function kpiHouseholdRows(data, view, opts) {
   if (view === 'municipal') {
     layout.items.forEach(function (it) {
       var m = it.r.model, line = [m.province, m.municipality];
-      it.r.cells.forEach(function (q) { if (q) line.push(q.rate === null ? 'No household counts' : rate(q.rate), q.reporting + '/' + q.barangays, q.present, q.listed); else line.push('Not applicable', '', '', ''); });
+      it.r.cells.forEach(function (q) {
+        if (q) {
+          var rep = q.reporting + '/' + q.barangays + (q.rate !== null && q.barangays > 0 && q.reporting < q.barangays ? ' (Partial)' : '');
+          line.push(q.rate === null ? 'No household counts' : rate(q.rate), rep, q.present, q.listed);
+        } else line.push('Not applicable', '', '', '');
+      });
       rows.push(line);
     });
     return rows;

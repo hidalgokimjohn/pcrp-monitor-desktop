@@ -97,7 +97,7 @@ test('household participation breakdown covers every assembly at municipal and b
  assert.match(muni,/<b>40\.0%<\/b> <span>1\/1 brgy<\/span>/,'2nd BA denominator counts Stage 2 prioritized target barangays');
  assert.match(muni,/○ <span>0\/1 brgy<\/span>/,'assemblies with no counts still show 0/y target barangays');
  assert.match(muni,/<td class="kpi-hh-prov">Province A<\/td><th scope="row"><button[^>]*>Town<\/button><\/th>/,'the province has its own column');
- assert.match(muni,/<tr class="kpi-hh-total"><td class="kpi-hh-prov"><\/td><th scope="row">Whole region<\/th><td class="kpi-hh is-below"[^>]*><b>55.9%<\/b> <span>3\/3 brgy<\/span>/,'region total pools households and shows x/y reporting barangays');
+ assert.match(muni,/<tr class="kpi-hh-total"><td class="kpi-hh-prov"><\/td><th scope="row">Whole region<\/th><td class="kpi-hh is-below"[^>]*><b>55.9%<\/b> <span>3\/3 brgy<\/span><\/td><td class="kpi-hh is-below is-partial"[^>]*><b>40\.0%<\/b> <span>1\/2 brgy<\/span> <em class="kpi-hh-partial">Partial<\/em><\/td>/,'region total pools households, shows x/y brgy, and marks incomplete totals Partial');
  assert.match(muni,/id="kpi-hh-search"/);assert.match(muni,/data-act="kpi-hh-sort" data-v="province"/);
  const brgy=c.kpiHouseholdView(c.kpiCollect('m:Province A|Town',1),'barangay');
  assert.match(brgy,/<th scope="col" class="kpi-hh-col" aria-sort="none"><button type="button" class="kpi-hh-sort" data-act="kpi-hh-sort" data-v="BA1"[^>]*>1st Barangay Assembly \(1st BA\)<i aria-hidden="true"><\/i><span>Stage 1<\/span><\/button><\/th>/,'assemblies are the columns and sort the table');
@@ -109,6 +109,7 @@ test('household participation breakdown covers every assembly at municipal and b
  const report=c.kpiHouseholdReportHtml(d,'municipal');
  assert.match(report,/<h1>Household participation in barangay assemblies<\/h1>/);assert.match(report,/Whole region · Municipal level/);
  assert.match(report,/<span>1st Barangay Assembly · Stage 1<\/span><strong class="prep-warn">55.9%<\/strong><small>190 of 340 households · 3\/3 barangays reporting, 1 at 70% or more<\/small>/,'the strip pools the area');
+ assert.match(report,/<span>2nd Barangay Assembly · Stage 2<\/span><strong class="prep-warn">40\.0%<\/strong><small>Partial · 20 of 50 households · 1\/2 barangays reporting, 0 at 70% or more<\/small>/,'incomplete stage totals carry Partial in the print strip');
  assert.match(report,/<table class="prep-table prep-hh">/);assert.doesNotMatch(report,/data-act="kpi-hh-muni"/,'no buttons on paper');
  assert.match(report,/<b>64.3%<\/b> <span>2\/2 brgy<\/span><small>90\/140<\/small>/,'print shows the counts under each rate');
  const town2=c.kpiHouseholdReportHtml(c.kpiCollect('m:Province A|Town',1),'barangay');
@@ -147,7 +148,7 @@ test('household participation breakdown covers every assembly at municipal and b
  // Email: the summary lines, a safe file name, and the message in mailto and Gmail links.
  const lines=Array.from(c.kpiHouseholdEmailSummary(d,'municipal',c.kpiHhOptions()));
  assert.equal(lines[0],'- 1st Barangay Assembly (Stage 1): 55.9% (190 of 340 households; 3/3 barangays reporting, 1 at 70% or more)');
- assert.equal(lines[1],'- 2nd Barangay Assembly (Stage 2): 40.0% (20 of 50 households; 1/2 barangays reporting, 0 at 70% or more)');
+ assert.equal(lines[1],'- 2nd Barangay Assembly (Stage 2): 40.0% (partial; 20 of 50 households; 1/2 barangays reporting, 0 at 70% or more)');
  assert.equal(lines[2],'- 3rd Barangay Assembly (Stage 2): no household counts (0/2 barangays reporting)');
  assert.equal(c.profileFileName('PCRP: Town/Province A* "x" - 2026-12-04'),'PCRP- Town-Province A- -x- - 2026-12-04','characters Windows refuses in file names are replaced');
  const mail=c.profileEmailParts({label:'x',title:'PCRP Household Participation - Whole region - Municipal level - 2026-12-04',summary:()=>lines});
@@ -165,6 +166,12 @@ test('barangay level can show only the barangays below 70% in at least one assem
  c.esc=v=>String(v??'');c.attr=c.esc;
  const t=c.kpiCollect('m:Province A|Town',1),d=c.kpiCollect('',1);
  assert.match(c.kpiHouseholdView(t,'barangay'),/data-act="kpi-hh-below" data-v="1" aria-pressed="false">Below 70% only <b>1<\/b><\/button>/,'the chip counts them');
+ // When a municipality has only 1 of 2 barangays reporting, its municipal row is marked Partial in UI and CSV.
+ load(c,[households(c,'Province A',100,80)]);
+ const partMuni=c.kpiHouseholdView(c.kpiCollect('',1),'municipal');
+ assert.match(partMuni,/class="kpi-hh is-met is-partial"[^>]*><b>80\.0%<\/b> <span>1\/2 brgy<\/span> <em class="kpi-hh-partial">Partial<\/em>/,'met rate with missing barangays still shows Partial');
+ assert.equal(c.kpiHouseholdRows(c.kpiCollect('',1),'municipal').find(r=>r[0]==='Province A')[3],'1/2 (Partial)');
+ load(c,[households(c,'Province A',100,80),tracker(c,{Barangay:'Village C','BA Participation - Total HH in Barangay':40,'BA Participation - Total HH Represented':10})]);
  assert.doesNotMatch(c.kpiHouseholdView(d,'municipal'),/kpi-hh-below/,'barangay level only');
  c.KPI_UI.hhBelow=true;
  const low=c.kpiHouseholdView(t,'barangay');
