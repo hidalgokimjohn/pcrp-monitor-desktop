@@ -176,7 +176,8 @@ function profileActivityHtml(model, activity) {
 // ---- Municipality operational summaries and household participation.
 function profileQuorum(model, code) {
   var ix = profileIndex(), act = model.byCode[code];
-  var q = { code: code, label: act ? act.label : code, reporting: 0, listed: 0, present: 0, met: 0, barangays: model.barangays.length };
+  var targetBrgys = act && act.rows ? act.rows.filter(function (r) { return r.expected; }).length : model.barangays.length;
+  var q = { code: code, label: act ? act.label : code, reporting: 0, listed: 0, present: 0, met: 0, barangays: targetBrgys };
   model.barangays.forEach(function (b) {
     var r = ix.barangays[profileKey(b)], a = r && r.activities[code];
     if (a && a.hhListed > 0) { q.reporting++; q.listed += a.hhListed; q.present += a.hhPresent; if (a.hhRate >= PROFILE_QUORUM) q.met++; }
@@ -217,7 +218,7 @@ function profileMrestLabel(k) {
 }
 function profileQuorumSummary(model, code) {
   var q = profileQuorum(model, code);
-  return '<div class="pmeasures pquorum"><span>Household quorum <b>' + (q.rate === null ? 'No counts' : pctText(q.rate)) + '</b></span><span><b>' + n(q.present) + '/' + n(q.listed) + '</b> households represented</span><span><b>' + n(q.met) + '/' + n(q.barangays) + '</b> barangays ≥70%</span><span><b>' + n(q.barangays - q.reporting) + '</b> without household counts</span></div>';
+  return '<div class="pmeasures pquorum"><span>Household quorum <b>' + (q.rate === null ? 'No counts' : pctText(q.rate)) + '</b></span><span><b>' + n(q.present) + '/' + n(q.listed) + '</b> households represented</span><span><b>' + n(q.met) + '/' + n(q.barangays) + '</b> barangays ≥70%</span><span><b>' + n(Math.max(0, q.barangays - q.reporting)) + '</b> without household counts</span></div>';
 }
 function profileQuorumCell(model, r) {
   if (!r.hh) return '';
