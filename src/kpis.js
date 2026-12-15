@@ -126,13 +126,13 @@ function kpiHouseholdCell(model, code, index) {
 function kpiHhAreaCell(q, tracker, print) {
   if (!tracker || !q) return '<td class="kpi-hh is-none">—</td>';
   if (q.rate === null) {
-    if (!q.barangays) return '<td class="kpi-hh is-na" title="No target barangays for this assembly">–</td>';
-    return '<td class="kpi-hh is-none" title="' + attr('0 of ' + n(q.barangays) + ' target barangays reported complete household counts') + '">○ <span>0/' + n(q.barangays) + ' brgy</span></td>';
+    if (!q.barangays) return '<td class="kpi-hh is-na" title="No target barangays for this assembly"><div class="kpi-hh-in"><b>–</b><span class="kpi-hh-brgy"></span><span></span></div></td>';
+    return '<td class="kpi-hh is-none" title="' + attr('0 of ' + n(q.barangays) + ' target barangays reported complete household counts') + '"><div class="kpi-hh-in"><b>○</b><span class="kpi-hh-brgy">0/' + n(q.barangays) + ' brgy</span><span></span></div></td>';
   }
   var partial = q.barangays > 0 && q.reporting < q.barangays;
-  return '<td class="kpi-hh ' + (q.rate >= PROFILE_QUORUM ? 'is-met' : 'is-below') + (partial ? ' is-partial' : '') + '" title="' + attr(n(q.present) + ' of ' + n(q.listed) + ' households · ' + n(q.reporting) + ' of ' + n(q.barangays) + ' barangays reporting, ' + n(q.met) + ' at 70% or more' + (partial ? ' · Partial (' + n(q.barangays - q.reporting) + ' without complete household counts)' : '')) + '"><b>' + pctText(q.rate) + '</b> <span>' + n(q.reporting) + '/' + n(q.barangays) + ' brgy</span>' +
-    (partial ? ' <em class="kpi-hh-partial">Partial</em>' : '') +
-    (print ? '<small>' + n(q.present) + '/' + n(q.listed) + '</small>' : '') + '</td>';
+  return '<td class="kpi-hh ' + (q.rate >= PROFILE_QUORUM ? 'is-met' : 'is-below') + (partial ? ' is-partial' : '') + '" title="' + attr(n(q.present) + ' of ' + n(q.listed) + ' households · ' + n(q.reporting) + ' of ' + n(q.barangays) + ' barangays reporting, ' + n(q.met) + ' at 70% or more' + (partial ? ' · Partial (' + n(q.barangays - q.reporting) + ' without complete household counts)' : '')) + '"><div class="kpi-hh-in"><b>' + pctText(q.rate) + '</b><span class="kpi-hh-brgy">' + n(q.reporting) + '/' + n(q.barangays) + ' brgy</span>' +
+    (partial ? '<em class="kpi-hh-partial">Partial</em>' : '<span></span>') +
+    (print ? '<small>' + n(q.present) + '/' + n(q.listed) + '</small>' : '') + '</div></td>';
 }
 function kpiHhBarangayCell(cell, tracker, name, print) {
   var who = name ? name + ' · ' : '';
