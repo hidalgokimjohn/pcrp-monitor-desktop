@@ -368,10 +368,10 @@ function buildColumnIndex(headerRow, fallback) {
       return o;
     })(),
     // Extended fields:
-    psgcRegion: map[normKey('lib_region.code_correspondence')],
-    psgcProvince: map[normKey('lib_province.code_correspondence')],
-    psgcCity: map[normKey('lib_city.code_correspondence')],
-    psgcBrgy: map[normKey('lib_brgy.code_correspondence')],
+    psgcRegion: map[normKey('lib_region.code_correspondence')] !== undefined ? map[normKey('lib_region.code_correspondence')] : map[normKey('region_psgc')],
+    psgcProvince: map[normKey('lib_province.code_correspondence')] !== undefined ? map[normKey('lib_province.code_correspondence')] : map[normKey('province_psgc')],
+    psgcCity: map[normKey('lib_city.code_correspondence')] !== undefined ? map[normKey('lib_city.code_correspondence')] : map[normKey('city_psgc')],
+    psgcBrgy: map[normKey('lib_brgy.code_correspondence')] !== undefined ? map[normKey('lib_brgy.code_correspondence')] : map[normKey('brgy_psgc')],
     dateStart: map[normKey('Date Start')],
     dateEnd: map[normKey('Date End')],
     activityId: (function () {
@@ -1733,7 +1733,7 @@ function computeSnapshot(participants, households, baselineRows, monitored,
     if (!code) { hhUnmapped++; return; }
     if (!hhActsMap[code]) return;                 // only assemblies carry household rosters
     var provRaw = colH.province !== undefined ? normKey(row[colH.province]) : '';
-    var mk = normKey(row[colH.muni]), bk = normKey(colH.summary ? trackerBarangay(row[colH.brgy]) : row[colH.brgy]);
+    var mk = normKey(row[colH.muni]), bk = normKey(typeof trackerBarangay === 'function' ? trackerBarangay(row[colH.brgy]) : row[colH.brgy]);
     if (!bk) return;                             // municipal placeholder row
     var psgcH = colH.psgcBrgy !== undefined && hasValue(row[colH.psgcBrgy]) ? normKey(row[colH.psgcBrgy]) : '';
 

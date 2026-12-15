@@ -102,3 +102,22 @@ test('the DQA page lists the missing BA attendance and names the BA export in it
  const old=c.dhChecks({health:s2.health,region:s2.region,municipalRows:s2.municipalRows,barangayRows:s2.barangayRows});
  assert.equal(old.find(x=>x.id==='baindiv'),undefined);assert.match(old.find(x=>x.id==='hhcounts').steps.join(' '),/Activity Tracker/);
 });
+
+test('BA Household Participation matches BuenaGracia via brgy_psgc and name fallback against Baseline Buena Gracia',()=>{
+ const c=context();
+ c.TABS.Baseline={headers:['lib_brgy.code_correspondence','Province','Municipality','Barangay','Monitored','Stage 2 Prioritized'],
+  rows:[['1600311001','Agusan del Sur','Talacogon','Buena Gracia','Yes','Yes'],['1600311002','Agusan del Sur','Talacogon','Causwagan','Yes','Yes']]};
+ // 1. Match via brgy_psgc even when KCIS spells barangay without a space or with an alternate spelling.
+ const s1=run(c,
+  [tracker(c,{Province:'Agusan del Sur','City / Municipality':'Talacogon',Barangay:'BuenaGracia'}),
+   tracker(c,{Province:'Agusan del Sur','City / Municipality':'Talacogon',Barangay:'Causwagan'})],
+  [ba({'Province Name':'Agusan del Sur','City Name':'Talacogon','Barangay Name':'BuenaGracia',brgy_psgc:'1600311001','Total Hh In Barangay':514,'Total Hh Represented':384,'Individual Total':384}),
+   ba({'Province Name':'Agusan del Sur','City Name':'Talacogon','Barangay Name':'Causwagan (Renamed)',brgy_psgc:'1600311002','Total Hh In Barangay':100,'Total Hh Represented':80,'Individual Total':80})]);
+ assert.equal(act(s1,'Buena Gracia','BA1').hhListed,514);assert.equal(act(s1,'Buena Gracia','BA1').hhPresent,384);
+ assert.equal(act(s1,'Causwagan','BA1').hhListed,100,'brgy_psgc resolves barangay even if display name differs');
+ // 2. Also match BuenaGracia -> Buena Gracia when brgy_psgc is absent.
+ const s2=run(c,
+  [tracker(c,{Province:'Agusan del Sur','City / Municipality':'Talacogon',Barangay:'BuenaGracia'})],
+  [ba({'Province Name':'Agusan del Sur','City Name':'Talacogon','Barangay Name':'BuenaGracia',brgy_psgc:'','Total Hh In Barangay':514,'Total Hh Represented':384,'Individual Total':384})]);
+ assert.equal(act(s2,'Buena Gracia','BA1').hhListed,514);assert.equal(act(s2,'Buena Gracia','BA1').hhPresent,384);
+});
