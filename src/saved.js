@@ -98,7 +98,7 @@ function fallbackPut(key, val) {
 
 function fallbackClear() {
   try {
-    ['current', 'ledger', 'tags'].forEach(function (k) {
+    ['current', 'ledger', 'tags', 'pulls'].forEach(function (k) {
       if (typeof localStorage !== 'undefined') localStorage.removeItem('pcrp_save_' + k);
       if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem('pcrp_save_' + k);
     });

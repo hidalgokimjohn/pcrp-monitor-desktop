@@ -100,6 +100,7 @@ function computeAndShow(thenPage) {
       updateTabBadges();
       if (thenPage) go(thenPage); else renderPage();
       savedAfterCompute();
+      if (typeof lostRecordPull === 'function') lostRecordPull();   // keep this pull's items, to show what a later export lost
       var cov = homeCoverage();
       toast(cov && !cov.encoded
         ? 'Findings ready, but the export has no records for ' + homeLabel() + '. Check the file.'

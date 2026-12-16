@@ -196,6 +196,7 @@ const html = tpl
   .replace('/*@@PROFILE_PRINT@@*/', () => readSrc('profile-print.js'))
   .replace('/*@@PROFILE@@*/', () => readSrc('municipality-profile.js'))
   .replace('/*@@CLEARANCE@@*/', () => readSrc('clearance.js'))
+  .replace('/*@@LOST@@*/', () => readSrc('lost.js'))
   .replace('/*@@KPIS@@*/', () => readSrc('kpis.js'))
   .replace('/*@@TOUR@@*/', () => readSrc('tour.js'))
   .replace('/*@@CHANGELOG@@*/', () => changelogData + '\n' + readSrc('changelog.js'))

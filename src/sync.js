@@ -155,7 +155,9 @@ function syncComputeStageTrend(model, stage, mKey, extras) {
     sfm_resolved_pct: extras.sfmResolvedPct,
     sfm_gaps: extras.sfmGaps || 0,
     clearance_cleared: extras.clearanceCleared || 0,
-    clearance_not_cleared: extras.clearanceNotCleared || 0
+    clearance_not_cleared: extras.clearanceNotCleared || 0,
+    // Items in KCIS at the previous pull and gone now; null when this browser has no earlier pull to compare with.
+    lost_items: typeof lostReport === 'function' && lostReport() ? lostItemsFor(mKey, stage).length : null
   };
 }
 

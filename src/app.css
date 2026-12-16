@@ -5018,3 +5018,16 @@ dialog.sync-dialog::backdrop { background:rgba(17, 21, 28, 0.56); }
 .trd-mp-name { font-weight:600; text-align:left; }
 .trd-mp-on td { background:var(--accent-soft); }
 .trd-spark { display:block; }
+.trd-lost { color:var(--bad-text); font-weight:700; }
+/* Lost since the last pull (lost.js) */
+.lost-card { margin:12px 0; }
+.lost-card > summary { display:flex; align-items:center; gap:10px; flex-wrap:wrap; cursor:pointer; list-style:none; }
+.lost-card > summary::-webkit-details-marker { display:none; }
+.lost-card > summary h2 { margin:0; font-size:16px; }
+.lost-card[open] > summary { margin-bottom:8px; }
+.lost-table td { vertical-align:top; }
+.lost-what { color:var(--bad-text); }
+.lost-none { display:flex; align-items:center; gap:6px; margin:8px 0; }
+.lost-none svg { width:14px; height:14px; color:var(--good-text); }
+.lost-region { display:flex; flex-direction:column; gap:8px; margin:10px 0; }
+.lost-region-list { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }

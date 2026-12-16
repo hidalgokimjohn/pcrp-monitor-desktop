@@ -25,7 +25,7 @@ function renderMunicipalityProfile() {
   var crumbs = '<nav class="profile-breadcrumb" aria-label="Profile breadcrumb">' + (isMunicipalUser() ? '' : profileButton('profile-directory', '← All municipalities') + '<span>/</span>') +
     (brgy ? profileButton('profile-barangay', model.municipality, '') + '<span>/</span><strong>' + esc(brgy.name) + '</strong>' :
       '<strong>' + esc(model.municipality) + '</strong>' + (activity && PROFILE_STATE.home === 'sequence' ? '<span>/</span><span>' + esc(activity.label) + '</span>' : '')) + '</nav>';
-  var main = brgy ? profileBarangayHtml(model, brgy) : profileBandHtml(model) + kpiPageLink('activities', model.key) + profileControlsHtml(model) + (PROFILE_STATE.home === 'movmap' ? profileMovMapHtml(model) : PROFILE_STATE.home === 'cvmap' ? profileCvMapHtml(model) :
+  var main = brgy ? profileBarangayHtml(model, brgy) : profileBandHtml(model) + (typeof lostMuniHtml === 'function' ? lostMuniHtml(model) : '') + kpiPageLink('activities', model.key) + profileControlsHtml(model) + (PROFILE_STATE.home === 'movmap' ? profileMovMapHtml(model) : PROFILE_STATE.home === 'cvmap' ? profileCvMapHtml(model) :
     profileStepperHtml(model) + (activity ? '<section class="profile-main" aria-live="polite">' + profileActivityHtml(model, activity) + '</section>' : '<div class="msg info">No activities are configured for this stage.</div>'));
   body.innerHTML = crumbs + main;
   body.setAttribute('data-profile-context', context);

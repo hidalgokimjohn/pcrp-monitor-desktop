@@ -1,12 +1,13 @@
 {
-  "version": "2.20.0",
+  "version": "2.21.0",
   "releaseDate": "2026-12-16",
-  "title": "Caraga PCRP Progress Tracker Tool v2.20.0",
+  "title": "Caraga PCRP Progress Tracker Tool v2.21.0",
   "minAppVersion": "2.0.0",
   "downloadUrl": "https://raw.githubusercontent.com/hidalgokimjohn/pcrp-monitor-desktop/main/dist/PCRP%20Encoding%20and%20Data%20Quality%20Assessment%20Tool.html",
   "releaseUrl": "https://github.com/hidalgokimjohn/pcrp-monitor-desktop",
-  "fileSize": "2005 KB",
+  "fileSize": "2021 KB",
   "notes": [
+    "2.21.0: after a new export, each municipality lists what was in KCIS at the previous pull and is gone now, and Trends shows a Lost count",
     "2.20.0: Trends ranks every municipality's progress with its change since the last pull, and the region line counts every municipality on every date",
     "2.19.0: a Clearance guide under Guides in the header walks through generating a CEF, AC or PEA clearance",
     "2.18.1: dropdowns and text boxes use the app's own style, chips, tags and bars have square corners, and the colours are defined in one place",

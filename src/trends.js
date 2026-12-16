@@ -210,6 +210,7 @@ function trendsMuniProgress(points) {
       change: change, sinceFirst: first ? diff(fully, trendsFully(first)) : null,
       overall: trendsOverall(last), overallChange: prev ? diff(trendsOverall(last), trendsOverall(prev)) : null,
       backlog: backlog, backlogChange: prev ? backlog - (Number(prev.mov_backlog) || 0) : null,
+      lost: last.lost_items === null || last.lost_items === undefined ? null : Number(last.lost_items) || 0,
       trend: change === null ? 'new' : change > 0.0005 ? 'up' : change < -0.0005 ? 'down' : 'flat',
       cutoff: !!last.is_official_cutoff,
       spark: dates.map(function (d) { return m.at[d] ? trendsFully(m.at[d]) : null; })
@@ -286,13 +287,14 @@ function trendsMpView(mp) {
       '<td>' + trendsSparkline(r.spark, 'Fully complete, ' + r.municipality + ', ' + trendsShortDate(first) + ' to ' + trendsShortDate(lastDate)) + '</td>' +
       '<td class="num">' + pct(r.overall) + (r.overallChange !== null ? '<div class="tiny">' + trendsDeltaHtml(r.overallChange, 'pct', true) + '</div>' : '') + '</td>' +
       '<td class="num">' + n(r.backlog) + (r.backlogChange !== null ? '<div class="tiny">' + trendsDeltaHtml(r.backlogChange, 'count', false) + '</div>' : '') + '</td>' +
+      '<td class="num">' + (r.lost === null ? '<span class="tiny muted" title="The publisher had no earlier pull to compare with">\u2014</span>' : r.lost ? '<span class="trd-lost" title="Items in KCIS at the previous pull and gone from this one. Open the municipality profile for the list.">' + n(r.lost) + '</span>' : '0') + '</td>' +
       '<td>' + esc(trendsShortDate(r.latestDate)) + (r.cutoff ? ' <span class="bgv-flag bgv-flag-navy">Cut-off</span>' : '') + '</td></tr>';
   }).join('');
-  var empty = '<tr><td colspan="8" class="empty-state">No municipality matches ' + (u.mpQ ? '\u201c' + esc(u.mpQ) + '\u201d' : '') + (u.mpQ && u.mpFilter ? ' under ' : '') +
+  var empty = '<tr><td colspan="9" class="empty-state">No municipality matches ' + (u.mpQ ? '\u201c' + esc(u.mpQ) + '\u201d' : '') + (u.mpQ && u.mpFilter ? ' under ' : '') +
     (u.mpFilter ? '<b>' + esc((TRENDS_MP_FILTERS.filter(function (f) { return f[0] === u.mpFilter; })[0] || ['', ''])[1]) + '</b>' : '') + '.</td></tr>';
   return '<section class="card trd-mp" id="trd-mp" aria-label="Municipality progress">' +
     '<div class="bgv-section-head"><h3>Municipality progress</h3><span class="bgv-section-meta">Fully complete per municipality, ' + esc(trendsShortDate(first, true)) + (lastDate !== first ? ' to ' + esc(trendsShortDate(lastDate, true)) : '') + '</span></div>' +
-    '<p class="tiny muted trd-mp-help">Fully complete is the share of activity targets encoded, with attendees and every required MOV attached. <b>Change</b> compares each municipality with its own previous pull. Select a name to see its lines in the chart.</p>' +
+    '<p class="tiny muted trd-mp-help">Fully complete is the share of activity targets encoded, with attendees and every required MOV attached. <b>Change</b> compares each municipality with its own previous pull. <b>Lost</b> counts items that were in KCIS at the publisher\u2019s previous pull and are gone now. Select a name to see its lines in the chart.</p>' +
     '<div class="kpi-hh-tools">' +
       '<label class="field psearch"><span class="sr-only">Find municipality</span><input id="trd-mp-q" type="search" value="' + attr(u.mpQ) + '" placeholder="Find municipality or province\u2026"></label>' +
       '<div class="pchips">' + chips + '</div>' +
@@ -301,18 +303,18 @@ function trendsMpView(mp) {
       '<button type="button" class="btn ghost btn-sm" data-act="trd-mp-csv" style="margin-left:auto">' + icon('download') + ' <span>Export CSV</span></button>' +
     '</div>' +
     '<div class="table-wrap"><table class="grid trd-mp-table"><thead><tr>' + th('name', 'Municipality') + th('fully', 'Fully complete', 'num') + th('change', 'Change', 'num') +
-      th('sinceFirst', 'Since ' + esc(trendsShortDate(first)), 'num') + '<th scope="col">Trend</th>' + th('overall', 'Overall', 'num') + th('backlog', 'MOV backlog', 'num') + th('date', 'Latest pull') + '</tr></thead>' +
+      th('sinceFirst', 'Since ' + esc(trendsShortDate(first)), 'num') + '<th scope="col">Trend</th>' + th('overall', 'Overall', 'num') + th('backlog', 'MOV backlog', 'num') + th('lost', 'Lost', 'num') + th('date', 'Latest pull') + '</tr></thead>' +
       '<tbody>' + (body || empty) + '</tbody></table></div></section>';
 }
 function trendsMpCsv(mp) {
   var u = TRENDS_UI, rows = trendsMpRows(mp.rows, u.mpQ, u.mpFilter, u.mpSort, u.mpDir);
   var p1 = function (v) { return v === null || v === undefined ? '' : (Math.round(v * 1000) / 10).toFixed(1); };
   var head = ['Province', 'Municipality', 'Latest pull', 'Previous pull', 'Fully complete %', 'Fully complete targets', 'Activity targets', 'Change since previous pull (pts)',
-    'Change since ' + (mp.dates[0] || 'first pull') + ' (pts)', 'Overall %', 'MOV backlog', 'MOV backlog change', 'Trend', 'Official cut-off'];
+    'Change since ' + (mp.dates[0] || 'first pull') + ' (pts)', 'Overall %', 'MOV backlog', 'MOV backlog change', 'Lost since previous pull', 'Trend', 'Official cut-off'];
   var label = { up: 'Improved', flat: 'No change', down: 'Slipped', 'new': 'First pull' };
   return [head].concat(rows.map(function (r) {
     return [r.province, r.municipality, r.latestDate, r.prevDate, p1(r.fully), r.fullySlots, r.expected, p1(r.change), p1(r.sinceFirst), p1(r.overall), r.backlog,
-      r.backlogChange === null ? '' : r.backlogChange, label[r.trend], r.cutoff ? 'Yes' : 'No'];
+      r.backlogChange === null ? '' : r.backlogChange, r.lost === null ? '' : r.lost, label[r.trend], r.cutoff ? 'Yes' : 'No'];
   }));
 }
 function trendsRefreshMp() {

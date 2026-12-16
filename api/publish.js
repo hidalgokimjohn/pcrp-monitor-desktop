@@ -17,6 +17,18 @@ function numOrNull(v) {
   return Number.isFinite(n) ? n : null;
 }
 
+/**
+ * lost_items came after the table was made. It is added once per running instance, so a deploy that lands before
+ * db/migrate.js has been run still publishes. ADD COLUMN IF NOT EXISTS does nothing when it is there already.
+ */
+let trendColumnsReady = null;
+function ensureTrendColumns(sql) {
+  if (!trendColumnsReady) {
+    trendColumnsReady = sql`ALTER TABLE trend_points ADD COLUMN IF NOT EXISTS lost_items INTEGER`.catch(e => { trendColumnsReady = null; throw e; });
+  }
+  return trendColumnsReady;
+}
+
 function intOrZero(v) {
   const n = Number(v);
   return Number.isFinite(n) ? Math.round(n) : 0;
@@ -177,6 +189,7 @@ module.exports = async function handler(req, res) {
 
       // Upsert per-stage trend points (preserving unincluded export metrics on same-day merge)
       const trends = Array.isArray(d.item.trends) ? d.item.trends : [];
+      if (trends.length) await ensureTrendColumns(sql);
       for (const rawTp of trends) {
         const stage = intOrZero(rawTp.stage);
         if (stage < 1 || stage > 3) continue;
@@ -199,7 +212,7 @@ module.exports = async function handler(req, res) {
             hh_brgys_assessed, hh_brgys_met, hh_brgys_below_70, hh_avg_rate,
             mrest_formed, mrest_kpi110_met, mrest_women_share, mrest_leader_share, mrest_blank_sex,
             brest_formed_pct, cspmc_compliant_pct, verify_precision_pct, verify_coverage_pct,
-            sfm_open, sfm_overdue_eodb, sfm_resolved_pct, sfm_gaps, clearance_cleared, clearance_not_cleared
+            sfm_open, sfm_overdue_eodb, sfm_resolved_pct, sfm_gaps, clearance_cleared, clearance_not_cleared, lost_items
           ) VALUES (
             ${d.muniKey}, ${d.incomingPullDate}, ${stage}, ${d.province}, ${d.municipality},
             ${sourceScope}, ${isOfficialCutoff}, ${publishedBy}, NOW(),
@@ -217,7 +230,8 @@ module.exports = async function handler(req, res) {
             ${numOrNull(tp.brest_formed_pct)}, ${numOrNull(tp.cspmc_compliant_pct)},
             ${numOrNull(tp.verify_precision_pct)}, ${numOrNull(tp.verify_coverage_pct)},
             ${intOrZero(tp.sfm_open)}, ${intOrZero(tp.sfm_overdue_eodb)}, ${numOrNull(tp.sfm_resolved_pct)},
-            ${intOrZero(tp.sfm_gaps)}, ${intOrZero(tp.clearance_cleared)}, ${intOrZero(tp.clearance_not_cleared)}
+            ${intOrZero(tp.sfm_gaps)}, ${intOrZero(tp.clearance_cleared)}, ${intOrZero(tp.clearance_not_cleared)},
+            ${numOrNull(tp.lost_items)}
           )
           ON CONFLICT (muni_key, pull_date, stage) DO UPDATE SET
             source_scope = EXCLUDED.source_scope,
@@ -258,7 +272,8 @@ module.exports = async function handler(req, res) {
             sfm_resolved_pct = EXCLUDED.sfm_resolved_pct,
             sfm_gaps = EXCLUDED.sfm_gaps,
             clearance_cleared = EXCLUDED.clearance_cleared,
-            clearance_not_cleared = EXCLUDED.clearance_not_cleared
+            clearance_not_cleared = EXCLUDED.clearance_not_cleared,
+            lost_items = EXCLUDED.lost_items
         `;
       }
     }

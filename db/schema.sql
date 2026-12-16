@@ -112,6 +112,9 @@ CREATE TABLE IF NOT EXISTS trend_points (
   PRIMARY KEY (muni_key, pull_date, stage)
 );
 
+-- Items in KCIS at the publisher's previous pull and gone from this one; NULL when they had no earlier pull to compare.
+ALTER TABLE trend_points ADD COLUMN IF NOT EXISTS lost_items INTEGER;
+
 CREATE INDEX IF NOT EXISTS idx_trends_stage_date ON trend_points (stage, pull_date ASC);
 CREATE INDEX IF NOT EXISTS idx_trends_cutoff ON trend_points (is_official_cutoff, stage, pull_date ASC);
 
