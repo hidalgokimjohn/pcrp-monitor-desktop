@@ -189,12 +189,90 @@ var GUIDES = {
         body: '<p>Read the card, open the breakdown, filter to below 70%, and you have the barangays to chase \u2014 with the manual reference for every figure you quote.</p>' +
           '<p>Open this guide again any time from <b>Guides</b> in the header.</p>' }
     ]
+  },
+  clearance: {
+    title: 'How to generate a clearance',
+    blurb: 'Whether to sign a CEF\u2019s, AC\u2019s or PEA\u2019s clearance: what each role answers for, how to read the result, and the promissory note.',
+    enter: function () { GUIDE_CLR_AT = guideClrPlace(); },
+    leave: function () { guideClrRestore(GUIDE_CLR_AT); GUIDE_CLR_AT = null; },
+    steps: [
+      { title: 'Sign it or not',
+        body: function () {
+          return '<p>Before you sign a <b>CEF</b>\u2019s, <b>AC</b>\u2019s or <b>PEA</b>\u2019s clearance, this page checks their area in the KCIS data you imported and says <b>CLEARED</b> or <b>NOT CLEARED</b>, with every lacking item named.</p>' +
+            guideClrDataNote() +
+            '<p class="guide-keys">Use <b>Next</b> and <b>Back</b>, or the \u2190 \u2192 keys. <b>Esc</b> closes the guide.</p>';
+        } },
+      { target: '#tab-clearance', before: function () { guideGoClearance(); }, title: 'Where the page lives',
+        body: function () { return guideClrWhere(); } },
+      { target: '.clr-rule', fallback: '.clr-form', before: function () { guideGoClearance(); }, title: '1 \u00b7 What is checked',
+        body: function () {
+          return '<p>The agreed rule covers the activities from the <b>MResT organisational meeting</b> to the <b>MTDR</b>. A covered activity is <b>Complete</b> when its basic details, attendees and MOVs are all in KCIS; a <b>Basic details only</b> one just needs to be encoded.</p>' +
+            guideClrRuleNote() +
+            '<p>The 2nd and 3rd BA and the O&amp;M Groups count only in the Stage 2 prioritized barangays. The rule is set once for everyone; the last steps show where.</p>';
+        } },
+      { target: '#clr-name', before: function () { guideGoClearance(); }, title: '2 \u00b7 The staff member',
+        body: '<p>Type the name as it goes on the clearance. Each one you generate is saved on this PC by <b>name, role and municipality</b>, with its remarks and exclusions, so spell it the same way when you check them again.</p>' +
+          '<p>Pressing <b>Enter</b> in the name box generates it, like the button.</p>' },
+      { target: '.clr-role-tabs', before: function () { guideGoClearance(); }, title: '3 \u00b7 The role decides the area',
+        body: '<ul class="guide-list">' +
+          '<li><b>CEF</b> \u00b7 the barangay activities of the barangays assigned to them. Municipal activities are not theirs.</li>' +
+          '<li><b>AC</b> \u00b7 every barangay of the municipality, plus the municipal activities such as the MResT meeting and the MTDR.</li>' +
+          '<li><b>PEA</b> \u00b7 the same as an AC, and also the volunteer teams being encoded: the MResT, each barangay\u2019s BResT and SFMSC, and the CSPMC and its sub-committees.</li></ul>' +
+          '<p>For a PEA a team counts once its members are in KCIS, even if it still needs fixing; only a team <b>not encoded</b> at all is lacking.</p>' },
+      { target: '[data-act="clr-muni"]', before: function () { guideGoClearance(); }, title: '4 \u00b7 The municipality',
+        body: function () {
+          var mine = typeof isMunicipalUser === 'function' && isMunicipalUser();
+          return mine ? '<p>Your scope is one municipality, so it is already chosen and cannot be changed here.</p><p>The CEF\u2019s barangay list comes from it.</p>'
+            : '<p>Choose the municipality the staff member is assigned to, grouped by province. Only the municipalities in your scope are listed.</p><p>Changing it clears the CEF\u2019s barangay ticks, since they belong to the old one.</p>';
+        } },
+      { target: '.clr-brgys', fallback: '.clr-form', before: function () { guideClrCefView(); }, title: '5 \u00b7 A CEF\u2019s barangays',
+        body: function () {
+          return '<p>With <b>CEF</b> chosen, tick the barangays assigned to them. <b>Find a barangay</b> narrows the list, <b>Select all</b> and <b>Clear</b> do what they say, and <b>Prio</b> marks a Stage 2 prioritized barangay.</p>' +
+            '<p>An AC or PEA has no list: they answer for the whole municipality.</p>' + guideClrCefNote();
+        } },
+      { target: '[data-act="clr-generate"]', before: function () { guideGoClearance(); }, title: '6 \u00b7 Generate it',
+        body: '<p><b>Generate clearance</b> checks every covered activity in the area against the imported data. <b>Data as of</b> beside it is the KCIS pull date: the result is only as current as that export.</p>' +
+          '<p>It needs the Activity Tracker, the MOVs attachment export for activities that must be Complete, and the Volunteer List for a PEA. Without one it says <b>CANNOT ASSESS</b> and names the file.</p>' },
+      { target: '#clr-result', fallback: '.clr-go', before: function () { guideGoClearance(); }, title: '7 \u00b7 The verdict',
+        body: function () {
+          return '<p><b>CLEARED</b> means every covered activity in the area is complete. <b>NOT CLEARED</b> means at least one is lacking. <b>CANNOT ASSESS</b> means a file is missing or nothing applies, and says which.</p>' +
+            '<p>The line under it counts what was checked, complete, lacking and excluded. <b>Not applicable</b> are prioritized-only activities in barangays that are not prioritized.</p>' + guideClrResultNote();
+        } },
+      { target: '.clr-table', fallback: '#clr-result', before: function () { guideGoClearance(); }, title: '8 \u00b7 What is lacking',
+        body: function () {
+          return '<p>One row per barangay and activity that falls short, with what is missing: <b>basic details not encoded</b>, <b>no attendees encoded</b>, <b>missing MOVs</b> by name, or for a PEA, <b>volunteer teams not encoded</b>.</p>' +
+            '<p><b>PEO III Remarks</b> is yours to fill in. It is kept with the staff member and printed on the clearance. The complete items fold away at the bottom.</p>' + guideClrResultNote();
+        } },
+      { target: '[data-act="clr-exclude"]', fallback: '#clr-result', before: function () { guideGoClearance(); }, title: '9 \u00b7 Excluding an item',
+        body: function () {
+          return '<p>When the PEO accepts a gap that is not the staff member\u2019s doing, <b>Exclude</b> moves it to <b>Excluded by PEO</b> and the verdict is worked out without it. <b>Restore</b> puts it back.</p>' +
+            '<p>An exclusion holds only while that gap stays the same. If what is lacking changes at a later check, the item counts again with a note, and you decide afresh.</p>' + guideClrResultNote();
+        } },
+      { target: '[data-act="clr-print"]', fallback: '#clr-result', before: function () { guideGoClearance(); }, title: '10 \u00b7 Print it, or take a promissory note',
+        body: function () {
+          return '<p><b>Print clearance</b> prints the verdict, the area, every lacking and excluded item and the remarks, ready for signing.</p>' +
+            '<p>When it is <b>NOT CLEARED</b>, <b>Promissory note</b> opens a note for the lacking items: set <b>Complete by</b> (a week ahead to start with), add remarks, then preview and print it for the staff member to sign.</p>' + guideClrResultNote();
+        } },
+      { target: '#clr-rules', before: function () { guideClrRulesView(); }, title: '11 \u00b7 Covered activities',
+        body: '<p>This is the rule behind every clearance. Each activity is <b>Complete</b>, <b>Basic details only</b> or <b>Not covered</b>. A change is saved on this PC and the clearance on screen is checked again at once.</p>' +
+          '<p><b>Reset to agreed rule</b> brings back MResT meeting to MTDR, with the MTDR as basic details only. Keep the rule the same across your municipalities so the clearances compare.</p>' },
+      { target: '#clr-staff', fallback: '#clr-rules', before: function () { guideGoClearance(); }, title: '12 \u00b7 Saved staff',
+        body: '<p>Everyone you have checked, with their last result and the date. A promissory note shows its <b>Complete by</b> date, and turns red when it is overdue.</p>' +
+          '<p>After the next KCIS pull, <b>Run again</b> checks the same person against the new data, keeping your remarks and exclusions. The bin removes them from this PC.</p>' },
+      { title: 'That is a clearance',
+        body: '<ul class="guide-list">' +
+          '<li><b>CEF</b> \u00b7 name, CEF, municipality, tick the assigned barangays, Generate.</li>' +
+          '<li><b>AC</b> \u00b7 name, AC, municipality, Generate.</li>' +
+          '<li><b>PEA</b> \u00b7 name, PEA, municipality, Generate, with the Volunteer List imported.</li></ul>' +
+          '<p>Then work through what is lacking, exclude only what the PEO accepts, and print the clearance or the promissory note. Open this guide again any time from <b>Guides</b> in the header.</p>' }
+    ]
   }
 };
-var GUIDE_ORDER = ['import', 'region', 'profile', 'kpi'];
+var GUIDE_ORDER = ['import', 'region', 'profile', 'kpi', 'clearance'];
 var GUIDE_DIR_VIEW = '';   // the user's own region view, put back when the region guide closes
 var GUIDE_PROFILE_AT = null;   // the municipality, view and activity the user had open
 var GUIDE_KPI_AT = null;   // the KPI section, breakdown and area the user had open
+var GUIDE_CLR_AT = null;   // the clearance form as the user left it: role, municipality, barangays, open panels
 var GUIDE_RUN = null;   // { id, i, el: { spot, card, shade }, timer }
 
 function guideDone(id) { var g = (prefs().guides || {}); return !!g[id]; }
@@ -395,6 +473,76 @@ function guideProfileLevelNote() {
   var act = model && code && model.byCode ? model.byCode[code] : null;
   if (!act || act.level !== 'Municipal') return '';
   return '<p class="guide-note">You have <b>' + esc(act.label) + '</b> open, a municipal activity: it is filed against the municipality, so it has no barangay table. Pick a barangay-level step in the sequence above to see this.</p>';
+}
+
+/** Opens the ACT Clearance page, as its nav tab does. */
+function guideGoClearance() {
+  if (typeof STATE !== 'undefined' && STATE.page !== 'clearance' && typeof go === 'function') go('clearance');
+}
+function guideClrRender() {
+  if (typeof renderClearance === 'function') renderClearance();
+}
+/**
+ * The guide does not generate a clearance: that would save a staff member. It only switches the form,
+ * which it puts back on leave.
+ */
+function guideClrPlace() {
+  if (typeof CLEARANCE_UI === 'undefined') return null;
+  var u = CLEARANCE_UI;
+  return { role: u.role, muni: u.muni, brgys: (u.brgys || []).slice(), brgyQ: u.brgyQ, rulesOpen: u.rulesOpen, pnOpen: u.pnOpen };
+}
+function guideClrRestore(at) {
+  if (!at || typeof CLEARANCE_UI === 'undefined') return;
+  var u = CLEARANCE_UI;
+  u.role = at.role; u.muni = at.muni; u.brgys = at.brgys; u.brgyQ = at.brgyQ; u.rulesOpen = at.rulesOpen; u.pnOpen = at.pnOpen;
+  if (typeof STATE !== 'undefined' && STATE.page === 'clearance') guideClrRender();
+}
+/** The barangay list shows only for a CEF with a municipality chosen, so the guide sets both. */
+function guideClrCefView() {
+  guideGoClearance();
+  if (typeof CLEARANCE_UI === 'undefined') return;
+  var u = CLEARANCE_UI, changed = false;
+  if (u.role !== 'CEF') { u.role = 'CEF'; changed = true; }
+  if (!u.muni && typeof clearanceMunis === 'function') {
+    var m = clearanceMunis()[0];
+    if (m) { u.muni = m.province + '|' + m.municipality; u.brgys = []; u.brgyQ = ''; changed = true; }
+  }
+  if (changed) guideClrRender();
+}
+function guideClrRulesView() {
+  guideGoClearance();
+  if (typeof CLEARANCE_UI === 'undefined' || CLEARANCE_UI.rulesOpen) return;
+  CLEARANCE_UI.rulesOpen = true;
+  guideClrRender();
+}
+/** The exports a clearance reads, each with whether it is loaded now. */
+function guideClrDataNote() {
+  var kinds = [['activityTracker', 'every role: encoding and attendees'], ['movs', 'every role: the MOVs of activities that must be Complete'], ['volunteers', 'a PEA only: the volunteer teams']];
+  var info = typeof KIND_INFO !== 'undefined' ? KIND_INFO : {}, loaded = typeof LOADED !== 'undefined' ? LOADED : {};
+  return '<p>It reads these KCIS exports:</p><ul class="guide-list">' + kinds.map(function (k) {
+    var label = info[k[0]] && info[k[0]].label || k[0];
+    return '<li><b>' + esc(label) + '</b>' + (loaded[k[0]] ? ' <span class="guide-ok">✓ loaded</span>' : ' <span class="guide-opt">Not loaded</span>') + '<br><span>' + esc(k[1]) + '</span></li>';
+  }).join('') + '</ul>';
+}
+/** The Clearance tab is disabled until the findings are built. */
+function guideClrWhere() {
+  var ready = typeof STATE !== 'undefined' && STATE.computed;
+  return '<p><b>Clearance</b> in the header is the ACT Clearance page. Nothing on it is sent anywhere: the staff you check and your remarks stay on this PC.</p>' +
+    (ready ? '' : '<p class="guide-note">It is switched off until you press <b>Show findings</b> on Import &amp; Data.</p>');
+}
+/** Names the rule now in force when it differs from the agreed one. */
+function guideClrRuleNote() {
+  if (typeof clearanceRuleSummary !== 'function' || typeof clearanceRules !== 'function' || typeof clearanceActs !== 'function') return '';
+  try { return '<p>On this PC it covers: <b>' + esc(clearanceRuleSummary(clearanceRules(), clearanceActs())) + '</b>.</p>'; } catch (e) { return ''; }
+}
+function guideClrCefNote() {
+  if (typeof CLEARANCE_UI === 'undefined' || CLEARANCE_UI.muni) return '';
+  return '<p class="guide-note">No municipality is in your scope yet, so the list is not shown. Import the Activity Tracker first.</p>';
+}
+/** The result steps describe a card that only exists once a clearance is generated. */
+function guideClrResultNote() {
+  if (typeof CLEARANCE_UI !== 'undefined' && CLEARANCE_UI.result) return '';
+  return '<p class="guide-note">No clearance is on screen yet. Close the guide, generate one, and open it again from <b>Guides</b> to see this on a real result.</p>';
 }
 
 /**

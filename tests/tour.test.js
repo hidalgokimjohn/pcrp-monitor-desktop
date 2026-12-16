@@ -21,7 +21,7 @@ function context() {
 
 test('the import guide walks scope, files, pull date, findings and saving, each step with a title and text', () => {
   const c = context(), g = c.GUIDES.import;
-  assert.deepEqual(Array.from(c.GUIDE_ORDER), ['import', 'region', 'profile', 'kpi']);
+  assert.deepEqual(Array.from(c.GUIDE_ORDER), ['import', 'region', 'profile', 'kpi', 'clearance']);
   assert.equal(g.steps.length, 10);
   g.steps.forEach((s, i) => { assert.ok(s.title, 'step ' + (i + 1) + ' has a title'); assert.ok(c.guideText(s.body).length > 40, 'step ' + (i + 1) + ' explains something'); });
   assert.deepEqual(Array.from(g.steps, s => typeof s.target === 'string' ? s.target : s.target ? 'fn' : ''),
@@ -157,7 +157,7 @@ test('the app loads the guides and offers them in the header and the import card
 // Both profile guides point at the page's own markup, so a renamed class or id fails here
 // rather than leaving a step highlighting nothing.
 const PROFILE_SOURCES = ['src/app.html', 'src/profile-core.js', 'src/profile-views.js', 'src/profile-checklists.js',
-  'src/profile-directory.js', 'src/municipality-profile.js', 'src/kpis.js', 'src/mrest.js'].map(f => fs.readFileSync(path.join(ROOT, f), 'utf8')).join(' ');
+  'src/profile-directory.js', 'src/municipality-profile.js', 'src/kpis.js', 'src/mrest.js', 'src/clearance.js'].map(f => fs.readFileSync(path.join(ROOT, f), 'utf8')).join(' ');
 function emitted(selector) {
   if (selector.charAt(0) === '#') return PROFILE_SOURCES.includes('id="' + selector.slice(1) + '"');
   if (selector.charAt(0) === '.') return PROFILE_SOURCES.includes(selector.slice(1));
@@ -200,9 +200,9 @@ test('the region guide walks the matrix, the list and the swimlane, and is hidde
   assert.ok(g.when());
   c.isMunicipalUser = () => true;
   assert.ok(!g.when());
-  assert.deepEqual(Array.from(c.guideMenuIds()), ['import', 'profile', 'kpi']);
+  assert.deepEqual(Array.from(c.guideMenuIds()), ['import', 'profile', 'kpi', 'clearance']);
   c.isMunicipalUser = () => false;
-  assert.deepEqual(Array.from(c.guideMenuIds()), ['import', 'region', 'profile', 'kpi']);
+  assert.deepEqual(Array.from(c.guideMenuIds()), ['import', 'region', 'profile', 'kpi', 'clearance']);
 });
 
 test('the region guide switches the view as it walks and puts the original one back', () => {
@@ -296,7 +296,7 @@ function profileContext() {
 
 test('every guide step with a target says what it needs on screen first', () => {
   const c = context();
-  ['region', 'profile', 'kpi'].forEach(id => {
+  ['region', 'profile', 'kpi', 'clearance'].forEach(id => {
     const steps = c.GUIDES[id].steps;
     steps.forEach((s, i) => {
       if (!s.target) return;   // the intro and the closing card are centred on purpose
@@ -378,7 +378,7 @@ test('the KPI guide walks both sections, the household breakdown and the MResT c
   // Every user has KPIs, municipal scope included.
   assert.equal(g.when, undefined);
   assert.ok(Array.from(c.guideMenuIds()).includes('kpi'));
-  assert.deepEqual(Array.from(c.GUIDE_ORDER), ['import', 'region', 'profile', 'kpi']);
+  assert.deepEqual(Array.from(c.GUIDE_ORDER), ['import', 'region', 'profile', 'kpi', 'clearance']);
 });
 
 test('the KPI guide opens the section and table each step describes, and puts the page back', () => {
@@ -427,4 +427,77 @@ test('the KPI guide says what is missing: no imports, and a stage with no assemb
   // A municipal scope is told its area is fixed, not that it can choose one.
   c.isMunicipalUser = () => true;
   assert.ok(c.guideKpiScope().includes('fixed to your own municipality'));
+});
+
+test('the clearance guide walks the form, the three roles, the result and the rules', () => {
+  const c = context();
+  const g = c.GUIDES.clearance;
+  assert.equal(g.title, 'How to generate a clearance');
+  assert.equal(g.steps.length, 15);
+  checkSteps(c, g, 'clearance');
+  assert.deepEqual(Array.from(targetsOf(g)), [
+    '', '#tab-clearance', '.clr-rule', '#clr-name', '.clr-role-tabs', '[data-act="clr-muni"]', '.clr-brgys',
+    '[data-act="clr-generate"]', '#clr-result', '.clr-table', '[data-act="clr-exclude"]', '[data-act="clr-print"]',
+    '#clr-rules', '#clr-staff', ''
+  ]);
+  // Every scope can sign clearances, a municipal one included.
+  assert.equal(g.when, undefined);
+  // Each role says what it answers for, and the closing card gives the steps for all three.
+  const roles = c.guideText(g.steps[4].body), last = c.guideText(g.steps[14].body);
+  ['<b>CEF</b>', '<b>AC</b>', '<b>PEA</b>'].forEach(r => { assert.ok(roles.includes(r)); assert.ok(last.includes(r)); });
+  assert.match(roles, /BResT and SFMSC, and the CSPMC/);
+  assert.match(last, /tick the assigned barangays/);
+});
+
+test('the clearance guide sets up the form it describes without generating, and puts it back', () => {
+  const c = context();
+  c.STATE = { page: 'kpis', computed: true };
+  c.go = p => { c.STATE.page = p; };
+  c.renders = 0;
+  c.renderClearance = () => { c.renders++; };
+  c.clearanceMunis = () => [{ province: 'Agusan del Norte', municipality: 'Las Nieves' }];
+  c.CLEARANCE_UI = { name: 'Juan', role: 'AC', muni: '', brgys: ['Ata-atahon'], brgyQ: 'at', result: null, rulesOpen: false, pnOpen: false };
+  const g = c.GUIDES.clearance;
+  g.enter();
+  // The barangay step needs a CEF with a municipality, so it chooses both.
+  g.steps[6].before();
+  assert.equal(c.STATE.page, 'clearance');
+  assert.equal(c.CLEARANCE_UI.role, 'CEF');
+  assert.equal(c.CLEARANCE_UI.muni, 'Agusan del Norte|Las Nieves');
+  assert.equal(c.CLEARANCE_UI.brgys.length, 0);
+  // The rules step opens the Covered activities card.
+  g.steps[12].before();
+  assert.equal(c.CLEARANCE_UI.rulesOpen, true);
+  // Nothing was generated: no result, nothing saved.
+  assert.equal(c.CLEARANCE_UI.result, null);
+  assert.deepEqual(c.preferences, {});
+  g.leave();
+  assert.deepEqual({ r: c.CLEARANCE_UI.role, m: c.CLEARANCE_UI.muni, b: Array.from(c.CLEARANCE_UI.brgys), q: c.CLEARANCE_UI.brgyQ, o: c.CLEARANCE_UI.rulesOpen },
+    { r: 'AC', m: '', b: ['Ata-atahon'], q: 'at', o: false });
+  assert.equal(c.GUIDE_CLR_AT, null);
+});
+
+test('the clearance guide says what is missing: files, findings, a municipality and a result', () => {
+  const c = context();
+  c.STATE = { page: 'clearance', computed: false };
+  c.KIND_INFO.volunteers = { label: 'Volunteer List' };
+  c.CLEARANCE_UI = { role: 'CEF', muni: '', brgys: [], result: null };
+  let data = c.guideClrDataNote();
+  assert.match(data, /<b>Activity Tracker<\/b> <span class="guide-opt">Not loaded<\/span>/);
+  assert.match(data, /<b>Volunteer List<\/b> <span class="guide-opt">Not loaded<\/span><br><span>a PEA only/);
+  c.LOADED = { activityTracker: {}, movs: {}, volunteers: {} };
+  data = c.guideClrDataNote();
+  assert.equal((data.match(/✓ loaded/g) || []).length, 3);
+  assert.ok(c.guideClrWhere().includes('Show findings'));
+  assert.ok(c.guideClrCefNote().includes('No municipality'));
+  assert.ok(c.guideClrResultNote().includes('generate one'));
+  // With the findings built, a municipality chosen and a result on screen, the notes go.
+  c.STATE.computed = true;
+  c.CLEARANCE_UI = { role: 'CEF', muni: 'A|B', brgys: [], result: { verdict: 'sign' } };
+  assert.ok(!c.guideClrWhere().includes('Show findings'));
+  assert.equal(c.guideClrCefNote(), '');
+  assert.equal(c.guideClrResultNote(), '');
+  // A municipal scope is told its municipality is fixed.
+  c.isMunicipalUser = () => true;
+  assert.ok(c.guideText(c.GUIDES.clearance.steps[5].body).includes('already chosen'));
 });

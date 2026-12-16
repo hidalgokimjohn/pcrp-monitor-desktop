@@ -1,10 +1,14 @@
-# Caraga PCRP Progress Tracker Tool (v2.18.1)
+# Caraga PCRP Progress Tracker Tool (v2.19.0)
 
 **KALAHI-CIDSS PCRP · Caraga Region Offline Field Console**
 
 One offline file, `dist/PCRP Encoding and Data Quality Assessment Tool.html`, that displays the Encoding Monitor's analytics, compliance scorecards, and findings for KCIS exports you drop into it. Double-click it to open it in Microsoft Edge, Google Chrome, or any modern browser; it requires zero internet and no installation. Files are processed entirely in-memory on the computer and never uploaded to any remote server.
 
 ---
+
+## What's New in v2.19.0
+
+- 🧭 **Clearance guide:** Guides in the header has a step-by-step walkthrough of ACT Clearance, covering what a CEF, an AC and a PEA each answer for, generating one, reading the result, exclusions, the promissory note and the covered activities.
 
 ## What's New in v2.18.1
 

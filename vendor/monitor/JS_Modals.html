@@ -29,11 +29,21 @@ S.changelogSearch = '';
 
 var CHANGELOG_DATA = [
   {
-    version: '2.18.1',
+    version: '2.19.0',
     date: 'December 16, 2026',
     tag: 'Latest Release',
     tagColor: 'bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-700',
     spotlight: true,
+    items: [
+      { type: 'feature', label: 'Clearance guide', text: 'Guides in the header has a step-by-step walkthrough of ACT Clearance: what a CEF, an AC and a PEA each answer for, how to generate one, how to read the result, exclusions, the promissory note and the covered activities.' }
+    ]
+  },
+  {
+    version: '2.18.1',
+    date: 'December 16, 2026',
+    tag: 'Previous Release',
+    tagColor: 'bg-slate-100 text-slate-800 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+    spotlight: false,
     items: [
       { type: 'fix', label: 'Dropdowns match the rest of the app', text: 'The Field Conduct dropdowns in Settings, and any other plain dropdown or text box, now use the app’s own style instead of the browser’s grey one.' },
       { type: 'enhancement', label: 'Square corners throughout', text: 'Chips, tags, flags, the stage switch and progress bars are square like the rest of the BetterGov.ph look, instead of rounded.' },

@@ -324,7 +324,7 @@ function clearanceStaffCard() {
       '<td class="clr-actions"><button type="button" class="btn ghost btn-sm" data-act="clr-staff-run" data-v="' + attr(s.id) + '">' + icon('rotate-ccw') + ' <span>Run again</span></button>' +
       '<button type="button" class="btn ghost btn-sm icon-btn" data-act="clr-staff-del" data-v="' + attr(s.id) + '" aria-label="' + attr('Remove ' + s.name) + '" title="Remove">' + icon('trash-2') + '</button></td></tr>';
   }).join('');
-  return '<div class="card"><div class="card-head"><div><h2>Saved staff</h2><p class="tiny muted">Kept on this PC only. Each clearance you generate is saved here with its last result.</p></div></div>' +
+  return '<div class="card" id="clr-staff"><div class="card-head"><div><h2>Saved staff</h2><p class="tiny muted">Kept on this PC only. Each clearance you generate is saved here with its last result.</p></div></div>' +
     '<div class="table-wrap"><table class="grid"><thead><tr><th>Name</th><th>Role</th><th>Municipality</th><th>Area</th><th>Last result</th><th>Checked</th><th></th></tr></thead><tbody>' + rows + '</tbody></table></div></div>';
 }
 
