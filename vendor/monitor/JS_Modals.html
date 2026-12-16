@@ -29,11 +29,23 @@ S.changelogSearch = '';
 
 var CHANGELOG_DATA = [
   {
-    version: '2.18.0',
+    version: '2.18.1',
     date: 'December 16, 2026',
     tag: 'Latest Release',
     tagColor: 'bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-700',
     spotlight: true,
+    items: [
+      { type: 'fix', label: 'Dropdowns match the rest of the app', text: 'The Field Conduct dropdowns in Settings, and any other plain dropdown or text box, now use the app’s own style instead of the browser’s grey one.' },
+      { type: 'enhancement', label: 'Square corners throughout', text: 'Chips, tags, flags, the stage switch and progress bars are square like the rest of the BetterGov.ph look, instead of rounded.' },
+      { type: 'enhancement', label: 'One set of colours', text: 'The app’s colours are defined in one place, so the greens, ambers and dark-mode colours are the same on every page and report.' }
+    ]
+  },
+  {
+    version: '2.18.0',
+    date: 'December 16, 2026',
+    tag: 'Previous Release',
+    tagColor: 'bg-slate-100 text-slate-800 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+    spotlight: false,
     items: [
       { type: 'feature', label: 'Updates in the header', text: 'An Updates button in the header lists what changed in each release, filtered by new, improved and fixed. A dot on it marks a release you have not opened yet.' },
       { type: 'feature', label: 'Clearance remarks and exclusions', text: 'Each lacking item in ACT Clearance takes a PEO III remark and can be excluded with PEO consideration. Excluded items move to their own section, can be restored, change the verdict at once, and print with their remarks on the clearance and the promissory note. An exclusion holds only while what is lacking stays the same: if the gaps change, the item counts again and says it was excluded earlier.' },

@@ -1,12 +1,13 @@
 {
-  "version": "2.18.0",
+  "version": "2.18.1",
   "releaseDate": "2026-12-16",
-  "title": "Caraga PCRP Progress Tracker Tool v2.18.0",
+  "title": "Caraga PCRP Progress Tracker Tool v2.18.1",
   "minAppVersion": "2.0.0",
   "downloadUrl": "https://raw.githubusercontent.com/hidalgokimjohn/pcrp-monitor-desktop/main/dist/PCRP%20Encoding%20and%20Data%20Quality%20Assessment%20Tool.html",
   "releaseUrl": "https://github.com/hidalgokimjohn/pcrp-monitor-desktop",
-  "fileSize": "1973 KB",
+  "fileSize": "1975 KB",
   "notes": [
+    "2.18.1: dropdowns and text boxes use the app's own style, chips, tags and bars have square corners, and the colours are defined in one place",
     "Updates in the header lists what changed in each release",
     "ACT Clearance takes PEO III remarks and PEO exclusions per lacking item; an exclusion lapses if what is lacking changes",
     "Cloud Sync with an allowed Google account, a Trends page, and a read-only Published Official mode with no personal information",
