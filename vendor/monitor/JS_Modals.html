@@ -29,11 +29,21 @@ S.changelogSearch = '';
 
 var CHANGELOG_DATA = [
   {
-    version: '2.21.0',
-    date: 'December 16, 2026',
+    version: '2.21.1',
+    date: 'December 17, 2026',
     tag: 'Latest Release',
     tagColor: 'bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-700',
     spotlight: true,
+    items: [
+      { type: 'enhancement', label: 'Time on published data', text: 'The As of line of the published data now shows when the newest data was published, for example "2026-12-16, published 4:24 PM", with the day as well when it was published on another day. A single municipality shows its own publish time.' }
+    ]
+  },
+  {
+    version: '2.21.0',
+    date: 'December 16, 2026',
+    tag: 'Previous Release',
+    tagColor: 'bg-slate-100 text-slate-800 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+    spotlight: false,
     items: [
       { type: 'feature', label: 'Lost since the last pull', text: 'After a new export, the app lists what was in KCIS at the previous pull and is gone now: an activity no longer encoded, attendees removed, an MOV form no longer attached, or a volunteer team with no members left. Each municipality profile shows its list, and the region view names the municipalities that lost something, with a CSV. It starts from the second export on this PC.' },
       { type: 'enhancement', label: 'Lost in Trends', text: 'Published pulls carry the number of lost items, shown in a Lost column of the Trends municipality table.' }

@@ -9,6 +9,18 @@
 
 var PUB_CACHE = null;
 
+function pubTime(iso) { var t = iso ? new Date(iso).getTime() : NaN; return isNaN(t) ? 0 : t; }
+/**
+ * ", published 3:42 PM" after a pull date: the time the data reached the cloud, in this PC's time zone. When it
+ * was published on another day than the pull date, the day is named too.
+ */
+function pubPublishedSuffix(iso, pullDateIso) {
+  var t = pubTime(iso); if (!t) return '';
+  var d = new Date(t), pad = function (x) { return (x < 10 ? '0' : '') + x; };
+  var day = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  var h = d.getHours(), time = ((h % 12) || 12) + ':' + pad(d.getMinutes()) + ' ' + (h < 12 ? 'AM' : 'PM');
+  return ', published ' + (day === pullDateIso ? '' : day + ' ') + time;
+}
 function isPublishedMode() {
   return typeof SYNC_STATE !== 'undefined' && SYNC_STATE.mode === 'published';
 }
@@ -74,6 +86,10 @@ function pubMeta() {
   dates.sort();
   var earliest = dates[0] || '';
   var latest = dates[dates.length - 1] || '';
+  // When the newest data reached the cloud: the latest publish among the municipalities at the latest pull date.
+  var publishedAt = snaps.reduce(function (best, s) {
+    return s.latestPullDate === latest && s.publishedAt && (!best || pubTime(s.publishedAt) > pubTime(best)) ? s.publishedAt : best;
+  }, '');
   var baseList = typeof baselineMunis === 'function' ? baselineMunis() : [];
   var pendingMunis = baseList.filter(function (m) { return !byMuni[m.province + '|' + m.municipality]; });
 
@@ -85,6 +101,8 @@ function pubMeta() {
     earliestPullDate: earliest,
     latestPullDate: latest,
     pullDateLabel: !latest ? '—' : (earliest && earliest !== latest ? earliest + ' to ' + latest : latest),
+    latestPublishedAt: publishedAt,
+    asOfLabel: !latest ? '—' : (earliest && earliest !== latest ? earliest + ' to ' + latest : latest) + pubPublishedSuffix(publishedAt, latest),
     hasTracker: hasTracker,
     hasMovs: hasMovs,
     hasBa: hasBa,
@@ -141,8 +159,8 @@ function pubOfficialStamp(muniKey) {
   var isCutoff = snap ? !!snap.isOfficialCutoff : (m.cutoffOnly && m.count > 0);
   var badge = isCutoff ? 'OFFICIAL REGIONAL CUT-OFF' : 'OFFICIAL PUBLISHED DATA';
   var scopeInfo = snap
-    ? ('Published by ' + (snap.publishedBy || (snap.sourceScope === 'rpmo' ? 'RPMO' : 'PEA')) + ' · Pull date ' + (snap.latestPullDate || m.pullDateLabel))
-    : (m.count + ' of ' + m.totalBaseline + ' municipalities published · Pull date ' + m.pullDateLabel);
+    ? ('Published by ' + (snap.publishedBy || (snap.sourceScope === 'rpmo' ? 'RPMO' : 'PEA')) + ' · Pull date ' + (snap.latestPullDate || m.pullDateLabel) + pubPublishedSuffix(snap.publishedAt, snap.latestPullDate))
+    : (m.count + ' of ' + m.totalBaseline + ' municipalities published · Pull date ' + m.asOfLabel);
   return {
     badge: badge,
     isCutoff: isCutoff,
@@ -1075,7 +1093,7 @@ function pubRenderModeBar() {
         '</span>' +
         '<span class="pub-mode-stat">' +
           (loading ? 'Loading latest snapshots…'
-            : ('<strong>' + n(meta.count) + '</strong> / <strong>' + n(meta.totalBaseline) + '</strong> municipalities · As of <strong>' + esc(meta.pullDateLabel) + '</strong>')) +
+            : ('<strong>' + n(meta.count) + '</strong> / <strong>' + n(meta.totalBaseline) + '</strong> municipalities · As of <strong>' + esc(meta.asOfLabel) + '</strong>')) +
         '</span>' +
         (meta.pendingMunis.length && !loading ? '<span class="pub-mode-pending tiny" title="' + attr(pendingTip) + '">' + n(meta.pendingMunis.length) + ' pending</span>' : '') +
       '</div>' +

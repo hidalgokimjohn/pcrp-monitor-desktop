@@ -1,10 +1,14 @@
-# Caraga PCRP Progress Tracker Tool (v2.21.0)
+# Caraga PCRP Progress Tracker Tool (v2.21.1)
 
 **KALAHI-CIDSS PCRP · Caraga Region Offline Field Console**
 
 One offline file, `dist/PCRP Encoding and Data Quality Assessment Tool.html`, that displays the Encoding Monitor's analytics, compliance scorecards, and findings for KCIS exports you drop into it. Double-click it to open it in Microsoft Edge, Google Chrome, or any modern browser; it requires zero internet and no installation. Files are processed entirely in-memory on the computer and never uploaded to any remote server.
 
 ---
+
+## What's New in v2.21.1
+
+- 🕓 **Time on published data:** the As of line shows when the newest data was published ("2026-12-16, published 4:24 PM"), naming the day too when it differs from the pull date.
 
 ## What's New in v2.21.0
 
