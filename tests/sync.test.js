@@ -373,3 +373,78 @@ test('decluttered masthead places mode switcher in utility row and only shows Pu
   assert.equal(els['masthead-mode-note'].textContent, 'Published Official · Read-only');
   assert.doesNotMatch(els['sync-header-wrap'].innerHTML, /data-act="sync-publish"/);
 });
+
+test('trends carry each municipality forward, so a date pulled by one municipality still covers the region', () => {
+  const c = makeContext();
+  const pt = (k, d, fully, extra) => Object.assign({ muni_key: k, pull_date: d, expected_slots: 10, encoded_slots: 10, attendee_slots: 10, team_slots: 10, mov_ready_slots: fully, fully_complete_slots: fully, mov_backlog: 10 - fully }, extra || {});
+  const series = c.trendsAggregateByDate([pt('A|M1', '2026-12-01', 2), pt('A|M2', '2026-12-01', 6), pt('A|M1', '2026-12-08', 4)], '');
+  assert.equal(series.length, 2);
+  // Dec 8: M1's new pull plus M2 carried from Dec 1, not M1 alone.
+  assert.equal(series[1].munis, 2);
+  assert.equal(series[1].fresh, 1);
+  assert.equal(series[1].fullyPct, 10 / 20);
+  assert.equal(series[1].movBacklog, 6 + 4);
+  // One municipality on its own: only its own pulls.
+  const m2 = c.trendsAggregateByDate([pt('A|M1', '2026-12-01', 2), pt('A|M2', '2026-12-01', 6), pt('A|M1', '2026-12-08', 4)], 'A|M2');
+  assert.equal(m2.length, 1);
+  assert.equal(m2[0].fullyPct, 0.6);
+  // Two pulls on one day: the one published last stands.
+  const same = c.trendsAggregateByDate([pt('A|M1', '2026-12-01', 2, { published_at: '2026-12-01T09:00:00Z' }), pt('A|M1', '2026-12-01', 5, { published_at: '2026-12-01T15:00:00Z' })], '');
+  assert.equal(same[0].fullyPct, 0.5);
+});
+
+test('the trend chart spaces pulls by date and labels them with month names', () => {
+  const c = makeContext();
+  const svg = c.trendsSvgLineChart([{ label: 'Fully', color: 'var(--positive)', values: [0.1, 0.2, 0.5] }], ['2026-12-01', '2026-12-02', '2026-12-11'], { isPct: true });
+  const xs = [...svg.matchAll(/<circle cx="([\d.]+)"/g)].map(m => Number(m[1]));
+  // Dec 2 sits a tenth of the way along, not halfway.
+  assert.ok(Math.abs((xs[1] - xs[0]) / (xs[2] - xs[0]) - 0.1) < 0.001, 'spaced by date: ' + xs.join(','));
+  assert.match(svg, />Dec 1, 2026</);
+  assert.match(svg, />Dec 11, 2026</);
+  assert.match(svg, /Fully · Dec 2, 2026: 20%/);
+  assert.equal(c.trendsShortDate('2026-01-05'), 'Jan 5');
+});
+
+test('municipality progress ranks each municipality, with its change since its own previous pull', () => {
+  const c = makeContext();
+  const pt = (k, prov, muni, d, fully, backlog) => ({ muni_key: k, province: prov, municipality: muni, pull_date: d, expected_slots: 20, encoded_slots: 20, attendee_slots: 20, team_slots: 20, mov_ready_slots: fully, fully_complete_slots: fully, mov_backlog: backlog });
+  const mp = c.trendsMuniProgress([
+    pt('ADN|Tubay', 'Agusan del Norte', 'Tubay', '2026-12-14', 4, 30), pt('ADN|Tubay', 'Agusan del Norte', 'Tubay', '2026-12-16', 6, 25),
+    pt('ADS|Loreto', 'Agusan del Sur', 'Loreto', '2026-12-14', 10, 5), pt('ADS|Loreto', 'Agusan del Sur', 'Loreto', '2026-12-16', 8, 9),
+    pt('SDS|Lianga', 'Surigao del Sur', 'Lianga', '2026-12-14', 2, 12), pt('SDS|Lianga', 'Surigao del Sur', 'Lianga', '2026-12-16', 2, 12),
+    pt('SDN|Alegria', 'Surigao del Norte', 'Alegria', '2026-12-16', 1, 3)
+  ]);
+  assert.deepEqual(Array.from(mp.dates), ['2026-12-14', '2026-12-16']);
+  const row = k => mp.rows.find(r => r.key === k);
+  assert.equal(row('ADN|Tubay').trend, 'up');
+  assert.ok(Math.abs(row('ADN|Tubay').change - 0.1) < 1e-9);
+  assert.equal(row('ADN|Tubay').backlogChange, -5);
+  assert.equal(row('ADS|Loreto').trend, 'down');
+  assert.equal(row('SDS|Lianga').trend, 'flat');
+  assert.equal(row('SDN|Alegria').trend, 'new');
+  assert.equal(row('SDN|Alegria').change, null);
+  assert.deepEqual(Array.from(row('SDN|Alegria').spark), [null, 0.05]);
+  // Default order: Fully complete, highest first. Chips and search narrow it.
+  assert.deepEqual(Array.from(c.trendsMpRows(mp.rows, '', '', '', -1), r => r.municipality), ['Loreto', 'Tubay', 'Lianga', 'Alegria']);
+  assert.deepEqual(Array.from(c.trendsMpRows(mp.rows, '', 'down', '', -1), r => r.municipality), ['Loreto']);
+  assert.deepEqual(Array.from(c.trendsMpRows(mp.rows, 'agusan', '', 'name', 1), r => r.municipality), ['Tubay', 'Loreto']);
+  // Sorting by change puts a first pull (no change yet) last, either way round.
+  assert.deepEqual(Array.from(c.trendsMpRows(mp.rows, '', '', 'change', -1), r => r.municipality), ['Tubay', 'Lianga', 'Loreto', 'Alegria']);
+  assert.deepEqual(Array.from(c.trendsMpRows(mp.rows, '', '', 'change', 1), r => r.municipality), ['Loreto', 'Lianga', 'Tubay', 'Alegria']);
+  // A falling backlog reads as good, a falling rate as bad.
+  assert.match(c.trendsDeltaHtml(-5, 'count', false), /trd-good">▼ 5</);
+  assert.match(c.trendsDeltaHtml(-0.1, 'pct', true), /trd-bad">▼ 10\.0 pts</);
+  assert.match(c.trendsDeltaHtml(0, 'pct', true), /No change/);
+  // The table and the CSV follow the same rows.
+  c.profileChip = (act, v, label, count, on) => '<button data-act="' + act + '" data-v="' + v + '">' + label + ' ' + count + '</button>';
+  c.TRENDS_UI.mpFilter = 'up';
+  const html = c.trendsMpView(mp);
+  assert.match(html, /id="trd-mp"/);
+  assert.match(html, /data-act="trd-mp-open" data-v="ADN\|Tubay"/);
+  assert.doesNotMatch(html, /data-v="ADS\|Loreto"/);
+  assert.match(html, />Improved 1</);
+  assert.match(html, /First pull 1/);
+  const csv = c.trendsMpCsv(mp);
+  assert.equal(csv.length, 2);
+  assert.deepEqual(Array.from(csv[1]).slice(0, 8), ['Agusan del Norte', 'Tubay', '2026-12-16', '2026-12-14', '30.0', 6, 20, '10.0']);
+});

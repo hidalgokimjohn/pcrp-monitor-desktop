@@ -6,63 +6,81 @@
 var TRENDS_UI = {
   muni: '',            // '' = region-wide (RPMO/viewer), or 'Province|Municipality'
   cutoffOnly: false,
-  metric: 'progress'   // 'progress' | 'burndown' | 'kpi'
+  metric: 'progress',  // 'progress' | 'burndown' | 'kpi'
+  mpQ: '',             // municipality progress table: search, chip, sort and direction
+  mpFilter: '',
+  mpSort: '',
+  mpDir: -1
 };
 
-/** Groups per-municipality trend_points by pull_date into a single ordered timeline. */
-function trendsAggregateByDate(points, muniFilter) {
-  var filtered = (points || []).filter(function (p) {
-    return !muniFilter || p.muni_key === muniFilter;
-  });
-  var byDate = Object.create(null);
-  filtered.forEach(function (p) {
-    var d = String(p.pull_date || '').slice(0, 10);
-    if (!d) return;
-    if (!byDate[d]) {
-      byDate[d] = {
-        pullDate: d,
-        munis: 0,
-        cutoff: false,
-        sources: Object.create(null),
-        expected: 0, encoded: 0, attendees: 0, teams: 0, movReady: 0, fully: 0,
-        movBacklog: 0, dqaOpen: 0, zeroAttPast3d: 0,
-        hhAssessed: 0, hhMet: 0, hhBelow: 0,
-        mrestInKcis: 0, mrestFormed: 0, mrestKpi110: 0, mrestBlankSex: 0,
-        sfmOpen: 0, sfmOverdue: 0
-      };
-    }
-    var g = byDate[d];
-    g.munis++;
-    if (p.is_official_cutoff) g.cutoff = true;
-    if (p.source_scope) g.sources[p.source_scope] = true;
-    g.expected += Number(p.expected_slots) || 0;
-    g.encoded += Number(p.encoded_slots) || 0;
-    g.attendees += Number(p.attendee_slots) || 0;
-    g.teams += Number(p.team_slots) || 0;
-    g.movReady += Number(p.mov_ready_slots) || 0;
-    g.fully += Number(p.fully_complete_slots) || 0;
-    g.movBacklog += Number(p.mov_backlog) || 0;
-    g.dqaOpen += Number(p.dqa_open) || 0;
-    g.zeroAttPast3d += Number(p.zero_att_past_3d) || 0;
-    g.hhAssessed += Number(p.hh_brgys_assessed) || 0;
-    g.hhMet += Number(p.hh_brgys_met) || 0;
-    g.hhBelow += Number(p.hh_brgys_below_70) || 0;
-    if (p.mrest_formed !== null && p.mrest_formed !== undefined) {
-      g.mrestInKcis++;
-      if (p.mrest_formed) g.mrestFormed++;
-      if (p.mrest_kpi110_met) g.mrestKpi110++;
-    }
-    g.mrestBlankSex += Number(p.mrest_blank_sex) || 0;
-    g.sfmOpen += Number(p.sfm_open) || 0;
-    g.sfmOverdue += Number(p.sfm_overdue_eodb) || 0;
-  });
+function trendsDay(p) { return String(p && p.pull_date || '').slice(0, 10); }
+/** Two points for one municipality on one day: the one published last stands. */
+function trendsNewer(a, b) { return !a || String(b.published_at || '') >= String(a.published_at || '') ? b : a; }
+function trendsFully(p) { var e = Number(p && p.expected_slots) || 0; return e ? (Number(p.fully_complete_slots) || 0) / e : null; }
+function trendsOverall(p) {
+  var e = Number(p && p.expected_slots) || 0;
+  return e ? ((Number(p.encoded_slots) || 0) + (Number(p.attendee_slots) || 0) + (Number(p.team_slots) || 0) + (Number(p.mov_ready_slots) || 0)) / (4 * e) : null;
+}
 
-  return Object.keys(byDate).sort().map(function (d) {
-    var g = byDate[d];
+/**
+ * One point per pull date for the area. Municipalities do not all pull on the same day, so each date
+ * counts every municipality at its latest pull up to that date: the region line always covers the same
+ * municipalities, and one municipality's own pull never stands in for the region.
+ */
+function trendsAggregateByDate(points, muniFilter) {
+  var byMuni = Object.create(null), dates = Object.create(null);
+  (points || []).forEach(function (p) {
+    var d = trendsDay(p);
+    if (!d || !p.muni_key || (muniFilter && p.muni_key !== muniFilter)) return;
+    var at = byMuni[p.muni_key] = byMuni[p.muni_key] || Object.create(null);
+    at[d] = trendsNewer(at[d], p);
+    dates[d] = true;
+  });
+  var latest = Object.create(null);
+  return Object.keys(dates).sort().map(function (d) {
+    var g = {
+      pullDate: d, munis: 0, fresh: 0, cutoff: false, sources: Object.create(null),
+      expected: 0, encoded: 0, attendees: 0, teams: 0, movReady: 0, fully: 0,
+      movBacklog: 0, dqaOpen: 0, zeroAttPast3d: 0,
+      hhAssessed: 0, hhMet: 0, hhBelow: 0,
+      mrestInKcis: 0, mrestFormed: 0, mrestKpi110: 0, mrestBlankSex: 0,
+      sfmOpen: 0, sfmOverdue: 0
+    };
+    Object.keys(byMuni).forEach(function (k) {
+      var p = byMuni[k][d]; if (!p) return;
+      latest[k] = p; g.fresh++;
+      if (p.is_official_cutoff) g.cutoff = true;
+      if (p.source_scope) g.sources[p.source_scope] = true;
+    });
+    Object.keys(latest).forEach(function (k) {
+      var p = latest[k];
+      g.munis++;
+      g.expected += Number(p.expected_slots) || 0;
+      g.encoded += Number(p.encoded_slots) || 0;
+      g.attendees += Number(p.attendee_slots) || 0;
+      g.teams += Number(p.team_slots) || 0;
+      g.movReady += Number(p.mov_ready_slots) || 0;
+      g.fully += Number(p.fully_complete_slots) || 0;
+      g.movBacklog += Number(p.mov_backlog) || 0;
+      g.dqaOpen += Number(p.dqa_open) || 0;
+      g.zeroAttPast3d += Number(p.zero_att_past_3d) || 0;
+      g.hhAssessed += Number(p.hh_brgys_assessed) || 0;
+      g.hhMet += Number(p.hh_brgys_met) || 0;
+      g.hhBelow += Number(p.hh_brgys_below_70) || 0;
+      if (p.mrest_formed !== null && p.mrest_formed !== undefined) {
+        g.mrestInKcis++;
+        if (p.mrest_formed) g.mrestFormed++;
+        if (p.mrest_kpi110_met) g.mrestKpi110++;
+      }
+      g.mrestBlankSex += Number(p.mrest_blank_sex) || 0;
+      g.sfmOpen += Number(p.sfm_open) || 0;
+      g.sfmOverdue += Number(p.sfm_overdue_eodb) || 0;
+    });
     var den4 = g.expected * 4;
     return {
       pullDate: d,
       munis: g.munis,
+      fresh: g.fresh,
       cutoff: g.cutoff,
       sources: Object.keys(g.sources).sort(),
       fullyPct: g.expected ? g.fully / g.expected : null,
@@ -83,7 +101,16 @@ function trendsAggregateByDate(points, muniFilter) {
   });
 }
 
-/** Pure inline SVG multi-line trend chart (zero external chart library). */
+var TRENDS_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** 2026-12-14 → "Dec 14", or "Dec 14, 2026" with the year. */
+function trendsShortDate(iso, withYear) {
+  var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+  if (!m) return String(iso || '');
+  return TRENDS_MONTHS[Number(m[2]) - 1] + ' ' + Number(m[3]) + (withYear ? ', ' + m[1] : '');
+}
+function trendsTime(iso) { return Date.parse(String(iso || '').slice(0, 10) + 'T00:00:00Z'); }
+
+/** Pure inline SVG multi-line trend chart (zero external chart library). Points sit at their real dates. */
 function trendsSvgLineChart(seriesList, labels, opts) {
   var o = opts || {};
   var W = 640, H = 210, padL = 44, padR = 16, padT = 16, padB = 30;
@@ -96,21 +123,27 @@ function trendsSvgLineChart(seriesList, labels, opts) {
   }, 1));
   if (!o.isPct) maxVal = Math.ceil(maxVal * 1.15);
 
-  var xOf = function (i) { return count === 1 ? padL + plotW / 2 : padL + (i / (count - 1)) * plotW; };
+  // A week between pulls takes seven times the room of a day, so the slope is a real rate.
+  var times = labels.map(trendsTime), t0 = times[0], tN = times[count - 1];
+  var byDate = times.every(function (t) { return !isNaN(t); }) && tN > t0;
+  var xOf = function (i) {
+    if (count === 1) return padL + plotW / 2;
+    return padL + (byDate ? (times[i] - t0) / (tN - t0) : i / (count - 1)) * plotW;
+  };
   var yOf = function (v) { return padT + plotH - (Math.max(0, Math.min(maxVal, v)) / maxVal) * plotH; };
 
   var grid = [0, 0.25, 0.5, 0.75, 1].map(function (f) {
     var val = maxVal * f, y = yOf(val);
     var lbl = o.isPct ? Math.round(val * 100) + '%' : String(Math.round(val));
-    return '<line x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y.toFixed(1) + '" stroke="var(--border-subtle)" stroke-dasharray="2 3"/>' +
-      '<text x="' + (padL - 6) + '" y="' + (y + 3).toFixed(1) + '" text-anchor="end" font-size="10" fill="var(--text-muted)">' + esc(lbl) + '</text>';
+    return '<line x1="' + padL + '" y1="' + y.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + y.toFixed(1) + '" stroke="var(--rule)" stroke-dasharray="2 3"/>' +
+      '<text x="' + (padL - 6) + '" y="' + (y + 3).toFixed(1) + '" text-anchor="end" font-size="10" fill="var(--ink-3)">' + esc(lbl) + '</text>';
   }).join('');
 
   var targetLine = '';
   if (o.targetValue !== undefined && o.targetValue !== null) {
     var ty = yOf(o.targetValue);
-    targetLine = '<line x1="' + padL + '" y1="' + ty.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + ty.toFixed(1) + '" stroke="var(--warn, #b07d3a)" stroke-dasharray="5 4" stroke-width="1.5"/>' +
-      '<text x="' + (W - padR) + '" y="' + (ty - 4).toFixed(1) + '" text-anchor="end" font-size="10" fill="var(--warn-text, #8a5e22)">' + esc(o.targetLabel || 'Target') + '</text>';
+    targetLine = '<line x1="' + padL + '" y1="' + ty.toFixed(1) + '" x2="' + (W - padR) + '" y2="' + ty.toFixed(1) + '" stroke="var(--warning)" stroke-dasharray="5 4" stroke-width="1.5"/>' +
+      '<text x="' + (W - padR) + '" y="' + (ty - 4).toFixed(1) + '" text-anchor="end" font-size="10" fill="var(--warn-text)">' + esc(o.targetLabel || 'Target') + '</text>';
   }
 
   var paths = seriesList.map(function (s) {
@@ -120,16 +153,20 @@ function trendsSvgLineChart(seriesList, labels, opts) {
       var x = xOf(i).toFixed(1), y = yOf(v).toFixed(1);
       pts.push(x + ',' + y);
       var txt = o.isPct ? Math.round(v * 1000) / 10 + '%' : String(v);
-      dots.push('<circle cx="' + x + '" cy="' + y + '" r="3.5" fill="' + s.color + '"><title>' + esc(s.label + ' · ' + labels[i] + ': ' + txt) + '</title></circle>');
+      dots.push('<circle cx="' + x + '" cy="' + y + '" r="3.5" fill="' + s.color + '"><title>' + esc(s.label + ' · ' + trendsShortDate(labels[i], true) + ': ' + txt) + '</title></circle>');
     });
     return (pts.length > 1 ? '<polyline fill="none" stroke="' + s.color + '" stroke-width="2.2" points="' + pts.join(' ') + '"/>' : '') + dots.join('');
   }).join('');
 
-  var step = Math.max(1, Math.ceil(count / 7));
-  var xLabels = labels.map(function (lb, i) {
-    if (i !== 0 && i !== count - 1 && i % step !== 0) return '';
-    return '<text x="' + xOf(i).toFixed(1) + '" y="' + (H - 8) + '" text-anchor="middle" font-size="10" fill="var(--text-muted)">' + esc(lb.slice(5)) + '</text>';
-  }).join('');
+  // First and last date always; others only where there is room for them.
+  var lastX = -Infinity, xLabels = '';
+  labels.forEach(function (lb, i) {
+    var x = xOf(i), edge = i === 0 || i === count - 1;
+    if (!edge && (x - lastX < 56 || (xOf(count - 1) - x) < 56)) return;
+    var anchor = count === 1 ? 'middle' : i === 0 ? 'start' : i === count - 1 ? 'end' : 'middle';
+    xLabels += '<text x="' + x.toFixed(1) + '" y="' + (H - 8) + '" text-anchor="' + anchor + '" font-size="10" fill="var(--ink-3)">' + esc(trendsShortDate(lb, i === 0 || i === count - 1)) + '</text>';
+    lastX = x;
+  });
 
   var legend = '<div class="trends-legend">' + seriesList.map(function (s) {
     return '<span><i style="background:' + s.color + '"></i>' + esc(s.label) + '</span>';
@@ -146,6 +183,146 @@ function trendsDaysAgo(isoDate) {
   if (isNaN(a) || isNaN(b)) return null;
   return Math.max(0, Math.round((b - a) / 86400000));
 }
+
+/**
+ * Each municipality's own progress across its pulls: the latest Fully complete, the change since its
+ * previous pull and since its first one in view, and the line for a sparkline on the shared dates.
+ */
+function trendsMuniProgress(points) {
+  var byMuni = Object.create(null), dateSet = Object.create(null);
+  (points || []).forEach(function (p) {
+    var d = trendsDay(p); if (!d || !p.muni_key) return;
+    var m = byMuni[p.muni_key] = byMuni[p.muni_key] || { key: p.muni_key, province: p.province || String(p.muni_key).split('|')[0], municipality: p.municipality || String(p.muni_key).split('|')[1] || p.muni_key, at: Object.create(null) };
+    m.at[d] = trendsNewer(m.at[d], p);
+    dateSet[d] = true;
+  });
+  var dates = Object.keys(dateSet).sort();
+  var diff = function (a, b) { return a === null || b === null ? null : a - b; };
+  var rows = Object.keys(byMuni).map(function (k) {
+    var m = byMuni[k], own = Object.keys(m.at).sort(), last = m.at[own[own.length - 1]];
+    var prev = own.length > 1 ? m.at[own[own.length - 2]] : null, first = own.length > 1 ? m.at[own[0]] : null;
+    var fully = trendsFully(last), change = prev ? diff(fully, trendsFully(prev)) : null;
+    var backlog = Number(last.mov_backlog) || 0;
+    return {
+      key: k, province: m.province, municipality: m.municipality,
+      latestDate: own[own.length - 1], prevDate: prev ? own[own.length - 2] : '', firstDate: first ? own[0] : '', pulls: own.length,
+      fully: fully, fullySlots: Number(last.fully_complete_slots) || 0, expected: Number(last.expected_slots) || 0,
+      change: change, sinceFirst: first ? diff(fully, trendsFully(first)) : null,
+      overall: trendsOverall(last), overallChange: prev ? diff(trendsOverall(last), trendsOverall(prev)) : null,
+      backlog: backlog, backlogChange: prev ? backlog - (Number(prev.mov_backlog) || 0) : null,
+      trend: change === null ? 'new' : change > 0.0005 ? 'up' : change < -0.0005 ? 'down' : 'flat',
+      cutoff: !!last.is_official_cutoff,
+      spark: dates.map(function (d) { return m.at[d] ? trendsFully(m.at[d]) : null; })
+    };
+  });
+  return { dates: dates, rows: rows };
+}
+
+var TRENDS_MP_FILTERS = [
+  ['up', 'Improved', function (r) { return r.trend === 'up'; }],
+  ['flat', 'No change', function (r) { return r.trend === 'flat'; }],
+  ['down', 'Slipped', function (r) { return r.trend === 'down'; }],
+  ['new', 'First pull', function (r) { return r.trend === 'new'; }]
+];
+function trendsMpSearch(rows, q) {
+  var t = String(q || '').trim().toLowerCase();
+  return t ? rows.filter(function (r) { return (r.municipality + ' ' + r.province).toLowerCase().indexOf(t) !== -1; }) : rows;
+}
+/** The rows as the table shows them: search, chip, then sort. The CSV uses the same. */
+function trendsMpRows(rows, q, filter, sort, dir) {
+  var f = TRENDS_MP_FILTERS.filter(function (x) { return x[0] === filter; })[0];
+  var out = trendsMpSearch(rows, q).filter(f ? f[2] : function () { return true; });
+  var key = sort || 'fully', d = sort ? (dir === 1 ? 1 : -1) : -1;
+  var byName = function (a, b) { return a.municipality.localeCompare(b.municipality) || a.province.localeCompare(b.province); };
+  return out.slice().sort(function (a, b) {
+    if (key === 'name') return d * (a.province.localeCompare(b.province) || byName(a, b));
+    var va = key === 'date' ? a.latestDate : a[key], vb = key === 'date' ? b.latestDate : b[key];
+    var na = va === null || va === undefined || va === '', nb = vb === null || vb === undefined || vb === '';
+    if (na || nb) return na === nb ? byName(a, b) : na ? 1 : -1;   // no figure: always last
+    return (va < vb ? -d : va > vb ? d : 0) || byName(a, b);
+  });
+}
+/** "▲ 4.1 pts", "▼ 12", "No change": coloured by whether the move is good, so a falling backlog is green. */
+function trendsDeltaHtml(change, kind, goodWhenUp) {
+  if (change === null || change === undefined) return '';
+  var v = kind === 'pct' ? Math.round(change * 1000) / 10 : Math.round(change);
+  if (!v) return '<span class="trd-delta trd-flat">No change</span>';
+  var good = (v > 0) === (goodWhenUp !== false);
+  var txt = (v > 0 ? '\u25b2 ' : '\u25bc ') + Math.abs(v).toLocaleString('en-US', kind === 'pct' ? { minimumFractionDigits: 1, maximumFractionDigits: 1 } : {}) + (kind === 'pct' ? ' pts' : '');
+  return '<span class="trd-delta ' + (good ? 'trd-good' : 'trd-bad') + '">' + txt + '</span>';
+}
+function trendsSparkline(values, label) {
+  var W = 84, H = 22, pts = [], last = null, count = values.length;
+  values.forEach(function (v, i) {
+    if (v === null || v === undefined) return;
+    var x = count === 1 ? W / 2 : 2 + (i / (count - 1)) * (W - 4), y = H - 2 - Math.max(0, Math.min(1, v)) * (H - 4);
+    pts.push(x.toFixed(1) + ',' + y.toFixed(1)); last = [x, y];
+  });
+  if (!last) return '';
+  return '<svg class="trd-spark" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + attr(label) + '">' +
+    '<line x1="0" y1="' + (H - 2) + '" x2="' + W + '" y2="' + (H - 2) + '" stroke="var(--rule)"/>' +
+    (pts.length > 1 ? '<polyline fill="none" stroke="var(--accent)" stroke-width="1.6" points="' + pts.join(' ') + '"/>' : '') +
+    '<circle cx="' + last[0].toFixed(1) + '" cy="' + last[1].toFixed(1) + '" r="2.4" fill="var(--accent)"/></svg>';
+}
+function trendsMpView(mp) {
+  var u = TRENDS_UI, all = mp.rows, base = trendsMpSearch(all, u.mpQ);
+  var rows = trendsMpRows(all, u.mpQ, u.mpFilter, u.mpSort, u.mpDir);
+  var chips = TRENDS_MP_FILTERS.filter(function (f) { return f[0] !== 'new' || all.some(f[2]); }).map(function (f) {
+    return profileChip('trd-mp-filter', u.mpFilter === f[0] ? '' : f[0], f[1], base.filter(f[2]).length, u.mpFilter === f[0]);
+  }).join('');
+  var shown = u.mpQ || u.mpFilter ? n(rows.length) + ' of ' + n(all.length) + ' municipalities shown' : n(rows.length) + (rows.length === 1 ? ' municipality' : ' municipalities');
+  function th(key, label, css) {
+    var on = u.mpSort === key, cls = css ? ' class="' + css + '"' : '';
+    return '<th scope="col"' + cls + ' aria-sort="' + (on ? (u.mpDir === 1 ? 'ascending' : 'descending') : 'none') + '"><button type="button" class="kpi-hh-sort" data-act="trd-mp-sort" data-v="' + key + '" title="Sort by this column">' + label +
+      '<i aria-hidden="true">' + (on ? (u.mpDir === 1 ? ' \u25b2' : ' \u25bc') : '') + '</i></button></th>';
+  }
+  var first = mp.dates[0], lastDate = mp.dates[mp.dates.length - 1];
+  var body = rows.map(function (r) {
+    var on = u.muni === r.key;
+    return '<tr' + (on ? ' class="trd-mp-on"' : '') + '><td><button type="button" class="link trd-mp-name" data-act="trd-mp-open" data-v="' + attr(r.key) + '" title="Show this municipality in the chart above">' + esc(r.municipality) + '</button><div class="tiny">' + esc(r.province) + '</div></td>' +
+      '<td class="num"><strong>' + pct(r.fully) + '</strong><div class="tiny">' + n(r.fullySlots) + ' of ' + n(r.expected) + '</div></td>' +
+      '<td class="num">' + (r.trend === 'new' ? '<span class="tiny muted">First pull</span>' : trendsDeltaHtml(r.change, 'pct', true)) + (r.prevDate ? '<div class="tiny">since ' + esc(trendsShortDate(r.prevDate)) + '</div>' : '') + '</td>' +
+      '<td class="num">' + (r.sinceFirst === null ? '<span class="tiny muted">\u2014</span>' : trendsDeltaHtml(r.sinceFirst, 'pct', true)) + '</td>' +
+      '<td>' + trendsSparkline(r.spark, 'Fully complete, ' + r.municipality + ', ' + trendsShortDate(first) + ' to ' + trendsShortDate(lastDate)) + '</td>' +
+      '<td class="num">' + pct(r.overall) + (r.overallChange !== null ? '<div class="tiny">' + trendsDeltaHtml(r.overallChange, 'pct', true) + '</div>' : '') + '</td>' +
+      '<td class="num">' + n(r.backlog) + (r.backlogChange !== null ? '<div class="tiny">' + trendsDeltaHtml(r.backlogChange, 'count', false) + '</div>' : '') + '</td>' +
+      '<td>' + esc(trendsShortDate(r.latestDate)) + (r.cutoff ? ' <span class="bgv-flag bgv-flag-navy">Cut-off</span>' : '') + '</td></tr>';
+  }).join('');
+  var empty = '<tr><td colspan="8" class="empty-state">No municipality matches ' + (u.mpQ ? '\u201c' + esc(u.mpQ) + '\u201d' : '') + (u.mpQ && u.mpFilter ? ' under ' : '') +
+    (u.mpFilter ? '<b>' + esc((TRENDS_MP_FILTERS.filter(function (f) { return f[0] === u.mpFilter; })[0] || ['', ''])[1]) + '</b>' : '') + '.</td></tr>';
+  return '<section class="card trd-mp" id="trd-mp" aria-label="Municipality progress">' +
+    '<div class="bgv-section-head"><h3>Municipality progress</h3><span class="bgv-section-meta">Fully complete per municipality, ' + esc(trendsShortDate(first, true)) + (lastDate !== first ? ' to ' + esc(trendsShortDate(lastDate, true)) : '') + '</span></div>' +
+    '<p class="tiny muted trd-mp-help">Fully complete is the share of activity targets encoded, with attendees and every required MOV attached. <b>Change</b> compares each municipality with its own previous pull. Select a name to see its lines in the chart.</p>' +
+    '<div class="kpi-hh-tools">' +
+      '<label class="field psearch"><span class="sr-only">Find municipality</span><input id="trd-mp-q" type="search" value="' + attr(u.mpQ) + '" placeholder="Find municipality or province\u2026"></label>' +
+      '<div class="pchips">' + chips + '</div>' +
+      '<span class="tiny muted" aria-live="polite">' + shown + '</span>' +
+      (u.mpSort ? '<button type="button" class="link" data-act="trd-mp-sort" data-v="">Default order</button>' : '<span class="tiny muted">Highest first. Select a column heading to sort.</span>') +
+      '<button type="button" class="btn ghost btn-sm" data-act="trd-mp-csv" style="margin-left:auto">' + icon('download') + ' <span>Export CSV</span></button>' +
+    '</div>' +
+    '<div class="table-wrap"><table class="grid trd-mp-table"><thead><tr>' + th('name', 'Municipality') + th('fully', 'Fully complete', 'num') + th('change', 'Change', 'num') +
+      th('sinceFirst', 'Since ' + esc(trendsShortDate(first)), 'num') + '<th scope="col">Trend</th>' + th('overall', 'Overall', 'num') + th('backlog', 'MOV backlog', 'num') + th('date', 'Latest pull') + '</tr></thead>' +
+      '<tbody>' + (body || empty) + '</tbody></table></div></section>';
+}
+function trendsMpCsv(mp) {
+  var u = TRENDS_UI, rows = trendsMpRows(mp.rows, u.mpQ, u.mpFilter, u.mpSort, u.mpDir);
+  var p1 = function (v) { return v === null || v === undefined ? '' : (Math.round(v * 1000) / 10).toFixed(1); };
+  var head = ['Province', 'Municipality', 'Latest pull', 'Previous pull', 'Fully complete %', 'Fully complete targets', 'Activity targets', 'Change since previous pull (pts)',
+    'Change since ' + (mp.dates[0] || 'first pull') + ' (pts)', 'Overall %', 'MOV backlog', 'MOV backlog change', 'Trend', 'Official cut-off'];
+  var label = { up: 'Improved', flat: 'No change', down: 'Slipped', 'new': 'First pull' };
+  return [head].concat(rows.map(function (r) {
+    return [r.province, r.municipality, r.latestDate, r.prevDate, p1(r.fully), r.fullySlots, r.expected, p1(r.change), p1(r.sinceFirst), p1(r.overall), r.backlog,
+      r.backlogChange === null ? '' : r.backlogChange, label[r.trend], r.cutoff ? 'Yes' : 'No'];
+  }));
+}
+function trendsRefreshMp() {
+  var el = $('trd-mp'), td = typeof SYNC_STATE !== 'undefined' ? SYNC_STATE.trends : null;
+  if (!el || !td) return;
+  el.outerHTML = trendsMpView(trendsMuniProgress(td.points || []));
+  if (typeof refreshIcons === 'function') refreshIcons($('trd-mp'));
+  trendsBindMpSearch();
+}
+function trendsBindMpSearch() { if (typeof bindSearch === 'function') bindSearch('trd-mp-q', function (value) { TRENDS_UI.mpQ = value; trendsRefreshMp(); }); }
 
 function renderTrends() {
   var root = $('trends-body');
@@ -218,32 +395,41 @@ function renderTrends() {
   var labels = series.map(function (s) { return s.pullDate; });
   var latest = series.length ? series[series.length - 1] : null;
 
+  var prevPt = series.length > 1 ? series[series.length - 2] : null;
+  var since = prevPt ? '<small class="trd-since">since ' + esc(trendsShortDate(prevPt.pullDate)) + '</small>' : '';
+  var tile = function (css, label, value, cur, prev, kind, goodUp) {
+    var delta = prevPt ? trendsDeltaHtml(cur === null || prev === null ? null : cur - prev, kind, goodUp) : '';
+    return '<div' + (css ? ' class="' + css + '"' : '') + '><span>' + label + '</span><strong>' + value + '</strong>' + (delta ? '<div class="trd-tile-delta">' + delta + since + '</div>' : '') + '</div>';
+  };
+  var P = prevPt || {};
   var kpiStrip = latest ? '<div class="sync-summary-grid" style="margin-bottom:16px">' +
-    '<div class="accent-good"><span>Fully complete (' + esc(latest.pullDate) + ')</span><strong>' + pct(latest.fullyPct) + '</strong></div>' +
-    '<div><span>Overall progress</span><strong>' + pct(latest.overallPct) + '</strong></div>' +
-    '<div class="accent-bad"><span>MOV backlog</span><strong>' + n(latest.movBacklog) + '</strong></div>' +
-    '<div class="accent-warn"><span>Open DQA findings</span><strong>' + n(latest.dqaOpen) + '</strong></div>' +
-    '<div><span>HH quorum ≥70%</span><strong>' + pct(latest.hhQuorumPct) + '</strong></div>' +
-    '<div class="accent-good"><span>KPI 1.10 MResTs</span><strong>' + pct(latest.mrestKpi110Pct) + '</strong></div>' +
+    tile('accent-good', 'Fully complete (' + esc(trendsShortDate(latest.pullDate)) + ')', pct(latest.fullyPct), latest.fullyPct, P.fullyPct, 'pct', true) +
+    tile('', 'Overall progress', pct(latest.overallPct), latest.overallPct, P.overallPct, 'pct', true) +
+    tile('accent-bad', 'MOV backlog', n(latest.movBacklog), latest.movBacklog, P.movBacklog, 'count', false) +
+    tile('accent-warn', 'Open DQA findings', n(latest.dqaOpen), latest.dqaOpen, P.dqaOpen, 'count', false) +
+    tile('', 'HH quorum \u226570%', pct(latest.hhQuorumPct), latest.hhQuorumPct, P.hhQuorumPct, 'pct', true) +
+    tile('accent-good', 'KPI 1.10 MResTs', pct(latest.mrestKpi110Pct), latest.mrestKpi110Pct, P.mrestKpi110Pct, 'pct', true) +
   '</div>' : '';
+  var coverNote = latest ? '<p class="tiny muted trd-cover">Each date counts every ' + (TRENDS_UI.muni ? 'pull of this municipality' : 'published municipality at its latest pull up to that date') +
+    (TRENDS_UI.muni ? '' : ': ' + n(latest.munis) + ' municipalities, ' + n(latest.fresh) + ' of them pulled on ' + esc(trendsShortDate(latest.pullDate))) + '.</p>' : '';
 
   var chartHtml = '';
   if (TRENDS_UI.metric === 'progress') {
     chartHtml = trendsSvgLineChart([
-      { label: 'Fully Complete %', color: '#4a6b5a', values: series.map(function (s) { return s.fullyPct; }) },
-      { label: 'Overall Progress %', color: '#0b4fd9', values: series.map(function (s) { return s.overallPct; }) },
-      { label: 'MOVs Ready %', color: '#b8893a', values: series.map(function (s) { return s.movReadyPct; }) }
+      { label: 'Fully Complete %', color: 'var(--positive)', values: series.map(function (s) { return s.fullyPct; }) },
+      { label: 'Overall Progress %', color: 'var(--accent)', values: series.map(function (s) { return s.overallPct; }) },
+      { label: 'MOVs Ready %', color: 'var(--warning)', values: series.map(function (s) { return s.movReadyPct; }) }
     ], labels, { isPct: true, title: 'Compliance progress over time' });
   } else if (TRENDS_UI.metric === 'burndown') {
     chartHtml = trendsSvgLineChart([
-      { label: 'MOV Backlog (forms lacking)', color: '#c8102e', values: series.map(function (s) { return s.movBacklog; }) },
-      { label: 'Open DQA Findings', color: '#b8893a', values: series.map(function (s) { return s.dqaOpen; }) },
-      { label: 'Zero-Att Past 3 Days', color: '#0b4fd9', values: series.map(function (s) { return s.zeroAttPast3d; }) }
+      { label: 'MOV Backlog (forms lacking)', color: 'var(--negative)', values: series.map(function (s) { return s.movBacklog; }) },
+      { label: 'Open DQA Findings', color: 'var(--warning)', values: series.map(function (s) { return s.dqaOpen; }) },
+      { label: 'Zero-Att Past 3 Days', color: 'var(--accent)', values: series.map(function (s) { return s.zeroAttPast3d; }) }
     ], labels, { isPct: false, title: 'Compliance burn-down over time' });
   } else {
     chartHtml = trendsSvgLineChart([
-      { label: 'HH Quorum ≥70% (Brgys)', color: '#0b4fd9', values: series.map(function (s) { return s.hhQuorumPct; }) },
-      { label: 'KPI 1.10 (MResTs Met)', color: '#4a6b5a', values: series.map(function (s) { return s.mrestKpi110Pct; }) }
+      { label: 'HH Quorum ≥70% (Brgys)', color: 'var(--accent)', values: series.map(function (s) { return s.hhQuorumPct; }) },
+      { label: 'KPI 1.10 (MResTs Met)', color: 'var(--positive)', values: series.map(function (s) { return s.mrestKpi110Pct; }) }
     ], labels, { isPct: true, targetValue: 0.3, targetLabel: '2026 KPI 1.10 target (30%)', title: 'SM7 KPIs over time' });
   }
 
@@ -258,18 +444,36 @@ function renderTrends() {
       '<td class="tiny">' + esc(f.publishedBy) + '</td></tr>';
   }).join('');
 
+  var mp = trendsMuniProgress(td.points || []);
   root.innerHTML = header + controls + kpiStrip +
-    '<div class="card" style="margin-bottom:16px">' + chartHtml + '</div>' +
+    '<div class="card" id="trd-chart" style="margin-bottom:16px">' + chartHtml + coverNote + '</div>' +
+    (mp.rows.length ? trendsMpView(mp) : '') +
     '<div class="card"><div class="bgv-section-head"><h3>Submission Freshness</h3><span class="bgv-section-meta">' + freshness.length + ' published municipalities</span></div>' +
       '<table class="grid"><thead><tr><th>Municipality</th><th>Latest KCIS Pull</th><th>Freshness</th><th>Source</th><th>Published By</th></tr></thead><tbody>' +
       (freshRows || '<tr><td colspan="5" class="muted">No municipalities have published yet.</td></tr>') +
     '</tbody></table></div>';
+  trendsBindMpSearch();
 }
 
 registerActions('trends.js', {
   owns: ['trd-'],
   click: function (act, v) {
     if (act === 'trd-tab') { TRENDS_UI.metric = v; renderTrends(); }
+    else if (act === 'trd-mp-filter') { TRENDS_UI.mpFilter = v || ''; trendsRefreshMp(); }
+    else if (act === 'trd-mp-sort') {
+      if (!v) { TRENDS_UI.mpSort = ''; TRENDS_UI.mpDir = -1; }
+      else if (TRENDS_UI.mpSort === v) TRENDS_UI.mpDir = -TRENDS_UI.mpDir;
+      else { TRENDS_UI.mpSort = v; TRENDS_UI.mpDir = v === 'name' ? 1 : -1; }   // names A-Z, figures highest first
+      trendsRefreshMp();
+    }
+    else if (act === 'trd-mp-open') {
+      TRENDS_UI.muni = TRENDS_UI.muni === v ? '' : v; renderTrends();
+      var chart = $('trd-chart'); if (chart && chart.scrollIntoView) chart.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    else if (act === 'trd-mp-csv') {
+      var td = SYNC_STATE.trends; if (!td) return;
+      downloadCsv('PCRP_municipality_progress_stage' + (STATE.stage || 1) + (TRENDS_UI.mpFilter ? '_' + TRENDS_UI.mpFilter : '') + '_' + stamp() + '.csv', csvOf(trendsMpCsv(trendsMuniProgress(td.points || []))));
+    }
     else if (act === 'trd-refresh') {
       syncFetchTrends(STATE.stage || 1, TRENDS_UI.cutoffOnly, '', true);
     }

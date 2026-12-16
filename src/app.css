@@ -5002,3 +5002,19 @@ dialog.sync-dialog::backdrop { background:rgba(17, 21, 28, 0.56); }
 .trends-legend span { display:inline-flex; align-items:center; gap:6px; }
 .trends-legend i { display:inline-block; width:12px; height:3px; border-radius:0; }
 .trends-svg { width:100%; height:auto; display:block; }
+.trd-cover { margin:8px 0 0; }
+.trd-tile-delta { margin-top:4px; font-size:11.5px; line-height:1.3; }
+.sync-summary-grid .trd-tile-delta span { display:inline; font-family:var(--font-body); font-size:11.5px; letter-spacing:0; text-transform:none; }
+.trd-since { margin-left:4px; color:var(--ink-3); font-size:11px; }
+.trd-delta { font-weight:600; white-space:nowrap; font-variant-numeric:tabular-nums; }
+.trd-good { color:var(--good-text); }
+.trd-bad { color:var(--bad-text); }
+.trd-flat { color:var(--ink-3); font-weight:500; }
+.trd-mp { margin-bottom:16px; }
+.trd-mp-help { margin:0 0 10px; }
+.trd-mp-table td { vertical-align:middle; }
+.trd-mp-table td.num, .trd-mp-table th.num { text-align:right; font-variant-numeric:tabular-nums; }
+.trd-mp-table th.num .kpi-hh-sort { text-align:right; }
+.trd-mp-name { font-weight:600; text-align:left; }
+.trd-mp-on td { background:var(--accent-soft); }
+.trd-spark { display:block; }

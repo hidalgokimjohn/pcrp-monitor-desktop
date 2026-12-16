@@ -29,11 +29,23 @@ S.changelogSearch = '';
 
 var CHANGELOG_DATA = [
   {
-    version: '2.19.0',
+    version: '2.20.0',
     date: 'December 16, 2026',
     tag: 'Latest Release',
     tagColor: 'bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-700',
     spotlight: true,
+    items: [
+      { type: 'feature', label: 'Municipality progress in Trends', text: 'Trends ranks every published municipality by Fully complete, with its change since its own previous pull and since the first date, a small trend line, Overall and MOV backlog. Chips show who improved, stayed the same or slipped; search, sort and export to CSV; select a name to see it in the chart.' },
+      { type: 'enhancement', label: 'Change on the Trends figures', text: 'Each figure at the top of Trends shows its change since the previous pull, coloured by whether the move is good.' },
+      { type: 'fix', label: 'A fair region line', text: 'Each date on the region chart now counts every municipality at its latest pull, so a day when only some municipalities pulled no longer jumps. Points are spaced by their real dates and labelled with the month.' }
+    ]
+  },
+  {
+    version: '2.19.0',
+    date: 'December 16, 2026',
+    tag: 'Previous Release',
+    tagColor: 'bg-slate-100 text-slate-800 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+    spotlight: false,
     items: [
       { type: 'feature', label: 'Clearance guide', text: 'Guides in the header has a step-by-step walkthrough of ACT Clearance: what a CEF, an AC and a PEA each answer for, how to generate one, how to read the result, exclusions, the promissory note and the covered activities.' }
     ]
