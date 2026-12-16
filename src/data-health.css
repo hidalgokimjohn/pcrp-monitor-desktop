@@ -30,7 +30,7 @@
 .dh-count.verify strong { color: var(--warn-text); }
 .dh-count.passed strong { color: var(--good-text); }
 .dh-scope-name { color: var(--text-muted); font-weight: 600; }
-.dh-bar { display: flex; height: 8px; margin-top: 10px; border-radius: 9999px; overflow: hidden; background: var(--border-subtle); }
+.dh-bar { display: flex; height: 8px; margin-top: 10px; border-radius: var(--radius-xl); overflow: hidden; background: var(--border-subtle); }
 .dh-bar-seg { height: 100%; }
 .dh-bar-seg.bad { background: var(--bad); }
 .dh-bar-seg.warn { background: var(--warn); }
@@ -38,8 +38,8 @@
 .dh-bar-seg.idle { background: var(--border-strong); }
 .dh-meta { margin: 10px 0 0; font-size: 12px; color: var(--text-muted); display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .dh-head-actions { display: flex; flex-wrap: wrap; gap: 8px; }
-.dh-btn { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; padding: 8px 14px; border-radius: 12px; }
-.dh-btn-sm { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; padding: 5px 10px; border-radius: 10px; }
+.dh-btn { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; padding: 8px 14px; border-radius: var(--radius-xl); }
+.dh-btn-sm { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; padding: 5px 10px; border-radius: var(--radius-xl); }
 
 .dh-scope {
   display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: var(--radius-lg);
@@ -49,13 +49,13 @@
 .dh-field { display: flex; flex-direction: column; gap: 4px; font-size: 11px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .dh-field select, .dh-field input {
   font-size: 13px; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--text-main);
-  padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border-strong); background: var(--bg-card); min-width: 220px;
+  padding: 8px 10px; border-radius: var(--radius-xl); border: 1px solid var(--border-strong); background: var(--bg-card); min-width: 220px;
 }
 .dh-field select:focus, .dh-field input:focus { outline: 2px solid var(--primary-500); outline-offset: 1px; }
 .dh-search { flex: 1 1 220px; }
 .dh-search input { width: 100%; }
-.dh-seg { display: inline-flex; padding: 3px; border-radius: 12px; background: var(--bg-app); border: 1px solid var(--border-subtle); }
-.dh-seg-btn { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: 9px; font-size: 12px; font-weight: 700; color: var(--text-muted); cursor: pointer; }
+.dh-seg { display: inline-flex; padding: 3px; border-radius: var(--radius-xl); background: var(--bg-app); border: 1px solid var(--border-subtle); }
+.dh-seg-btn { display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: var(--radius-xl); font-size: 12px; font-weight: 700; color: var(--text-muted); cursor: pointer; }
 .dh-seg-btn.on { background: var(--bg-card); color: var(--primary-600); box-shadow: var(--shadow-sm); }
 .dh-chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .dh-crumb { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); }
@@ -63,7 +63,7 @@
 
 .dh-list { display: flex; flex-direction: column; gap: 10px; }
 .dh-check {
-  border-radius: 16px; background: var(--bg-card); border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-xl); background: var(--bg-card); border: 1px solid var(--border-subtle);
   border-left: 4px solid var(--border-strong); overflow: hidden;
 }
 .dh-check.sev-critical { border-left-color: var(--bad); }
@@ -75,7 +75,7 @@
 }
 .dh-check-head:hover { background: var(--bg-app); }
 .dh-check-head:focus-visible { outline: 2px solid var(--primary-500); outline-offset: -2px; }
-.dh-icon { width: 32px; height: 32px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center; background: var(--bg-app); color: var(--text-muted); }
+.dh-icon { width: 32px; height: 32px; border-radius: var(--radius-xl); display: inline-flex; align-items: center; justify-content: center; background: var(--bg-app); color: var(--text-muted); }
 .sev-critical .dh-icon { background: var(--bad-bg); color: var(--bad-text); }
 .sev-verify .dh-icon { background: var(--warn-bg); color: var(--warn-text); }
 .sev-passed .dh-icon { background: var(--good-bg); color: var(--good-text); }
@@ -97,24 +97,24 @@
 .dh-guide h4 { margin: 0 0 4px; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; color: var(--text-muted); }
 .dh-guide p { margin: 0; font-size: 13px; line-height: 1.55; color: var(--text-main); }
 .dh-guide ol { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.55; color: var(--text-main); list-style: decimal; }
-.dh-note { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; border-radius: 10px; font-size: 12px; color: var(--text-muted); background: var(--bg-app); }
+.dh-note { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 12px; border-radius: var(--radius-xl); font-size: 12px; color: var(--text-muted); background: var(--bg-app); }
 .dh-toolbar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
 .dh-toolbar-actions { display: inline-flex; align-items: center; gap: 10px; }
 .dh-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--text-main); cursor: pointer; }
 .dh-tbl-search { position: relative; display: inline-flex; align-items: center; min-width: 170px; max-width: 240px; }
 .dh-tbl-search input {
   width: 100%; padding: 5px 24px 5px 28px; font-size: 12px; line-height: 1.4;
-  border-radius: 8px; border: 1px solid var(--border-strong); background: var(--bg-card);
+  border-radius: var(--radius-lg); border: 1px solid var(--border-strong); background: var(--bg-card);
   color: var(--text-main); outline: none; transition: border-color 0.15s ease, box-shadow 0.15s ease;
 }
 .dh-tbl-search input:focus { border-color: var(--primary-500); box-shadow: 0 0 0 2px var(--primary-50); }
 .dh-tbl-search-icon { position: absolute; left: 8px; pointer-events: none; display: inline-flex; align-items: center; color: var(--text-muted); }
 .dh-tbl-search-clear {
   position: absolute; right: 6px; display: inline-flex; align-items: center; justify-content: center;
-  background: none; border: none; padding: 2px; color: var(--text-muted); cursor: pointer; border-radius: 4px;
+  background: none; border: none; padding: 2px; color: var(--text-muted); cursor: pointer; border-radius: var(--radius-md);
 }
 .dh-tbl-search-clear:hover { color: var(--bad-text); background: var(--bad-bg); }
-.dh-table-wrap { border: 1px solid var(--border-subtle); border-radius: 12px; overflow: auto; max-height: 560px; }
+.dh-table-wrap { border: 1px solid var(--border-subtle); border-radius: var(--radius-xl); overflow: auto; max-height: 560px; }
 /* min-width: the app's base table rule sets 1000px, which forced sideways scrolling here */
 .dh-table { width: 100%; min-width: 0; border-collapse: collapse; font-size: 13px; }
 .dh-table th { text-align: left; padding: 8px 12px; background: var(--bg-app); }
@@ -128,12 +128,12 @@
 .dh-empty { display: flex; align-items: center; gap: 6px; margin: 0; padding: 12px; font-size: 13px; color: var(--text-muted); }
 .dh-loading { display: flex; align-items: center; gap: 8px; padding: 12px; font-size: 13px; color: var(--text-muted); }
 
-.dh-passed { border-radius: 16px; border: 1px dashed var(--good-border); background: var(--bg-card); overflow: hidden; }
+.dh-passed { border-radius: var(--radius-xl); border: 1px dashed var(--good-border); background: var(--bg-card); overflow: hidden; }
 .dh-passed-head { width: 100%; display: flex; align-items: center; gap: 8px; padding: 12px 16px; background: none; border: 0; cursor: pointer; text-align: left; color: var(--good-text); font-size: 13px; }
 .dh-passed-head .tiny { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dh-passed .dh-check { border-radius: 0; border-left-width: 4px; border-right: 0; border-bottom: 0; }
 
-.dh-region-note { display: flex; align-items: flex-start; gap: 8px; padding: 10px 14px; border-radius: 12px; font-size: 12px; color: var(--text-muted); background: var(--bg-card); border: 1px solid var(--border-subtle); }
+.dh-region-note { display: flex; align-items: flex-start; gap: 8px; padding: 10px 14px; border-radius: var(--radius-xl); font-size: 12px; color: var(--text-muted); background: var(--bg-card); border: 1px solid var(--border-subtle); }
 
 .dh-muni { display: flex; flex-direction: column; gap: 12px; padding: 16px; border-radius: var(--radius-lg); background: var(--bg-card); border: 1px solid var(--border-subtle); }
 .dh-muni-intro { margin: 0; font-size: 13px; color: var(--text-muted); }
@@ -145,7 +145,7 @@
 .dh-zero { color: var(--text-dim); }
 
 .dh-skel {
-  display: inline-block; border-radius: 6px; min-height: 10px;
+  display: inline-block; border-radius: var(--radius-lg); min-height: 10px;
   background: linear-gradient(90deg, var(--border-subtle) 25%, var(--bg-app) 50%, var(--border-subtle) 75%);
   background-size: 200% 100%; animation: dhShimmer 1.4s ease-in-out infinite;
 }
@@ -155,7 +155,7 @@
 /* Scorecard: one card per SM7 Table 8 dimension */
 .dh-sub-h { margin: 6px 0 0; font-size: 13px; font-weight: 800; color: var(--text-main); }
 .dh-dims { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 12px; }
-.dh-dim { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 14px; background: var(--bg-card); border: 1px solid var(--border-subtle); border-top-width: 4px; }
+.dh-dim { display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: var(--radius-xl); background: var(--bg-card); border: 1px solid var(--border-subtle); border-top-width: 4px; }
 .dh-dim.st-critical { border-top-color: var(--bad-text); }
 .dh-dim.st-verify { border-top-color: var(--warn-text); }
 .dh-dim.st-passed { border-top-color: var(--good-text); }
@@ -170,7 +170,7 @@
 .dh-dim-score strong { font-size: 18px; color: var(--text-main); }
 .dh-dim-none { margin: 0; font-size: 12px; color: var(--text-muted); font-style: italic; }
 .dh-dim-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.dh-dim-check { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 4px 6px; border: 0; border-radius: 8px; background: none; text-align: left; font-size: 12px; color: var(--text-main); cursor: pointer; }
+.dh-dim-check { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 4px 6px; border: 0; border-radius: var(--radius-lg); background: none; text-align: left; font-size: 12px; color: var(--text-main); cursor: pointer; }
 .dh-dim-check:hover, .dh-dim-check:focus { background: var(--bg-app); }
 .dh-dim-check.ok { color: var(--text-muted); }
 .dh-dim-check.ok > :first-child { color: var(--good-text); }
@@ -202,7 +202,7 @@
   /* !important: the app's base table rules force display: table-* !important (see "table {" above) */
   .dh-table thead { display: none !important; }
   .dh-table, .dh-table tbody, .dh-table tr { display: block !important; width: 100%; }
-  .dh-table tr { border: 1px solid var(--border-subtle); border-radius: 12px; margin-bottom: 8px; padding: 6px 0; background: var(--bg-card); }
+  .dh-table tr { border: 1px solid var(--border-subtle); border-radius: var(--radius-xl); margin-bottom: 8px; padding: 6px 0; background: var(--bg-card); }
   .dh-table td { border: 0; padding: 4px 12px; display: grid !important; grid-template-columns: 112px minmax(0, 1fr); gap: 8px; text-align: left !important; width: 100%; }
   .dh-table td::before { content: attr(data-label); font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); padding-top: 2px; }
   .dh-table tr.dh-group { border: 0; background: none; padding: 8px 0 2px; }
@@ -211,7 +211,7 @@
 }
 
 /* 1st BA community volunteers on the Seq 2 roadmap card */
-.cv-block { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 8px; padding: 6px 8px; border-radius: 8px; background: var(--bg-app); cursor: pointer; }
+.cv-block { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 8px; padding: 6px 8px; border-radius: var(--radius-lg); background: var(--bg-app); cursor: pointer; }
 .cv-block:hover { outline: 1px solid var(--border-strong); }
 .cv-head { font-size: 10px; font-weight: 800; color: var(--text-main); }
 .cv-line { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; gap: 6px; font-size: 10px; color: var(--text-muted); }

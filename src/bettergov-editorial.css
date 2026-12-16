@@ -30,15 +30,16 @@
   --accent-soft:   #e8efff;   /* Light blue badge fill & bar tint */
 
   /* Delta & Audit Status Semantics */
-  --positive:      #257a3e;   /* Compliant / augmentation / gain */
-  --positive-bg:   #edf7f0;
-  --positive-rule: #c2e4cc;
+  /* Same values as ui-kit.css (which the app loads last), so this file looks the same on its own. */
+  --positive:      #3a6b3a;   /* Compliant / augmentation / gain */
+  --positive-bg:   #f1f6f1;
+  --positive-rule: #c5d9c5;
   --negative:      #b8341f;   /* Deficiency / shortfall / anomaly */
-  --negative-bg:   #fdf0ed;
-  --negative-rule: #f5c6be;
-  --warning:       #b07d3a;   /* Pending / for verification / review */
-  --warning-bg:    #fdf6ea;
-  --warning-rule:  #edd9b6;
+  --negative-bg:   #fdf2f0;
+  --negative-rule: #f2c7be;
+  --warning:       #a86b00;   /* Pending / for verification / review */
+  --warning-bg:    #fdf6e8;
+  --warning-rule:  #ecd6a8;
   --neutral:       #8a7c5a;   /* Inactive / baseline */
 
   /* Government Expense / Program Classifications */
@@ -60,38 +61,39 @@
   --font-sans:     var(--font-body);
   --font-display:  var(--font-hero);
 
-  /* Geometry & Corners (Editorial design avoids large bubbly radii) */
+  /* Geometry & Corners: square throughout, as ui-kit.css sets --radius-* to 0 */
   --rad-none:      0px;
-  --rad-xs:        2px;
-  --rad-sm:        3px;
-  --rad-md:        4px;
+  --rad-xs:        0px;
+  --rad-sm:        0px;
+  --rad-md:        0px;
 }
 
 /* Dark Mode Tokens (Editorial Dark Slate & High-Contrast Ink) */
 html.dark,
 [data-theme="dark"] {
-  --paper:         #0d1117;
-  --paper-2:       #161b22;
-  --paper-3:       #21262d;
-  --ink:           #f0f6fc;
-  --ink-2:         #c9d1d9;
-  --ink-3:         #8b949e;
-  --ink-mute:      #6e7681;
-  --rule:          #30363d;
-  --rule-soft:     #21262d;
-  --rule-strong:   #8b949e;
-  --accent:        #388bfd;
-  --accent-deep:   #58a6ff;
-  --accent-soft:   rgba(56, 139, 253, 0.15);
-  --positive:      #3fb950;
-  --positive-bg:   rgba(63, 185, 80, 0.15);
-  --positive-rule: rgba(63, 185, 80, 0.3);
-  --negative:      #f85149;
-  --negative-bg:   rgba(248, 81, 73, 0.15);
-  --negative-rule: rgba(248, 81, 73, 0.3);
-  --warning:       #d29922;
-  --warning-bg:    rgba(210, 153, 34, 0.15);
-  --warning-rule:  rgba(210, 153, 34, 0.3);
+  /* Same values as ui-kit.css's html.dark block. */
+  --paper:         #0b0f17;
+  --paper-2:       #131a26;
+  --paper-3:       #1a2233;
+  --ink:           #f4f6fa;
+  --ink-2:         #c9d0dc;
+  --ink-3:         #8c96a8;
+  --ink-mute:      #5f6b80;
+  --rule:          #263045;
+  --rule-soft:     #1c2536;
+  --rule-strong:   #8c96a8;
+  --accent:        #5b8def;
+  --accent-deep:   #0a3a9e;
+  --accent-soft:   rgba(91, 141, 239, 0.16);
+  --positive:      #6fbf73;
+  --positive-bg:   rgba(111, 191, 115, 0.14);
+  --positive-rule: rgba(111, 191, 115, 0.3);
+  --negative:      #f0806c;
+  --negative-bg:   rgba(240, 128, 108, 0.14);
+  --negative-rule: rgba(240, 128, 108, 0.3);
+  --warning:       #e0a83a;
+  --warning-bg:    rgba(224, 168, 58, 0.14);
+  --warning-rule:  rgba(224, 168, 58, 0.3);
   --neutral:       #8b949e;
   --ec-ps:         #567a42;
   --ec-mooe:       #b38b3a;
@@ -880,7 +882,7 @@ dialog.memo:not([open]) {
 dialog.memo[open],
 .gv-modal-dialog {
   border: 1.5px solid var(--ink);
-  border-radius: 2px;
+  border-radius: var(--rad-xs);
   background: var(--paper);
   color: var(--ink);
   box-shadow: 0 24px 48px -12px rgba(17, 21, 28, 0.28), 0 8px 16px -4px rgba(17, 21, 28, 0.12);
@@ -947,7 +949,7 @@ dialog.memo::backdrop,
   border: 1px solid var(--rule);
   background: var(--paper);
   color: var(--ink-2);
-  border-radius: 2px;
+  border-radius: var(--rad-xs);
   cursor: pointer;
   transition: all 0.12s ease;
   flex-shrink: 0;
@@ -1052,7 +1054,7 @@ dialog.memo::backdrop,
   max-width: 440px;
   background: var(--paper);
   border: 1.5px solid var(--ink);
-  border-radius: 2px;
+  border-radius: var(--rad-xs);
   box-shadow: 0 24px 48px -12px rgba(0,0,0,0.5);
   padding: 32px 24px 28px;
   text-align: center;
@@ -1062,7 +1064,7 @@ dialog.memo::backdrop,
   width: 52px;
   height: 52px;
   margin: 0 auto 16px;
-  border-radius: 2px;
+  border-radius: var(--rad-xs);
   background: var(--negative-bg);
   border: 1px solid var(--negative-rule);
   color: var(--negative);

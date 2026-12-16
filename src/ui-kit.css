@@ -419,6 +419,24 @@ input[type="search"], input[type="text"], select, textarea {
   background: var(--paper);
 }
 .field select:focus, .field input:focus { border-color: var(--accent); box-shadow: inset 0 -2px 0 var(--accent); }
+/* Every other text box and dropdown, e.g. the Field status selects in the Settings activity table, which had
+   the browser's grey border and black text. :where() keeps this at zero specificity, so any component's own
+   input rule still wins. */
+:where(select, textarea, input[type="text"], input[type="search"], input[type="date"], input[type="number"], input[type="email"]) {
+  font-family: var(--font-body);
+  font-size: 13px;
+  color: var(--ink);
+  background-color: var(--paper);
+  border: 1px solid var(--ink-3);
+  border-radius: 0;
+  padding: 6px 8px;
+}
+:where(select, textarea, input[type="text"], input[type="search"], input[type="date"], input[type="number"], input[type="email"]):focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+:where(.grid) select { font-size: 12.5px; padding: 4px 8px; }
 .toolbar-row {
   padding: 14px 0;
   background: none;
