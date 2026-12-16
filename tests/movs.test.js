@@ -78,9 +78,12 @@ test('the 1st BA requires the BDC resolutions forming the BResT and the SFMSC, c
 });
 test('catalog covers Stages 1 and 2 and expands agreed shared PRVA requirements', () => {
   const c = context(), count = codes => codes.reduce((n, code) => n + c.MOV_CATALOG[code].length, 0);
-  assert.equal(count(['MREST', 'BA1', 'PROFILE', 'WALK', 'MAP', 'FGD', 'BPRVA', 'MRP', 'BDC', 'APPRAISAL']), 42);
-  assert.equal(count(['BA2', 'TR_CSPMC', 'SPDW', 'BA3', 'TDR', 'FOMG']), 29);
-  assert.equal(Object.values(c.MOV_CATALOG).flat().length, 71);
+  assert.equal(count(['MREST', 'BA1', 'PROFILE', 'WALK', 'MAP', 'FGD', 'BPRVA', 'MRP', 'BDC', 'APPRAISAL']), 41);
+  assert.equal(count(['BA2', 'TR_CSPMC', 'SPDW', 'BA3', 'TDR', 'FOMG']), 27);
+  assert.equal(Object.values(c.MOV_CATALOG).flat().length, 68);
+  // Optional for now, or handled by RPMO CapBuild: the MWFP and the Pre and Post Test / Evaluation are not required MOVs.
+  assert.ok(!c.MOV_CATALOG.MREST.some(r => r.id === 'mwfp'));
+  assert.ok(!c.MOV_CATALOG.TR_CSPMC.some(r => r.id === 'prepost') && !c.MOV_CATALOG.SPDW.some(r => r.id === 'evaluation'));
   assert.equal(c.MOV_CATALOG.CBTW, undefined); assert.equal(c.movStageAssessed(2), true); assert.equal(c.movStageAssessed(3), false);
   for (const code of ['WALK', 'MAP', 'FGD', 'BPRVA']) assert.equal(c.MOV_CATALOG[code].filter(r => ['attendance', 'minutes'].includes(r.id)).length, 2);
   assert.ok(c.MOV_CATALOG.BPRVA.some(r => r.id === 'cause_effect'));
@@ -187,9 +190,9 @@ test('candidates outside the monitored baseline or supplementary files are never
   s = load(c, [tracker(c)], [attachment(c, '20', { 'File Name': 'Geotagged Photo', 'File Path': 'attachments/minutes-photo.pdf' })]);
   assert.equal(group(s).submitted, 0);
 });
-test('Stage 2 Prioritized decides the Year 2/3 requirement; BDC action plans cover non-prioritized barangays', () => {
+test('Stage 2 Prioritized decides the Year 2/3 requirement; the BDC Meeting is owed by every barangay, with action plans for non-prioritized ones', () => {
   const c = context(), s = load(c, [], []), g = group(s, 'BDC', 'Village B'), r = g.requirements.find(r => r.conditional);
-  assert.equal(g.pipelineApplicable, false); assert.ok(g.requirements.some(r => r.id === 'action_plan'));
+  assert.equal(g.pipelineApplicable, true); assert.ok(g.requirements.some(r => r.id === 'action_plan'));
   assert.equal(r.status, 'Not applicable');
   const prio = group(s, 'BDC', 'Village A').requirements.find(r => r.conditional);
   assert.equal(prio.status, 'Pending activity');
@@ -218,7 +221,7 @@ test('uploaded evidence for every requirement makes the municipality MOV-ready, 
   const trs = acts.map(a => tracker(c, { 'CRIP/MC09 Activity': a.name, Barangay: a.level === 'Municipal' ? '' : 'Village A' }));
   const movRows = [];
   // Stage 2 forms with no KCIS type are recognized by their file names.
-  const NAMED = { prepost: '-pre-post-test', evaluation: '-pre-and-post-evaluation', certificate: '-certificate-of-full-compliance', recognition: '-certificate-of-recognition' };
+  const NAMED = { certificate: '-certificate-of-full-compliance', recognition: '-certificate-of-recognition' };
   Object.entries(c.MOV_CATALOG).forEach(([code, requirements]) => requirements.forEach(r => {
     const appraisal = code === 'APPRAISAL', a = appraisal ? null : acts.find(a => a.code === code), municipal = appraisal || a.level === 'Municipal';
     // Typed requirements get their own type; untyped ones a related type or a filename matching their pattern.
@@ -288,7 +291,7 @@ test('KCIS type 149 (the household form after the renumbering) and the old type 
   const c = context(), req = s => group(s).requirements.find(r => r.id === 'households');
   for (const type of ['149', '31']) { const s = load(c, [tracker(c)], [attachment(c, type)]); assert.equal(req(s).status, 'Submitted', type); assert.equal(req(s).candidateKeys.length, 0, type + ' is an exact match'); }
   // The newer KCIS types of Stage 1 forms are exact matches too.
-  for (const [code, id, type] of [['MREST', 'profile', '132'], ['MREST', 'mwfp', '133'], ['PROFILE', 'profile', '134'], ['BDC', 'action_plan', '44'], ['APPRAISAL', 'observations', '136']])
+  for (const [code, id, type] of [['MREST', 'profile', '132'], ['PROFILE', 'profile', '134'], ['BDC', 'action_plan', '44'], ['APPRAISAL', 'observations', '136']])
     assert.ok(c.MOV_CATALOG[code].find(r => r.id === id).types.includes(type), code + ' ' + id);
 });
 test('Stage 2 MOVs follow the Field Guide and are read by their KCIS activity IDs', () => {

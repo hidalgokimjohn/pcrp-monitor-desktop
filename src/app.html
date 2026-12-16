@@ -36,6 +36,10 @@
         <div class="guide-menu" id="guide-menu" role="menu" hidden></div>
       </div>
       <span class="masthead-sep" aria-hidden="true">·</span>
+      <button class="masthead-util-btn" id="btn-changelog" type="button" data-act="chg-open" title="What’s new and recent app updates">
+        <i data-lucide="sparkles"></i> <span>Updates</span><span class="chg-dot" id="chg-dot" hidden aria-hidden="true"></span>
+      </button>
+      <span class="masthead-sep" aria-hidden="true">·</span>
       <button class="btn ghost icon-btn" id="btn-theme" type="button" aria-label="Toggle light or dark theme">
         <i data-lucide="sun"></i>
       </button>
@@ -397,6 +401,10 @@
   </form>
 </dialog>
 
+<dialog id="changelog-dialog" class="sync-dialog chg-dialog" aria-label="App updates and changelog">
+  <div id="changelog-dialog-body"></div>
+</dialog>
+
 <div id="lock-overlay" class="lock-overlay" aria-modal="true" role="dialog" aria-label="Session Locked">
   <div class="lock-card">
     <div class="lock-icon"><i data-lucide="shield-alert"></i></div>
@@ -464,6 +472,7 @@ function $(id) { return document.getElementById(id); }
 /*@@CLEARANCE@@*/
 /*@@KPIS@@*/
 /*@@TOUR@@*/
+/*@@CHANGELOG@@*/
 /*@@SFM@@*/
 /*@@REPORTS@@*/
 /*@@SYNC@@*/

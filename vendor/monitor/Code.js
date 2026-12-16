@@ -431,7 +431,7 @@ var DEFAULT_ACTIVITIES = [
   { seq: '5',   code: 'BDC',
     name: 'Barangay Development Council Meeting: Feedbacking of MRP Result, Resource Accessing and Selection of CSPMC, PPSC and O&MSC (year 2 & 3 Prioritized Barangays)',
     label: 'BDC Meeting (Feedbacking & Selection)', level: 'Barangay',
-    households: false, field: 'On-going', stage: 1, prioOnly: true },
+    households: false, field: 'On-going', stage: 1, prioOnly: false },
 
   // --- STAGE 2: SUB-PROJECT DEVELOPMENT ---
   { seq: '6',   code: 'BA2',

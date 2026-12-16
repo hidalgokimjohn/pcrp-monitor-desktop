@@ -31,8 +31,8 @@ function looseKey(first, last) {
 // ===================================================================
 
 var STAGE2_BODIES = [
-  // minMembers: SM1 para. 43, "the CSPMC and each sub-committee will be composed of at least three CVs". The Bookkeeper is one person.
-  { id: 'CSPMC', short: 'CSPMC', name: 'Community Sub-Project Management Committee', label: 'CSPMC Officers', desc: 'Overarching executive officers (Chairperson, Vice-Chair, Secretary, Treasurer)', chairRequired: true, minMembers: 3 },
+  // minMembers: SM1 para. 43, each sub-committee has at least three CVs. CSPMC is Chairperson-only (no Member position required); the Bookkeeper is one person.
+  { id: 'CSPMC', short: 'CSPMC', name: 'Community Sub-Project Management Committee', label: 'CSPMC Chairperson', desc: 'CSPMC Chairperson (sub-committee members belong to their respective sub-committees)', chairRequired: true, chairOnly: true },
   { id: 'CMSC', short: 'CMSC', name: 'Community Monitoring Sub-Committee', label: 'CMSC (Monitoring)', desc: 'Independent community monitoring & safeguards (min. 3 CVs, BResT provenance encouraged)', chairRequired: true, minMembers: 3 },
   { id: 'PPSC', short: 'PPSC', name: 'Proposal Preparation Sub-Committee', label: 'PPSC (Proposal)', desc: 'Prepares detailed sub-project proposal, engineering & cost estimates', chairRequired: true, minMembers: 3 },
   { id: 'PSC', short: 'PSC / BASC', name: 'Procurement & Bids/Awards Sub-Committee', label: 'PSC / BASC (Procurement)', desc: 'Community procurement, canvassing & contracting', chairRequired: true, minMembers: 3 },

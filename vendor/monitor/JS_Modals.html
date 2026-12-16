@@ -29,11 +29,33 @@ S.changelogSearch = '';
 
 var CHANGELOG_DATA = [
   {
-    version: '2.17.0',
-    date: 'December 11, 2026',
+    version: '2.18.0',
+    date: 'December 16, 2026',
     tag: 'Latest Release',
     tagColor: 'bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-700',
     spotlight: true,
+    items: [
+      { type: 'feature', label: 'Updates in the header', text: 'An Updates button in the header lists what changed in each release, filtered by new, improved and fixed. A dot on it marks a release you have not opened yet.' },
+      { type: 'feature', label: 'Clearance remarks and exclusions', text: 'Each lacking item in ACT Clearance takes a PEO III remark and can be excluded with PEO consideration. Excluded items move to their own section, can be restored, change the verdict at once, and print with their remarks on the clearance and the promissory note. An exclusion holds only while what is lacking stays the same: if the gaps change, the item counts again and says it was excluded earlier.' },
+      { type: 'feature', label: 'Cloud Sync and Trends', text: 'Sign in with an allowed Google account to publish your figures and see the region over time on the Trends page.' },
+      { type: 'feature', label: 'Published Official mode', text: 'A read-only Official mode shows and prints the published Caraga reports, with no personal information, without signing in.' },
+      { type: 'feature', label: 'Multi-stage print', text: 'Print Preview takes Stages and Layout options. A report covering several stages weights Overall by each stage’s activity targets.' },
+      { type: 'enhancement', label: 'BDC Meeting in every barangay', text: 'The Stage 1 BDC Meeting is now expected in all barangays, not only the prioritized ones. The 2nd BA, 3rd BA and O&M Groups still count only in Stage 2 prioritized barangays, now taken from the Year 1 sub-project masterlist.' },
+      { type: 'enhancement', label: 'CSPMC is Chairperson-only', text: 'In the 2nd BA volunteer checklist the CSPMC needs only its Chairperson, with no Member column or 3-CV minimum. The seven sub-committees keep their Chairperson and 3-CV rules.' },
+      { type: 'enhancement', label: 'Fewer required MOVs', text: 'The Municipal Work and Financial Plan is optional for now, and the Pre and Post Test (CSPMC training) and Pre and Post Evaluation (SPDW) are left to RPMO CapBuild, so none of them is a required MOV.' },
+      { type: 'enhancement', label: 'Volunteer teams in Fully complete', text: 'Fully complete counts the volunteer teams each activity forms, as PEA Clearance does, and the 2nd BA committee cell opens a list of all nine bodies.' },
+      { type: 'enhancement', label: 'Household participation coverage', text: 'The household participation figures show how many barangays have reported (x of y) and mark incomplete ones Partial.' },
+      { type: 'enhancement', label: 'BetterGov.ph look', text: 'The app follows the BetterGov.ph editorial design across its pages, modals and reports.' },
+      { type: 'fix', label: 'No false 100%', text: 'A percentage below a true 100% now stops at 99% (99.9 in CSV), so a municipality with anything still lacking never shows 100%.' },
+      { type: 'fix', label: 'Barangay matching in the BA import', text: 'The BA Household Participation import matches barangays by PSGC code and ignores spacing, so names like BuenaGracia and Buena Gracia meet.' }
+    ]
+  },
+  {
+    version: '2.17.0',
+    date: 'December 11, 2026',
+    tag: 'Previous Release',
+    tagColor: 'bg-slate-100 text-slate-800 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+    spotlight: false,
     items: [
       { type: 'feature', label: 'Guides: walkthroughs inside the tool', text: 'Guides in the header walks you through the tool one page at a time: importing the KCIS exports, the region-wide municipality directory, one municipality\u2019s profile, and how to read the KPI page. Each step opens the view it is describing, so you follow along in your own data rather than in a picture of it.' },
       { type: 'feature', label: 'Reports: every printout in one place', text: 'Reports in the header lists all six printable reports with the page each comes from. A report you can print opens its preview straight from the menu; one you cannot yet says what is missing \u2014 build the findings, import an export, open a municipality, pick a volunteer \u2014 and takes you to the page that fixes it.' },

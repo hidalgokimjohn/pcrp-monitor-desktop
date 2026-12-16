@@ -86,8 +86,8 @@ test('a CEF is not held to municipal activities; an AC is, with every barangay',
   const ac = c.clearanceEvaluate(m, AC, c.clearanceRules({}));
   assert.equal(ac.verdict, 'do-not-sign');
   assert.deepEqual(Array.from(ac.failed, f => f.place), ['Town (municipal)']);
-  // Alpha: 9 barangay activities; Beta (not prioritized): 6; municipal: 5 (MResT, MRP, CSPMC training, SPDW, MTDR).
-  assert.equal(ac.checked, 20);
+  // Alpha: 9 barangay activities; Beta (not prioritized): 7, the BDC Meeting included; municipal: 5 (MResT, MRP, CSPMC training, SPDW, MTDR).
+  assert.equal(ac.checked, 21);
 });
 
 test('a barangay outside the CEF assignment is ignored', () => {
@@ -96,17 +96,43 @@ test('a barangay outside the CEF assignment is ignored', () => {
 });
 
 test('prioritized-only activities do not count in a non-prioritized barangay', () => {
-  const c = context(), m = model(c, { 'BA2|Beta': { encoded: false }, 'BA3|Beta': { encoded: false }, 'BDC|Beta': { encoded: false } });
+  const c = context(), m = model(c, { 'BA2|Beta': { encoded: false }, 'BA3|Beta': { encoded: false } });
   const res = c.clearanceEvaluate(m, { name: 'C', role: 'CEF', barangays: ['Beta'] }, c.clearanceRules({}));
   assert.equal(res.verdict, 'sign');
-  assert.equal(res.notApplicable, 3);
-  assert.equal(res.checked, 6);
+  assert.equal(res.notApplicable, 2);
+  assert.equal(res.checked, 7);
+});
+
+test('the BDC Meeting is held in every barangay, prioritized or not', () => {
+  const c = context(), m = model(c, { 'BDC|Beta': { encoded: false } });
+  const res = c.clearanceEvaluate(m, { name: 'C', role: 'CEF', barangays: ['Beta'] }, c.clearanceRules({}));
+  assert.equal(res.verdict, 'do-not-sign');
+  assert.deepEqual(Array.from(res.failed, f => f.code), ['BDC']);
 });
 
 test('a covered activity not yet encoded blocks signing', () => {
   const c = context(), res = c.clearanceEvaluate(model(c, { 'BA3|Alpha': { encoded: false, withAttendees: false, group: { ready: false, requirements: [] } } }), CEF, c.clearanceRules({}));
   assert.equal(res.verdict, 'do-not-sign');
   assert.equal(res.failed[0].gaps[0].text, 'Basic details not encoded');
+});
+
+test('a PEO exclusion holds only while the excluded gaps stay the same', () => {
+  const c = context();
+  const lacking = { group: { ready: false, requirements: [{ name: 'Barangay Household participation form', status: 'Lacking' }] } };
+  const before = c.clearanceEvaluate(model(c, { 'BA1|Alpha': lacking }), CEF, c.clearanceRules({}));
+  const it = before.failed[0], key = c.clearanceItemKey(it), ex = { [key]: c.clearanceGapSig(it) };
+  const eff = c.clearanceApplyExclusions(before, ex);
+  assert.equal(eff.verdict, 'sign'); assert.equal(eff.excluded.length, 1); assert.equal(before.failed.length, 1, 'the evaluation itself is not changed');
+  // Attendees go missing later: a new gap, so the exclusion lapses and the item is lacking again, flagged.
+  const after = c.clearanceEvaluate(model(c, { 'BA1|Alpha': Object.assign({ withAttendees: false }, lacking) }), CEF, c.clearanceRules({}));
+  const eff2 = c.clearanceApplyExclusions(after, ex);
+  assert.equal(eff2.verdict, 'do-not-sign'); assert.equal(eff2.excluded.length, 0); assert.equal(eff2.failed[0].staleExclusion, true);
+  // An exclusion saved before signatures (a bare true) still holds, and the next check stores the gaps it has then.
+  assert.equal(c.clearanceApplyExclusions(after, { [key]: true }).verdict, 'sign');
+  assert.equal(c.clearanceRefreshExclusions(after, { [key]: true })[key], c.clearanceGapSig(after.failed[0]));
+  // Once the item is complete the exclusion is dropped, so a gap that returns later is seen afresh.
+  const done = c.clearanceEvaluate(model(c), CEF, c.clearanceRules({}));
+  assert.deepEqual(Object.keys(c.clearanceRefreshExclusions(done, ex)), []);
 });
 
 test('activities set to not covered are skipped', () => {

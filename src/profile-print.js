@@ -184,7 +184,7 @@ function profileDirMatrixReportHtml(settings) {
   if (!multi && layout === 'full') return profileDirSingleStageReportHtml(settings, stages[0]);
   var mm = profileDirMultiModel(stages), format = PROFILE_DIR.format === 'pct' ? 'pct' : 'frac', stageLabel = profilePrintStageLabel(stages);
   var layoutLabel = layout === 'summary' ? 'Summary only' : layout === 'compact' ? 'Compact (1 cell/activity)' : 'Full detail';
-  function pct(x) { return x && x.assessed && (x.rate !== undefined ? x.rate !== null : x.t > 0) ? Math.round((x.rate !== undefined ? x.rate : x.v / x.t) * 100) + '%' : '—'; }
+  function pct(x) { return x && x.assessed && (x.rate !== undefined ? x.rate !== null : x.t > 0) ? profilePctInt(x.rate !== undefined ? x.rate : x.v / x.t) + '%' : '—'; }
   function tone(x) { var c = profileDirMatrixCss(x); return c === 'pdm-low' ? 'prep-neg' : c === 'pdm-mid' ? 'prep-warn' : ''; }
   function cell(x, extra) { return '<td class="' + profileDirMatrixCss(x) + (extra || '') + '">' + profileDirMatrixText(x, format) + '</td>'; }
   var filtered = !mm.whole;
@@ -343,7 +343,7 @@ function profileDirSingleStageReportHtml(settings, stage) {
     var volsLoaded = typeof pubHas === 'function' ? pubHas('volunteers') : !!LOADED.volunteers;
     var stamp = typeof pubOfficialStamp === 'function' ? pubOfficialStamp('') : null;
     var pullStr = typeof pubPullDate === 'function' ? pubPullDate('') : (prefs().evalDate || today());
-    function pct(x) { return x && x.assessed && (x.rate !== undefined ? x.rate !== null : x.t > 0) ? Math.round((x.rate !== undefined ? x.rate : x.v / x.t) * 100) + '%' : '—'; }
+    function pct(x) { return x && x.assessed && (x.rate !== undefined ? x.rate !== null : x.t > 0) ? profilePctInt(x.rate !== undefined ? x.rate : x.v / x.t) + '%' : '—'; }
     function tone(x) { var c = profileDirMatrixCss(x); return c === 'pdm-low' ? 'prep-neg' : c === 'pdm-mid' ? 'prep-warn' : ''; }
     var filtered = src.rows.length !== src.all.length;
     var meta = ['Stage ' + stage,
@@ -374,7 +374,7 @@ function profileDirSingleStageReportHtml(settings, stage) {
 function profileDirMatrixEmailSummary(settings) {
   if (!(typeof pubHas === 'function' ? pubHas('activityTracker') : !!LOADED.activityTracker)) return ['Activity Tracker not imported: the checklist is not assessed.'];
   var stages = profilePrintStages(settings && settings.stages);
-  function pct(x) { return x && x.assessed && (x.rate !== undefined ? x.rate !== null : x.t > 0) ? Math.round((x.rate !== undefined ? x.rate : x.v / x.t) * 100) + '%' : 'not assessed'; }
+  function pct(x) { return x && x.assessed && (x.rate !== undefined ? x.rate !== null : x.t > 0) ? profilePctInt(x.rate !== undefined ? x.rate : x.v / x.t) + '%' : 'not assessed'; }
   if (stages.length > 1) {
     var mm = profileDirMultiModel(stages);
     if (mm.empty) return [];
@@ -429,9 +429,9 @@ function profileDirMatrixExportRows() {
     cols.forEach(function (col) {
       var v = profileDirMatrixValues(c.model, col.act.code) || {};
       if (col.act.overall) {
-        line.push(v.overall && v.overall.assessed ? Math.round(v.overall.rate * 1000) / 10 : 'Not assessed');
+        line.push(v.overall && v.overall.assessed ? profilePct1(v.overall.rate) : 'Not assessed');
         var k = v.complete;
-        line.push(k && k.assessed ? k.v : 'Not assessed', k && k.assessed ? k.t : '', k && k.assessed && k.t ? Math.round(k.v / k.t * 1000) / 10 : '');
+        line.push(k && k.assessed ? k.v : 'Not assessed', k && k.assessed ? k.t : '', k && k.assessed && k.t ? profilePct1(k.v / k.t) : '');
         return;
       }
       function val(x, key) { return x && x.assessed ? x[key] : 'Not assessed'; }

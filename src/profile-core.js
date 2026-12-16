@@ -267,7 +267,19 @@ function profileScopeNote(r) { return r.expected ? '' : '<div class="tiny profil
 function profileStageActivities(model, stage) { return model.activities.filter(function (a) { return !a.appraisal && a.stage === (stage || PROFILE_STATE.stage); }); }
 function profileSequenceActivities(model) { return profileStageActivities(model).concat(PROFILE_STATE.stage === 1 ? [model.byCode.APPRAISAL] : []); }
 function profileMovDue(activity) { return activity.rows.filter(function (r) { return r.group && r.group.lacking; }).length; }
-function profilePct(count, total) { return total ? Math.round(count / total * 100) + '%' : '—'; }
+/** Whole-number percentage (0–100) that never rounds up to 100% while anything is still lacking. */
+function profilePctInt(rate) {
+  if (rate === null || rate === undefined || !isFinite(rate) || rate <= 0) return 0;
+  if (rate >= 1 - 1e-9) return Math.round(rate * 100);
+  return Math.min(99, Math.round(rate * 100));
+}
+/** One-decimal percentage for CSV exports that never rounds up to 100 while anything is still lacking. */
+function profilePct1(rate) {
+  if (rate === null || rate === undefined || !isFinite(rate) || rate <= 0) return 0;
+  if (rate >= 1 - 1e-9) return Math.round(rate * 1000) / 10;
+  return Math.min(99.9, Math.round(rate * 1000) / 10);
+}
+function profilePct(count, total) { return total ? profilePctInt(count / total) + '%' : '—'; }
 
 // ---- Segmented progress: every target slot sits in exactly one segment, ordered by how far it has progressed.
 // Same completeness rule as PEA Clearance: an activity target is fully complete only when encoded, with attendees,

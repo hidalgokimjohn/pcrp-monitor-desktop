@@ -42,7 +42,7 @@ var MOV_CATALOG = {};
   add('MREST', 'sfm', 'Resolution creating the Municipal SFM committee', 5, [], ['34']);
   add('MREST', 'profile', 'MResT Profile', 6, ['132'], ['41'], false, 'mrest.*profile|mrest profile');
   records('MREST', true, 7, 8);
-  add('MREST', 'mwfp', 'Municipal Work and Financial Plan', 9, ['133'], [], false, 'mwfp|work.*financial');
+  // Municipal Work and Financial Plan (Stage 1!row 9, KCIS type 133) is optional for now and excluded from required MOVs.
   records('BA1', false, 10, 11);
   add('BA1', 'households', 'Barangay Household participation form', 12, MOV_HOUSEHOLD_TYPES.slice());
   add('BA1', 'profiles', 'Community Volunteers Profile (BResT, CSFMC)', 13, ['37']);
@@ -72,19 +72,17 @@ var MOV_CATALOG = {};
 
   // ---- Stage 2 (Field Guide, Stage 2 sheet; rows are that sheet's) ----
   // Left out: documents KCIS files in the sub-project module, which the activity MOV export does not carry
-  // (bond premium funds, signed RFR package, notarized SPA), and the Project Development Activities documents
-  // (site validation, inventories, ESMP, POW...), which belong to each sub-project rather than to one activity.
-  var PREPOST = 'pre.?(and|&)?.?post|pre.?test|post.?test|pre.?eval|post.?eval';
+  // (bond premium funds, signed RFR package, notarized SPA), the Project Development Activities documents
+  // (site validation, inventories, ESMP, POW...), which belong to each sub-project rather than to one activity,
+  // and Pre and Post Test (TR_CSPMC) / Pre and Post Evaluation (SPDW), which are handled by RPMO CapBuild.
   add('BA2', 'cspmc_reso', 'Resolution creating the CSPMC and authorizing the signatories for opening the bank account', 'Stage 2!F4', ['65']);
   records('BA2', false, 'Stage 2!F5', 'Stage 2!F6');
   add('BA2', 'households', 'Barangay Household participation form', 'Stage 2!F7', MOV_HOUSEHOLD_TYPES.slice());
   add('BA2', 'profiles', 'Community Volunteers Profile (CSPMC)', 'Stage 2!F8', ['37']);
-  add('TR_CSPMC', 'prepost', 'Pre and Post Test', 'Stage 2!F10', [], [], false, PREPOST);
   add('TR_CSPMC', 'minutes', 'Municipal Activity Minutes Form', 'Stage 2!F11', ['26']);
   add('TR_CSPMC', 'knowledge', 'ACT Knowledge Capture Sheet', 'Stage 2!F12', ['137'], [], false, 'knowledge.*capture');
   add('TR_CSPMC', 'attendance', 'Municipal Activity Attendance Sheets', 'Stage 2!F13', ['27']);
   add('SPDW', 'spa', 'Draft Sub-Project Agreement (SPA)', 'Stage 2!F23', ['146']);
-  add('SPDW', 'evaluation', 'Pre and Post Evaluation', 'Stage 2!F24', [], [], false, PREPOST);
   records('SPDW', true, 'Stage 2!F25', 'Stage 2!F26');
   add('BA3', 'endorsement', 'Resolution approving and endorsing the proposal for the MResT Technical Desk Review', 'Stage 2!F37', ['65']);
   records('BA3', false, 'Stage 2!F38', 'Stage 2!F39');

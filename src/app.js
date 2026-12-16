@@ -1132,7 +1132,8 @@ function activityProgressBars(t, stage) {
     { label: 'MOVs ready', count: t.movsReady || 0, assessed: movStageAssessed(stage) && mov, css: 'movs', reason: !movStageAssessed(stage) ? 'Not assessed for this stage' : 'Not assessed' }];
   return '<div class="activity-progress-stack">' + rows.map(function (r) {
     var rate = target ? Math.max(0, Math.min(100, r.count / target * 100)) : 0;
-    var value = r.assessed ? n(r.count) + '/' + n(target) + ' · ' + (target ? rate.toFixed(1).replace(/\.0$/, '') + '%' : 'N/A') : r.reason || 'Not assessed';
+    var disp = r.count < target && rate >= 99.95 ? '99.9' : rate.toFixed(1).replace(/\.0$/, '');
+    var value = r.assessed ? n(r.count) + '/' + n(target) + ' · ' + (target ? disp + '%' : 'N/A') : r.reason || 'Not assessed';
     return '<div class="activity-progress-row ' + r.css + '"><div class="activity-progress-label"><span>' + r.label + '</span><span>' + value + '</span></div>' +
       '<div class="activity-progress-track" role="img" aria-label="' + attr(r.label + ': ' + value) + '"><i style="width:' + (r.assessed ? rate : 0) + '%"></i></div></div>';
   }).join('') + '</div>';
@@ -1636,6 +1637,7 @@ function startApp() {
   initSettingsScrollSpy();
   initTooltipEngine();
   if (typeof syncInit === 'function') syncInit();
+  if (typeof changelogSyncDot === 'function') changelogSyncDot();
   var secPrefs = typeof PCRP_CRYPTO !== 'undefined' ? PCRP_CRYPTO.getSecurityPrefs() : null;
   if (secPrefs && secPrefs.enabled && secPrefs.pinHash) {
     PCRP_CRYPTO.lockSession('Workstation session protected by PIN.');

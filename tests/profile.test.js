@@ -198,11 +198,15 @@ test('every profile activity tally reconciles with the canonical scoped pipeline
  m.activities.filter(a=>!a.appraisal).forEach(a=>{const t=matrix.cells[a.code];for(const k of ['expected','encoded','complete','movsReady','movBacklog'])assert.equal(a.tally[k],t[k],a.code+' '+k);assert.equal(a.tally.backlog,t.backlog,a.code+' backlog');});
  assert.equal(m.byCode.BA1.rows[0].attendance.participants.total,20);assert.equal(m.byCode.BA1.tally.complete,1);
 });
-test('all barangays remain visible for priority-only activities with additional BDC obligations',()=>{
- const c=context(),m=load(c,[],[]),a=m.byCode.BDC;
+test('all barangays remain visible for priority-only activities; the BDC Meeting is owed by every barangay',()=>{
+ const c=context(),m=load(c,[],[]),a=m.byCode.BA2;
  assert.equal(a.rows.length,2);assert.equal(a.tally.expected,1);
- const other=a.rows.find(r=>r.name==='Village B');assert.equal(other.expected,false);assert.ok(other.group.requirements.some(r=>r.id==='action_plan'));
+ assert.equal(a.rows.find(r=>r.name==='Village B').expected,false);
  assert.equal(c.profileFilterRows(m,a,{scope:'additional'}).length,1);
+ const bdc=m.byCode.BDC,other=bdc.rows.find(r=>r.name==='Village B');
+ assert.equal(bdc.rows.length,2);assert.equal(bdc.tally.expected,2);
+ assert.equal(other.expected,true);assert.ok(other.group.requirements.some(r=>r.id==='action_plan'));
+ assert.equal(c.profileFilterRows(m,bdc,{scope:'additional'}).length,0);
 });
 test('encoding, attendance and MOV filters combine identically for either view',()=>{
  const c=context(),m=load(c,[tracker(c),tracker(c,{Barangay:'Village B','Participants - Total':0})],['29','30','31','37','35','36'].map(t=>attachment(c,t)));
@@ -561,9 +565,9 @@ test('combined checks keep encoding, zero attendance and credited MOV counts ind
 });
 test('combined checklist preserves missing-source, appraisal, and outside-target states',()=>{
  const c=context(),m=load(c,undefined,[]);c.esc=v=>String(v??'');c.attr=c.esc;
- const bdc=m.byCode.BDC.rows,extra=bdc.find(r=>!r.expected);
+ const bdc=m.byCode.BA2.rows,extra=bdc.find(r=>!r.expected);
  assert.equal(c.profileCheckTotal(m,bdc,'encoding'),'0/1');
- assert.match(c.profileCheckRows(m,bdc,m.byCode.BDC),/outside/);
+ assert.match(c.profileCheckRows(m,bdc,m.byCode.BA2),/outside/);
  assert.equal(c.profileCheck(m,m.byCode.APPRAISAL.rows[0],'encoding').value,'Not an attendance activity');
  m.trackerImported=false;assert.equal(c.profileCheck(m,extra,'encoding').value,'Not assessed');
  m.movImported=false;assert.equal(c.profileCheck(m,extra,'movs').value,'Not assessed');
@@ -639,7 +643,8 @@ test('Community Volunteer checklist: barangays as rows, Stage 1 committees as co
  assert.equal(c.profileCvRoleCss(brest,{members:3,chairs:1,others:2,memberRole:2,css:'ok'},'chair'),'na','SM1 paras 19-22: an encoded BResT Chairperson is not credited');
  assert.match(c.profileCvRuleText(brest,'chair'),/no Chairperson required, SM1 paras 19/);
  const s2b=c.profileCvBodies(2);
- assert.deepEqual(plain(s2b.filter(x=>x.minMembers!==3).map(x=>x.id)),['BOOKKEEPER'],'SM1 para. 43: the CSPMC and each sub-committee have at least three CVs');
+ assert.deepEqual(plain(s2b.filter(x=>x.minMembers!==3).map(x=>x.id)),['CSPMC','BOOKKEEPER'],'SM1 para. 43: each sub-committee has at least three CVs; the CSPMC needs only its Chairperson');
+ assert.equal(s2b.find(x=>x.id==='CSPMC').chairOnly,true);
  const ppsc=s2b.find(x=>x.id==='PPSC');
  assert.equal(c.profileCvRoleCss(ppsc,{members:2,chairs:1,others:1,memberRole:1,css:'review'},'member'),'review');
  assert.equal(c.profileCvRoleCss(ppsc,{members:3,chairs:1,others:2,memberRole:2,css:'ok'},'member'),'ok');
@@ -747,7 +752,7 @@ test('Stage 2 BA2 CSPMC & sub-committees cell is clickable and renders a modal l
  assert.match(modalHtml,/Total members <b>2<\/b>/);
  s2.forEach(b=>assert.ok(modalHtml.indexOf('<strong>'+b.short+'</strong>')!==-1,'lists '+b.short));
  assert.match(modalHtml,/✓ Encoded/);assert.match(modalHtml,/⚠ Needs fixing/);assert.match(modalHtml,/○ Not encoded/);
- assert.match(modalHtml,/no Chairperson; 1 of 3 minimum members/);
+ assert.match(modalHtml,/<span class="tiny">no Chairperson<\/span>/);assert.doesNotMatch(modalHtml,/no Chairperson; 1 of 3 minimum members/,'the CSPMC is Chairperson-only, with no member minimum');
  assert.match(modalHtml,/data-act="profile-cv-cell" data-v="Province A\|Town\|Village A" data-body="CSPMC"/);
  assert.match(modalHtml,/data-act="profile-home" data-v="cvmap"/);
  // Restoring saved preferences preserves panel.kind === 'cv'.

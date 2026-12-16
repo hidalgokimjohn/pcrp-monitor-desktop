@@ -128,22 +128,63 @@ function clearanceFieldsHtml(res, extra) {
   var fields = [['Name', p.name], ['Position', clearanceRoleTitle(p.role)], ['Municipality', res.municipality + ', ' + res.province], ['Area of assignment', area]].concat(extra || []);
   return '<section class="clr-p-fields">' + fields.map(function (f) { return '<div><span>' + esc(f[0]) + '</span><b>' + esc(f[1]) + '</b></div>'; }).join('') + '</section>';
 }
-function clearancePromissoryHtml(res, pn) {
-  var p = res.person;
-  var head = clearancePrintHead('Promissory Note', ['Data as of ' + res.asOf, clearanceSources(res)]) +
-    clearanceFieldsHtml(res, [['Date', clearanceNiceDate(pn.issued)], ['Complete by', clearanceNiceDate(pn.due)]]);
-  var body = '<section class="clr-pn-body"><p>' + esc(clearancePromissoryText(res, pn.due)) + '</p></section>';
-  var gaps = '<h2>Items to complete</h2><table class="prep-table"><thead><tr><th>Barangay</th><th>Seq</th><th>Activity</th><th>What is lacking</th></tr></thead><tbody>' +
-    res.failed.map(function (it) { return '<tr><td>' + esc(it.place) + '</td><td>' + esc(it.seq) + '</td><td>' + esc(it.label) + '</td><td>' + it.gaps.map(function (g) { return esc(g.text); }).join('<br>') + '</td></tr>'; }).join('') + '</tbody></table>';
+function clearanceItemKey(it) { return it.code + '|' + normKey(it.place); }
+/** The gaps an item had when the PEO excluded it. An exclusion holds only while the gaps stay exactly these. */
+function clearanceGapSig(it) {
+  return (it.gaps || []).map(function (g) { return g.kind + ':' + g.text; }).sort().join(' | ');
+}
+/**
+ * Applies PEO per-item exclusions to an evaluation result without mutating it. The map holds each excluded
+ * item's gap signature; once the gaps change (a new gap, or a different one) the item counts as lacking again,
+ * flagged staleExclusion so the page can say so. A bare `true` is an exclusion saved before signatures existed.
+ */
+/**
+ * The saved exclusions carried into a new check: an exclusion saved as a bare `true` takes the item's gaps as
+ * they are now, and one whose item is no longer lacking is dropped, so a gap that comes back later is seen afresh.
+ */
+function clearanceRefreshExclusions(res, saved) {
+  var out = {}, failing = {};
+  (res && res.failed || []).forEach(function (it) { failing[clearanceItemKey(it)] = it; });
+  Object.keys(saved || {}).forEach(function (k) {
+    if (!saved[k] || !failing[k]) return;
+    out[k] = saved[k] === true ? clearanceGapSig(failing[k]) : saved[k];
+  });
+  return out;
+}
+function clearanceApplyExclusions(res, excludedMap) {
+  if (!res) return null;
+  var ex = excludedMap || {};
+  var activeFailed = [], excludedItems = [];
+  (res.failed || []).forEach(function (it) {
+    var saved = ex[clearanceItemKey(it)];
+    if (saved === true || (saved && saved === clearanceGapSig(it))) excludedItems.push(it);
+    else if (saved) activeFailed.push(Object.assign({}, it, { staleExclusion: true }));
+    else activeFailed.push(it);
+  });
+  var verdict = res.verdict === 'cannot-assess' ? 'cannot-assess' : (activeFailed.length ? 'do-not-sign' : 'sign');
+  return Object.assign({}, res, {
+    verdict: verdict,
+    failed: activeFailed,
+    excluded: excludedItems
+  });
+}
+function clearancePromissoryHtml(res, pn, itemRemarks, excludedMap) {
+  var eff = clearanceApplyExclusions(res, excludedMap !== undefined ? excludedMap : CLEARANCE_UI.excluded);
+  var p = eff.person, rem = itemRemarks || CLEARANCE_UI.remarks || {};
+  var head = clearancePrintHead('Promissory Note', ['Data as of ' + eff.asOf, clearanceSources(eff)]) +
+    clearanceFieldsHtml(eff, [['Date', clearanceNiceDate(pn.issued)], ['Complete by', clearanceNiceDate(pn.due)]]);
+  var body = '<section class="clr-pn-body"><p>' + esc(clearancePromissoryText(eff, pn.due)) + '</p></section>';
+  var gaps = '<h2>Items to complete</h2><table class="prep-table"><thead><tr><th>Barangay</th><th>Seq</th><th>Activity</th><th>What is lacking</th><th class="clr-p-remarks">PEO III Remarks</th></tr></thead><tbody>' +
+    eff.failed.map(function (it) { return '<tr><td>' + esc(it.place) + '</td><td>' + esc(it.seq) + '</td><td>' + esc(it.label) + '</td><td>' + it.gaps.map(function (g) { return esc(g.text); }).join('<br>') + '</td><td class="clr-p-remarks">' + esc(rem[clearanceItemKey(it)] || '') + '</td></tr>'; }).join('') + '</tbody></table>';
   var remarks = pn.remarks ? '<section class="clr-pn-remarks"><b>Remarks:</b> ' + esc(pn.remarks) + '</section>' : '';
   var sign = '<section class="clr-p-sign">' + [['Promisor', p.name], ['Noted by', ''], ['Approved by', '']].map(function (s) {
     return '<div><span>' + s[0] + ':</span><i></i>' + (s[1] ? '<b class="clr-pn-name">' + esc(s[1]) + '</b>' : '') + '<small>Signature over printed name · Date</small></div>';
   }).join('') + '</section>';
-  return '<article class="prep clr-print">' + head + body + gaps + remarks + sign + '<footer class="prep-foot"><span>Items read from the KCIS exports of ' + esc(res.asOf) + ' by the PCRP Monitor.</span><span class="prep-foot-id">ACT Promissory Note</span></footer></article>';
+  return '<article class="prep clr-print">' + head + body + gaps + remarks + sign + '<footer class="prep-foot"><span>Items read from the KCIS exports of ' + esc(eff.asOf) + ' by the PCRP Monitor.</span><span class="prep-foot-id">ACT Promissory Note</span></footer></article>';
 }
 
 // ---------------- Page ----------------
-var CLEARANCE_UI = { name: '', role: 'CEF', muni: '', brgys: [], brgyQ: '', result: null, rulesOpen: false, pnOpen: false, pn: { due: '', remarks: '' } };
+var CLEARANCE_UI = { name: '', role: 'CEF', muni: '', brgys: [], brgyQ: '', result: null, rulesOpen: false, pnOpen: false, pn: { due: '', remarks: '' }, remarks: {}, excluded: {} };
 
 function clearanceStore() {
   var p = prefs(), c = p.clearance || {};
@@ -181,7 +222,7 @@ function clearanceFormCard(munis) {
   // The app's toggle style (KPI section tabs, profile view tabs): outlined buttons, the chosen one filled.
   var role = function (v, label, hint) { return '<button type="button" class="btn ghost" data-act="clr-role" data-v="' + v + '" aria-pressed="' + (u.role === v) + '" title="' + attr(hint) + '"><b>' + v + '</b> <span>' + esc(label) + '</span></button>'; };
   return '<div class="card"><div class="card-head"><div><div class="head-line"><h2>ACT Clearance</h2><details class="head-info"><summary title="About this page" aria-label="About this page">i</summary>' +
-    '<div class="muted head-info-body">Tells you whether to sign a CEF’s, AC’s or PEA’s clearance. A CEF answers for the barangay activities of the assigned barangays; an AC for every barangay of the municipality plus the municipal activities. A PEA (encoder) answers for the same as an AC, and also for the volunteer teams being encoded: the MResT, each barangay’s BResT and SFMSC, and the CSPMC and its sub-committees. Prioritized-only activities (BDC, 2nd and 3rd BA) count only in Stage 2 prioritized barangays.</div></details></div>' +
+    '<div class="muted head-info-body">Tells you whether to sign a CEF’s, AC’s or PEA’s clearance. A CEF answers for the barangay activities of the assigned barangays; an AC for every barangay of the municipality plus the municipal activities. A PEA (encoder) answers for the same as an AC, and also for the volunteer teams being encoded: the MResT, each barangay’s BResT and SFMSC, and the CSPMC and its sub-committees. Prioritized-only activities (2nd BA, 3rd BA, O&amp;M Groups) count only in Stage 2 prioritized barangays.</div></details></div>' +
     '<p class="tiny muted clr-rule">Covered: ' + esc(clearanceRuleSummary(rules, acts)) + ' · <button type="button" class="link" data-act="clr-goto-rules">change</button></p></div></div>' +
     '<div class="clr-form">' +
       '<label class="field clr-name"><span>Staff name</span><input type="text" id="clr-name" value="' + attr(u.name) + '" placeholder="e.g. Juan Dela Cruz" autocomplete="off"></label>' +
@@ -208,30 +249,53 @@ function clearanceBrgyPicker() {
     '<div class="clr-brgy-grid">' + list + '</div></div>';
 }
 
-function clearanceGapRows(items) {
+function clearanceGapRows(items, mode) {
+  var rem = CLEARANCE_UI.remarks || {};
+  var withRemarks = mode === 'lacking' || mode === 'excluded';
   return items.map(function (it) {
-    return '<tr><td>' + esc(it.place) + '</td><td class="num">' + esc(it.seq) + '</td><td>' + esc(it.label) + (it.mode === 'basic' ? ' <span class="tiny muted">(basic only)</span>' : '') + '</td><td>' +
-      (it.gaps.length ? '<ul class="clr-gaps">' + it.gaps.map(function (g) { return '<li class="clr-gap-' + g.kind + '">' + esc(g.text) + '</li>'; }).join('') + '</ul>' : '<span class="clr-ok">Complete</span>') + '</td></tr>';
+    var k = clearanceItemKey(it);
+    var remarkCell = withRemarks
+      ? '<td class="clr-remark-col"><input type="text" class="clr-remark-input" data-clr-remark="' + attr(k) + '" value="' + attr(rem[k] || '') + '" placeholder="PEO III remarks…" aria-label="' + attr('PEO III remarks for ' + it.place + ' ' + it.label) + '"></td>'
+      : '';
+    var actCell = mode === 'lacking'
+      ? '<td class="clr-excl-col"><button type="button" class="btn ghost btn-sm clr-excl-btn" data-act="clr-exclude" data-v="' + attr(k) + '" title="Exclude this item from the clearance verdict (PEO consideration)">Exclude</button></td>'
+      : mode === 'excluded'
+        ? '<td class="clr-excl-col"><button type="button" class="btn ghost btn-sm clr-restore-btn" data-act="clr-restore" data-v="' + attr(k) + '" title="Include this item back in lacking items">Restore</button></td>'
+        : '';
+    return '<tr' + (mode === 'excluded' ? ' class="clr-row-excluded"' : '') + '><td>' + esc(it.place) + '</td><td class="num">' + esc(it.seq) + '</td><td>' + esc(it.label) + (it.mode === 'basic' ? ' <span class="tiny muted">(basic only)</span>' : '') + '</td><td>' +
+      (it.gaps.length ? '<ul class="clr-gaps">' + it.gaps.map(function (g) { return '<li class="clr-gap-' + g.kind + '">' + esc(g.text) + '</li>'; }).join('') + '</ul>' : '<span class="clr-ok">Complete</span>') +
+      (it.staleExclusion ? '<div class="tiny clr-stale-excl">Excluded earlier, but what is lacking has changed since, so it counts again. Exclude it again if that still applies.</div>' : '') +
+      '</td>' + remarkCell + actCell + '</tr>';
   }).join('');
 }
 function clearanceResultCard() {
-  var r = CLEARANCE_UI.result; if (!r) return '';
+  var raw = CLEARANCE_UI.result; if (!raw) return '';
+  var r = clearanceApplyExclusions(raw, CLEARANCE_UI.excluded);
   var v = CLEARANCE_VERDICT[r.verdict];
+  var bannerNote = r.verdict === 'cannot-assess' ? r.reason
+    : (r.verdict === 'sign' && r.excluded.length ? 'All remaining covered activities are complete (' + n(r.excluded.length) + ' item' + (r.excluded.length === 1 ? '' : 's') + ' excluded by PEO).' : v.text);
   var head = '<div class="clr-banner clr-' + v.css + '" role="status"><div class="clr-verdict">' + v.label + '</div><div><strong>' + esc(r.person.name) + '</strong> · ' + esc(r.person.role) + ' · ' + esc(r.municipality) + ', ' + esc(r.province) +
-    '<div class="tiny">' + esc(r.verdict === 'cannot-assess' ? r.reason : v.text) + '</div></div></div>';
+    '<div class="tiny">' + esc(bannerNote) + '</div></div></div>';
   var summary = '<p class="clr-summary">Checked <strong>' + n(r.checked) + '</strong> activity-' + (r.person.role !== 'CEF' ? 'places' : 'barangays') + ' · <strong>' + n(r.passedCount) + '</strong> complete · <strong>' + n(r.failed.length) + '</strong> lacking' +
+    (r.excluded.length ? ' · <strong>' + n(r.excluded.length) + '</strong> excluded (PEO)' : '') +
     (r.notApplicable ? ' · ' + n(r.notApplicable) + ' not applicable (not prioritized)' : '') + ' · data as of ' + esc(r.asOf) + '</p>';
   var unknown = r.unknownBarangays.length ? '<div class="msg warn">Not found in ' + esc(r.municipality) + ': ' + esc(r.unknownBarangays.join(', ')) + '</div>' : '';
-  var table = function (items) { return '<div class="table-wrap"><table class="grid clr-table"><thead><tr><th>Barangay</th><th class="num">Seq</th><th>Activity</th><th>What is lacking</th></tr></thead><tbody>' + clearanceGapRows(items) + '</tbody></table></div>'; };
+  var table = function (items, mode) {
+    var withAction = mode === 'lacking' || mode === 'excluded';
+    return '<div class="table-wrap"><table class="grid clr-table"><thead><tr><th>Barangay</th><th class="num">Seq</th><th>Activity</th><th>' + (mode === 'excluded' ? 'Noted gap' : 'What is lacking') + '</th>' +
+      (withAction ? '<th class="clr-remark-col">PEO III Remarks</th><th class="clr-excl-col"><span class="sr-only">Action</span></th>' : '') +
+      '</tr></thead><tbody>' + clearanceGapRows(items, mode) + '</tbody></table></div>';
+  };
   return '<div class="card" id="clr-result"><div class="card-head"><h2>Result</h2><div class="row-actions" style="margin:0">' +
     (r.verdict === 'do-not-sign' ? '<button type="button" class="btn ghost btn-sm" data-act="clr-pn-open" aria-expanded="' + !!CLEARANCE_UI.pnOpen + '">' + icon('file-text') + ' <span>Promissory note</span></button>' : '') +
     (r.verdict !== 'cannot-assess' ? '<button type="button" class="btn ghost btn-sm" data-act="clr-print">' + icon('file-text') + ' <span>Print clearance</span></button>' : '') + '</div></div>' +
-    head + summary + unknown + (r.verdict === 'do-not-sign' && CLEARANCE_UI.pnOpen ? clearancePnPanel() : '') + (r.failed.length ? '<h3 class="clr-h3">Lacking (' + n(r.failed.length) + ')</h3>' + table(r.failed) : '') +
-    (r.passed.length ? '<details class="clr-passed"><summary>Complete (' + n(r.passed.length) + ')</summary>' + table(r.passed) + '</details>' : '') + '</div>';
+    head + summary + unknown + (r.verdict === 'do-not-sign' && CLEARANCE_UI.pnOpen ? clearancePnPanel(r) : '') + (r.failed.length ? '<h3 class="clr-h3">Lacking (' + n(r.failed.length) + ')</h3>' + table(r.failed, 'lacking') : '') +
+    (r.excluded.length ? '<h3 class="clr-h3 clr-h3-excluded">Excluded by PEO (' + n(r.excluded.length) + ')</h3>' + table(r.excluded, 'excluded') : '') +
+    (r.passed.length ? '<details class="clr-passed"><summary>Complete (' + n(r.passed.length) + ')</summary>' + table(r.passed, 'passed') + '</details>' : '') + '</div>';
 }
-function clearancePnPanel() {
-  var pn = CLEARANCE_UI.pn;
-  return '<div class="clr-pn" id="clr-pn"><div class="clr-pn-head"><strong>Promissory note</strong><span class="tiny muted">The ' + n(CLEARANCE_UI.result.failed.length) + ' lacking items below go into the note. Print it for signing.</span></div>' +
+function clearancePnPanel(effRes) {
+  var pn = CLEARANCE_UI.pn, eff = effRes || clearanceApplyExclusions(CLEARANCE_UI.result, CLEARANCE_UI.excluded);
+  return '<div class="clr-pn" id="clr-pn"><div class="clr-pn-head"><strong>Promissory note</strong><span class="tiny muted">The ' + n(eff.failed.length) + ' lacking items below go into the note. Print it for signing.</span></div>' +
     '<div class="clr-pn-fields"><label class="field"><span>Complete by</span><input type="date" id="clr-pn-due" value="' + attr(pn.due) + '" min="' + attr(today()) + '"></label>' +
     '<label class="field clr-pn-remarks-field"><span>Remarks (optional)</span><input type="text" id="clr-pn-remarks" value="' + attr(pn.remarks) + '" placeholder="e.g. MOVs to follow after the 3rd BA"></label>' +
     '<button type="button" class="btn primary" data-act="clr-pn-print">' + icon('file-text') + ' <span>Preview &amp; print note</span></button></div></div>';
@@ -275,11 +339,16 @@ function clearanceGenerate() {
   u.result = res;
   var c = clearanceStore(), id = [normKey(name), u.role, normKey(model.province), normKey(model.municipality)].join('|');
   var prev = c.staff.filter(function (s) { return s.id === id; })[0];
+  var savedRemarks = prev && prev.remarks && typeof prev.remarks === 'object' ? Object.assign({}, prev.remarks) : {};
+  var savedExcluded = clearanceRefreshExclusions(res, prev && prev.excluded && typeof prev.excluded === 'object' ? prev.excluded : {});
+  u.remarks = savedRemarks;
+  u.excluded = savedExcluded;
+  var eff = clearanceApplyExclusions(res, savedExcluded);
   // A promissory note stays on record while the clearance is still lacking; it opens with its earlier date.
-  var pn = prev && prev.pn && res.verdict === 'do-not-sign' ? prev.pn : null;
+  var pn = prev && prev.pn && eff.verdict === 'do-not-sign' ? prev.pn : null;
   u.pnOpen = false; u.pn = { due: pn ? pn.due : clearanceAddDays(today(), CLEARANCE_PN_DAYS), remarks: pn ? pn.remarks || '' : '' };
   c.staff = c.staff.filter(function (s) { return s.id !== id; });
-  c.staff.push({ id: id, name: name, role: u.role, province: model.province, municipality: model.municipality, barangays: person.barangays, verdict: res.verdict, checkedOn: res.asOf, pn: pn });
+  c.staff.push({ id: id, name: name, role: u.role, province: model.province, municipality: model.municipality, barangays: person.barangays, verdict: eff.verdict, checkedOn: res.asOf, pn: pn, remarks: savedRemarks, excluded: savedExcluded });
   clearanceSaveStore(c);
   renderClearance();
   var card = $('clr-result'); if (card && card.scrollIntoView) card.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -309,24 +378,70 @@ function clearanceRerun() {
   CLEARANCE_UI.rulesOpen = true; renderClearance();
 }
 
+function clearanceSaveItemRemark(itemKey, val) {
+  if (!CLEARANCE_UI.remarks) CLEARANCE_UI.remarks = {};
+  var clean = String(val || '');
+  if (clean.trim()) CLEARANCE_UI.remarks[itemKey] = clean;
+  else delete CLEARANCE_UI.remarks[itemKey];
+  var r = CLEARANCE_UI.result;
+  if (!r) return;
+  var c = clearanceStore(), id = [normKey(r.person.name), r.person.role, normKey(r.province), normKey(r.municipality)].join('|');
+  var changed = false;
+  c.staff.forEach(function (s) {
+    if (s.id === id) { s.remarks = Object.assign({}, CLEARANCE_UI.remarks); changed = true; }
+  });
+  if (changed) clearanceSaveStore(c);
+}
+
+function clearanceSetItemExcluded(itemKey, isExcluded) {
+  if (!CLEARANCE_UI.excluded) CLEARANCE_UI.excluded = {};
+  var raw = CLEARANCE_UI.result;
+  var item = raw && (raw.failed || []).filter(function (it) { return clearanceItemKey(it) === itemKey; })[0];
+  // Saved with the gaps it has now, so the exclusion lapses if what is lacking changes.
+  if (isExcluded && item) CLEARANCE_UI.excluded[itemKey] = clearanceGapSig(item);
+  else delete CLEARANCE_UI.excluded[itemKey];
+  if (raw) {
+    var eff = clearanceApplyExclusions(raw, CLEARANCE_UI.excluded);
+    if (eff.verdict !== 'do-not-sign') CLEARANCE_UI.pnOpen = false;
+    var c = clearanceStore(), id = [normKey(raw.person.name), raw.person.role, normKey(raw.province), normKey(raw.municipality)].join('|');
+    var changed = false;
+    c.staff.forEach(function (s) {
+      if (s.id === id) {
+        s.excluded = Object.assign({}, CLEARANCE_UI.excluded);
+        s.verdict = eff.verdict;
+        changed = true;
+      }
+    });
+    if (changed) clearanceSaveStore(c);
+  }
+}
+
 // ---------------- Printed clearance slip ----------------
-function clearancePrintHtml() {
-  var r = CLEARANCE_UI.result, v = CLEARANCE_VERDICT[r.verdict], rules = clearanceRules(clearanceStore().rules);
+function clearancePrintHtml(itemRemarks, excludedMap) {
+  var r = clearanceApplyExclusions(CLEARANCE_UI.result, excludedMap !== undefined ? excludedMap : CLEARANCE_UI.excluded);
+  var v = CLEARANCE_VERDICT[r.verdict], rules = clearanceRules(clearanceStore().rules);
+  var rem = itemRemarks || CLEARANCE_UI.remarks || {};
   var covered = clearanceActs().filter(function (a) { return rules[a.code] !== 'off' && (r.person.role !== 'CEF' || a.level !== 'Municipal'); });
   var head = clearancePrintHead('ACT Clearance', ['Data as of ' + r.asOf, clearanceSources(r)]) +
     clearanceFieldsHtml(r, [['Date', clearanceNiceDate(today())]]);
-  var verdict = '<section class="clr-p-verdict clr-' + v.css + '"><span>' + v.label + '</span><p>' + esc(v.text) + ' ' + n(r.passedCount) + ' of ' + n(r.checked) + ' complete; ' + n(r.failed.length) + ' lacking.</p></section>';
+  var verdictText = r.verdict === 'sign' && r.excluded.length
+    ? 'All remaining covered activities are complete (' + n(r.excluded.length) + ' item' + (r.excluded.length === 1 ? '' : 's') + ' excluded with PEO consideration).'
+    : v.text;
+  var verdict = '<section class="clr-p-verdict clr-' + v.css + '"><span>' + v.label + '</span><p>' + esc(verdictText) + ' ' + n(r.passedCount) + ' of ' + n(r.checked) + ' complete; ' + n(r.failed.length) + ' lacking' + (r.excluded.length ? '; ' + n(r.excluded.length) + ' excluded' : '') + '.</p></section>';
   var scope = '<section class="clr-p-scope"><p><b>Covered:</b> ' + covered.map(function (a) { return esc('Seq ' + a.seq + ' ' + a.label) + (rules[a.code] === 'basic' ? ' (basic details only)' : ''); }).join('; ') + '.</p>' +
     '<p><b>Complete means</b> basic details encoded, attendees encoded and every required MOV attached in KCIS' +
     (r.person.role === 'PEA' ? ', and the volunteer teams the activity forms encoded: the MResT (seq 1), each barangay’s BResT and SFMSC (1st BA) and the CSPMC and its sub-committees (2nd BA)' : '') + '.</p></section>';
-  var gaps = r.failed.length ? '<h2>Lacking items</h2><table class="prep-table"><thead><tr><th>Barangay</th><th>Seq</th><th>Activity</th><th>What is lacking</th></tr></thead><tbody>' +
-    r.failed.map(function (it) { return '<tr><td>' + esc(it.place) + '</td><td>' + esc(it.seq) + '</td><td>' + esc(it.label) + '</td><td>' + it.gaps.map(function (g) { return esc(g.text); }).join('<br>') + '</td></tr>'; }).join('') + '</tbody></table>'
+  var gaps = r.failed.length ? '<h2>Lacking items</h2><table class="prep-table"><thead><tr><th>Barangay</th><th>Seq</th><th>Activity</th><th>What is lacking</th><th class="clr-p-remarks">PEO III Remarks</th></tr></thead><tbody>' +
+    r.failed.map(function (it) { return '<tr><td>' + esc(it.place) + '</td><td>' + esc(it.seq) + '</td><td>' + esc(it.label) + '</td><td>' + it.gaps.map(function (g) { return esc(g.text); }).join('<br>') + '</td><td class="clr-p-remarks">' + esc(rem[clearanceItemKey(it)] || '') + '</td></tr>'; }).join('') + '</tbody></table>'
     : '<p class="clr-p-none">No lacking items.</p>';
+  var excludedSec = r.excluded.length ? '<h2>Excluded items (PEO consideration)</h2><table class="prep-table"><thead><tr><th>Barangay</th><th>Seq</th><th>Activity</th><th>Noted gap</th><th class="clr-p-remarks">PEO III Remarks</th></tr></thead><tbody>' +
+    r.excluded.map(function (it) { return '<tr><td>' + esc(it.place) + '</td><td>' + esc(it.seq) + '</td><td>' + esc(it.label) + '</td><td>' + it.gaps.map(function (g) { return esc(g.text); }).join('<br>') + '</td><td class="clr-p-remarks">' + esc(rem[clearanceItemKey(it)] || '') + '</td></tr>'; }).join('') + '</tbody></table>'
+    : '';
   var sign = '<section class="clr-p-sign">' + ['Prepared by', 'Reviewed by', 'Approved by'].map(function (t) { return '<div><span>' + t + ':</span><i></i><small>Signature over printed name · Date</small></div>'; }).join('') + '</section>';
-  return '<article class="prep clr-print">' + head + verdict + scope + gaps + sign + '<footer class="prep-foot"><span>Generated by the PCRP Monitor from KCIS exports. Prioritized-only activities count only in Stage 2 prioritized barangays.</span><span class="prep-foot-id">ACT Clearance</span></footer></article>';
+  return '<article class="prep clr-print">' + head + verdict + scope + gaps + excludedSec + sign + '<footer class="prep-foot"><span>Generated by the PCRP Monitor from KCIS exports. Prioritized-only activities count only in Stage 2 prioritized barangays.</span><span class="prep-foot-id">ACT Clearance</span></footer></article>';
 }
 function clearancePnPrint() {
-  var r = CLEARANCE_UI.result, pn = CLEARANCE_UI.pn; if (!r || r.verdict !== 'do-not-sign') return;
+  var r = clearanceApplyExclusions(CLEARANCE_UI.result, CLEARANCE_UI.excluded), pn = CLEARANCE_UI.pn; if (!r || r.verdict !== 'do-not-sign') return;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(pn.due || '')) { toast('Choose the date the items will be complete by.'); var f = $('clr-pn-due'); if (f) f.focus(); return; }
   if (pn.due < today()) { toast('The complete-by date cannot be in the past.'); return; }
   var note = { due: pn.due, remarks: String(pn.remarks || '').trim(), issued: today() };
@@ -334,17 +449,17 @@ function clearancePnPrint() {
   c.staff.forEach(function (s) { if (s.id === id) s.pn = note; });
   clearanceSaveStore(c);
   profileOpenPreview({ label: 'Promissory note · ' + r.person.name, prefKey: 'clearancePrint', orient: 'portrait',
-    render: function () { return clearancePromissoryHtml(r, note); },
+    render: function () { return clearancePromissoryHtml(CLEARANCE_UI.result, note); },
     title: 'ACT Promissory Note - ' + r.person.name + ' - ' + r.municipality + ' - ' + note.due,
     summary: function () { return [r.person.name + ' commits to complete ' + n(r.failed.length) + ' lacking items by ' + clearanceNiceDate(note.due) + '.']; } });
   renderClearance();
 }
 function clearancePrint() {
-  var r = CLEARANCE_UI.result; if (!r) return;
+  var r = clearanceApplyExclusions(CLEARANCE_UI.result, CLEARANCE_UI.excluded); if (!r) return;
   profileOpenPreview({ label: 'ACT Clearance · ' + r.person.name, prefKey: 'clearancePrint', orient: 'portrait',
     render: function () { return clearancePrintHtml(); },
     title: 'ACT Clearance - ' + r.person.name + ' - ' + r.municipality + ' - ' + r.asOf,
-    summary: function () { return [CLEARANCE_VERDICT[r.verdict].label + ': ' + n(r.passedCount) + ' of ' + n(r.checked) + ' complete, ' + n(r.failed.length) + ' lacking.']; } });
+    summary: function () { return [CLEARANCE_VERDICT[r.verdict].label + ': ' + n(r.passedCount) + ' of ' + n(r.checked) + ' complete, ' + n(r.failed.length) + ' lacking' + (r.excluded.length ? ', ' + n(r.excluded.length) + ' excluded' : '') + '.']; } });
 }
 
 // ---------------- Events ----------------
@@ -369,6 +484,8 @@ function clearanceClickAction(act, v, el, event) {
       if (!s || !window.confirm('Remove ' + s.name + ' from the saved staff on this PC?')) return;
       c.staff = c.staff.filter(function (x) { return x.id !== v; }); clearanceSaveStore(c); renderClearance();
     }
+    else if (act === 'clr-exclude') { clearanceSetItemExcluded(v, true); renderClearance(); }
+    else if (act === 'clr-restore') { clearanceSetItemExcluded(v, false); renderClearance(); }
     else if (act === 'clr-rules-reset') { var cr = clearanceStore(); cr.rules = {}; clearanceSaveStore(cr); clearanceRerun(); toast('Covered activities reset to MO to MTDR.'); }
 }
 
@@ -391,6 +508,7 @@ if (typeof document !== 'undefined' && document.addEventListener) {
     if (el.id === 'clr-name') CLEARANCE_UI.name = el.value;
     else if (el.id === 'clr-pn-due') CLEARANCE_UI.pn.due = el.value;
     else if (el.id === 'clr-pn-remarks') CLEARANCE_UI.pn.remarks = el.value;
+    else if (el.hasAttribute && el.hasAttribute('data-clr-remark')) clearanceSaveItemRemark(el.getAttribute('data-clr-remark'), el.value);
     else if (el.id === 'clr-brgy-q') {
       CLEARANCE_UI.brgyQ = el.value; var q = normSearch(el.value);
       Array.prototype.forEach.call(document.querySelectorAll('.clr-brgy'), function (l) { l.hidden = !!q && l.getAttribute('data-name').indexOf(q) === -1; });

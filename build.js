@@ -133,6 +133,19 @@ if (changelogVersion !== version) {
   throw new Error('Version mismatch: version.json says ' + version + ', the newest changelog entry in JS_Modals.html says ' +
     (changelogVersion || '(none)') + '. Bump both.');
 }
+// The Updates window (src/changelog.js) shows these same release notes, so the
+// CHANGELOG_DATA array is lifted out of JS_Modals.html and shipped as it is.
+const changelogData = (() => {
+  const src = read('JS_Modals.html'), start = src.indexOf('var CHANGELOG_DATA = [');
+  const end = start === -1 ? -1 : src.indexOf('\n];', start);
+  if (end === -1) throw new Error('JS_Modals.html: could not find the CHANGELOG_DATA array (var CHANGELOG_DATA = [ ... ];)');
+  const code = src.slice(start, end + 3), box = {};
+  require('vm').runInNewContext(code, box);
+  if (!Array.isArray(box.CHANGELOG_DATA) || !box.CHANGELOG_DATA.length || box.CHANGELOG_DATA[0].version !== version) {
+    throw new Error('JS_Modals.html: CHANGELOG_DATA did not read back as a release list starting at ' + version);
+  }
+  return code;
+})();
 
 // Baseline + Activities: from the workbook when it is here (and saved to
 // data/reference.json), otherwise from data/reference.json.
@@ -185,6 +198,7 @@ const html = tpl
   .replace('/*@@CLEARANCE@@*/', () => readSrc('clearance.js'))
   .replace('/*@@KPIS@@*/', () => readSrc('kpis.js'))
   .replace('/*@@TOUR@@*/', () => readSrc('tour.js'))
+  .replace('/*@@CHANGELOG@@*/', () => changelogData + '\n' + readSrc('changelog.js'))
   .replace('/*@@SFM@@*/', () => ['sfm.js', 'sfm-report.js'].map(readSrc).join('\n'))
   .replace('/*@@REPORTS@@*/', () => readSrc('reports.js'))
   .replace('/*@@SYNC@@*/', () => readSrc('sync.js'))

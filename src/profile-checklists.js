@@ -278,7 +278,7 @@ function profileCvFilters() { return PROFILE_STATE.filters.__cv || (PROFILE_STAT
 function profileCvBodies(stage) {
   if (stage === 3) return [];   // Stage 3 forms no committee: the Stage 2 CSPMC and sub-committees implement the sub-projects
   if (stage === 2) return (typeof STAGE2_BODIES !== 'undefined' ? STAGE2_BODIES : []).map(function (b) {
-    return { id: b.id, short: b.short, label: b.name, chairRequired: !!b.chairRequired, minMembers: b.minMembers || 0, chairRule: b.chairRequired ? 'atLeast1' : 'none', memberMin: 0 };
+    return { id: b.id, short: b.short, label: b.name, chairRequired: !!b.chairRequired, chairOnly: !!b.chairOnly, minMembers: b.minMembers || 0, chairRule: b.chairRequired ? 'atLeast1' : 'none', memberMin: 0 };
   });
   // BResT: no size or Chairperson rule (SM1 paras 19–22). SFMSC: exactly one Chairperson and at least two Members
   // (RPMO rule), which also gives the three CVs SM1 para. 43 requires of every CSPMC sub-committee.
@@ -293,6 +293,7 @@ function profileCvRoleCss(body, c, role) {
     if (body.chairRule === 'atLeast1') return c.chairs >= 1 ? 'ok' : 'review';
     return 'na';           // no Chairperson rule: an encoded Chairperson is shown, never credited
   }
+  if (body.chairOnly) return 'na';
   if (body.memberMin) return c.memberRole >= body.memberMin ? 'ok' : 'review';
   if (body.minMembers) return c.members >= body.minMembers ? 'ok' : 'review';
   return c.others ? 'ok' : 'na';
@@ -365,6 +366,7 @@ function profileCvLines(data, f) {
 var PROFILE_CV_ROLE = { chair: 'Chairperson', member: 'Member' };
 function profileCvRuleText(body, role) {
   if (role === 'chair') return body.chairRule === 'exact1' ? 'exactly 1 Chairperson' : body.chairRule === 'atLeast1' ? 'a Chairperson' : body.id === 'BREST' ? 'no Chairperson required, SM1 paras 19–22' : 'no Chairperson rule';
+  if (body.chairOnly) return 'Chairperson only · no Member position required';
   return body.memberMin ? 'at least ' + body.memberMin + ' Members' : body.minMembers ? 'at least ' + body.minMembers + ' CVs in all, SM1 para. 43' : 'no Member rule';
 }
 function profileCvTitle(l, body, c, role) {
@@ -387,23 +389,30 @@ function profileCvCellHtml(l, body, c, role, published) {
 function profileCvTable(data, lines) {
   var stage1 = data.stage === 1, pub = !!data.published, okIn = function (i) { return lines.filter(function (l) { return l.cells[i].css === 'ok'; }).length; };
   var head = '<tr class="pcv-head1"><th scope="col" rowspan="2" class="pmap-corner">Barangay</th>' + data.bodies.map(function (body, i) {
-    return '<th scope="colgroup" colspan="2" class="pcv-col pcv-grp" title="' + attr(body.label + ' · ' + profileCvRuleText(body, 'chair') + ' · ' + profileCvRuleText(body, 'member')) + '"><span class="pcv-colname">' + esc(body.short) + '</span><span class="pmap-colstat">' + (data.loaded ? okIn(i) + '/' + lines.length + ' meet the rules' : '—') + '</span></th>';
+    var colSpan = body.chairOnly ? 1 : 2;
+    var colTitle = body.label + ' · ' + profileCvRuleText(body, 'chair') + (body.chairOnly ? '' : ' · ' + profileCvRuleText(body, 'member'));
+    return '<th scope="colgroup" colspan="' + colSpan + '" class="pcv-col pcv-grp" title="' + attr(colTitle) + '"><span class="pcv-colname">' + esc(body.short) + '</span><span class="pmap-colstat">' + (data.loaded ? okIn(i) + '/' + lines.length + ' meet the rules' : '—') + '</span></th>';
   }).join('') + (stage1 ? '<th scope="col" rowspan="2" class="pcv-col pcv-num pcv-grp" title="Named volunteers with no committee tagged in KCIS">No committee</th>' : '') +
     '<th scope="col" rowspan="2" class="pcv-col pcv-num' + (stage1 ? '' : ' pcv-grp') + '" title="Named volunteers, each person counted once">Total CVs</th><th scope="col" rowspan="2" class="pcv-col pcv-num" title="Share of the named volunteers who are women">Women</th>' +
     '<th scope="col" rowspan="2" class="pmap-corner pmap-endcol">Committees</th></tr>' +
     '<tr class="pcv-head2">' + data.bodies.map(function (body) {
-      return '<th scope="col" class="pcv-role pcv-grp" title="' + attr(body.short + ': ' + profileCvRuleText(body, 'chair')) + '">Chairperson</th><th scope="col" class="pcv-role" title="' + attr(body.short + ': ' + profileCvRuleText(body, 'member')) + '">Member</th>';
+      return '<th scope="col" class="pcv-role pcv-grp" title="' + attr(body.short + ': ' + profileCvRuleText(body, 'chair')) + '">Chairperson</th>' +
+        (body.chairOnly ? '' : '<th scope="col" class="pcv-role" title="' + attr(body.short + ': ' + profileCvRuleText(body, 'member')) + '">Member</th>');
     }).join('') + '</tr>';
   var body = lines.map(function (l) {
     return '<tr><th scope="row" class="pcv-brgy"><button type="button" class="profile-cell-button" data-act="profile-barangay" data-v="' + attr(l.key) + '" title="Open barangay profile">' + esc(l.name) + '</button></th>' +
-      data.bodies.map(function (b, i) { return '<td class="pcv-grp">' + profileCvCellHtml(l, b, l.cells[i], 'chair', pub) + '</td><td>' + profileCvCellHtml(l, b, l.cells[i], 'member', pub) + '</td>'; }).join('') +
+      data.bodies.map(function (b, i) {
+        return '<td class="pcv-grp">' + profileCvCellHtml(l, b, l.cells[i], 'chair', pub) + '</td>' +
+          (b.chairOnly ? '' : '<td>' + profileCvCellHtml(l, b, l.cells[i], 'member', pub) + '</td>');
+      }).join('') +
       (stage1 ? '<td class="pcv-num pcv-grp">' + (!data.loaded ? '—' : l.untagged ? (pub ? '<span class="pcv-gap">' + n(l.untagged) + '</span>' : '<button type="button" class="pcv-gap" data-act="profile-cv-cell" data-v="' + attr(profileCvPlace(l.place)) + '" data-body="nocommittee" title="' + attr(l.untagged + ' named volunteer' + (l.untagged === 1 ? '' : 's') + ' with no committee. Click to list them.') + '">' + n(l.untagged) + '</button>') : '<span class="muted">0</span>') + '</td>' : '') +
       '<td class="pcv-num' + (stage1 ? '' : ' pcv-grp') + '">' + (data.loaded ? n(l.total) : '—') + '</td><td class="pcv-num">' + (data.loaded && l.total ? Math.round(l.women / l.total * 100) + '%' : '—') + '</td>' +
       '<td class="pmap-total">' + (data.loaded ? '<b>' + l.ok + '</b>/' + l.cells.length : '—') + '</td></tr>';
   }).join('');
   var sum = function (fn) { return lines.reduce(function (s, l) { return s + fn(l); }, 0); }, total = sum(function (l) { return l.total; }), women = sum(function (l) { return l.women; });
   var foot = '<tr class="pcv-foot"><th scope="row">Total encoded</th>' + data.bodies.map(function (b, i) {
-    return '<td class="pcv-num pcv-grp">' + (data.loaded ? n(sum(function (l) { return l.cells[i].chairs; })) : '—') + '</td><td class="pcv-num">' + (data.loaded ? n(sum(function (l) { return l.cells[i].others; })) : '—') + '</td>';
+    return '<td class="pcv-num pcv-grp">' + (data.loaded ? n(sum(function (l) { return l.cells[i].chairs; })) : '—') + '</td>' +
+      (b.chairOnly ? '' : '<td class="pcv-num">' + (data.loaded ? n(sum(function (l) { return l.cells[i].others; })) : '—') + '</td>');
   }).join('') + (stage1 ? '<td class="pcv-num pcv-grp">' + (data.loaded ? n(sum(function (l) { return l.untagged; })) : '—') + '</td>' : '') +
     '<td class="pcv-num' + (stage1 ? '' : ' pcv-grp') + '">' + (data.loaded ? n(total) : '—') + '</td><td class="pcv-num">' + (data.loaded && total ? Math.round(women / total * 100) + '%' : '—') + '</td>' +
     '<td class="pmap-total">' + (data.loaded ? '<b>' + lines.filter(function (l) { return l.ok === l.cells.length; }).length + '</b> complete' : '—') + '</td></tr>';
@@ -435,7 +444,7 @@ function profileCvMapHtml(model) {
     '<label class="field"><span>Sort</span><select data-profile-cv-filter="sort">' + movOption('name', 'Barangay A–Z', f.sort === 'name') + movOption('least', 'Fewest committees meeting the rules first', f.sort === 'least') + '</select></label></div>' +
     '<details class="pcheck-help"><summary>Legend &amp; counting rules</summary><div class="pmap-legend" aria-label="Committee status legend">' + ['ok', 'review', 'due', 'pending', 'none'].map(function (k) {
       return '<span><i class="pmap-tile pt-' + k + '" aria-hidden="true">' + (k === 'review' ? '!' : PROFILE_GLYPH[k]) + '</i>' + esc(PROFILE_CV_LABEL[k]) + '</span>'; }).join('') + '</div>' +
-    '<p class="tiny muted">Each committee has a Chairperson and a Member column; the number in a mark is the people encoded in KCIS in that role, each person counted once (Member includes anyone without a Chairperson position). – means the role has no rule for this committee. ' + (stage1 ? 'BResT is encoded once it has a named member; it has no Chairperson (SM1 paras 19–22), so a Chairperson encoded for it shows grey, not ✓. SFMSC needs exactly one Chairperson and at least two Members (RPMO rule; three CVs in all, SM1 para. 43). Not encoded is not the same as not organized.' : 'The CSPMC and each sub-committee need a Chairperson and at least 3 CVs (SM1 para. 43; for the CMSC also SM7 Section 1.5.1). The Bookkeeper has no size rule.') + '</p></details>' +
+    '<p class="tiny muted">Each committee has a Chairperson and a Member column (CSPMC is Chairperson-only); the number in a mark is the people encoded in KCIS in that role, each person counted once (Member includes anyone without a Chairperson position). – means the role has no rule for this committee. ' + (stage1 ? 'BResT is encoded once it has a named member; it has no Chairperson (SM1 paras 19–22), so a Chairperson encoded for it shows grey, not ✓. SFMSC needs exactly one Chairperson and at least two Members (RPMO rule; three CVs in all, SM1 para. 43). Not encoded is not the same as not organized.' : 'CSPMC needs a Chairperson (no Member position required); each sub-committee needs a Chairperson and at least 3 CVs (SM1 para. 43; for the CMSC also SM7 Section 1.5.1). The Bookkeeper has no size rule.') + '</p></details>' +
     '<h4 class="pmap-section">Barangay committees <span class="tiny muted">' + lines.length + ' of ' + data.lines.length + ' barangays</span></h4>' +
     (lines.length ? profileCvTable(data, lines) : '<div class="msg info">No barangays match these filters.</div>') + profileCvMunicipalHtml(model, data) + '</div>';
 }
@@ -443,11 +452,17 @@ function profileCvExportRows(model) {
   if (!model || !profileAllowed(model.key)) return [];
   var data = profileCvData(model), lines = profileCvLines(data, profileCvFilters()), stage1 = data.stage === 1;
   var head = ['Province', 'Municipality', 'Barangay'];
-  data.bodies.forEach(function (b) { head.push(b.short + ' status', b.short + ' Chairperson', b.short + ' Member'); });
+  data.bodies.forEach(function (b) {
+    head.push(b.short + ' status', b.short + ' Chairperson');
+    if (!b.chairOnly) head.push(b.short + ' Member');
+  });
   head = head.concat(stage1 ? ['No committee'] : []).concat(['Total CVs', 'Women', 'Committees meeting the rules']);
-  var cellText = function (c) {
-    if (!data.loaded) return ['Not assessed', '', ''];
-    return [c.status + (c.reasons.length ? ': ' + c.reasons.join('; ') : ''), c.members ? c.chairs : '', c.members ? c.others : ''];
+  var cellText = function (c, i) {
+    var chairOnly = !!(data.bodies[i] && data.bodies[i].chairOnly);
+    if (!data.loaded) return chairOnly ? ['Not assessed', ''] : ['Not assessed', '', ''];
+    var out = [c.status + (c.reasons.length ? ': ' + c.reasons.join('; ') : ''), c.members ? c.chairs : ''];
+    if (!chairOnly) out.push(c.members ? c.others : '');
+    return out;
   };
   return [head].concat(lines.map(function (l) {
     return [model.province, model.municipality, l.name].concat([].concat.apply([], l.cells.map(cellText))).concat(stage1 ? [data.loaded ? l.untagged : ''] : [])

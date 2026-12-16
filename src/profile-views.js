@@ -93,7 +93,7 @@ function profileAttendanceHtml(model, row) {
 }
 // One circular progress ring per measure: count of target, with the percentage in the middle.
 function profileDonut(label, short, count, total, css, assessed) {
-  var pct = assessed && total ? Math.round(count / total * 100) : 0, r = 14, c = 2 * Math.PI * r;
+  var pct = assessed && total ? profilePctInt(count / total) : 0, r = 14, c = 2 * Math.PI * r;
   var title = label + ': ' + (assessed ? n(count) + ' of ' + n(total) + (total ? ' (' + pct + '%)' : '') : 'not assessed');
   return '<span class="pdonut ' + css + (assessed ? '' : ' idle') + '" role="img" aria-label="' + attr(title) + '" title="' + attr(title) + '">' +
     '<svg viewBox="0 0 36 36" aria-hidden="true"><circle class="pdonut-track" cx="18" cy="18" r="' + r + '"></circle>' +

@@ -404,9 +404,9 @@ function profileDirMatrixValues(model, code) {
 function profileDirOverallCss(col, i) { return col.act.overall ? ' pdm-overall' + (i === col.measures.length - 1 ? ' pdm-overall-end' : '') : ''; }
 function profileDirMatrixText(x, format) {
   if (!x || !x.assessed) return '—';
-  if (x.rate !== undefined) return Math.round(x.rate * 100) + '%';   // Overall is always a percentage
+  if (x.rate !== undefined) return profilePctInt(x.rate) + '%';   // Overall is always a percentage
   if (!x.t) return format === 'pct' ? 'N/A' : '0/0';
-  return format === 'pct' ? Math.round(x.v / x.t * 100) + '%' : n(x.v) + '/' + n(x.t);
+  return format === 'pct' ? profilePctInt(x.v / x.t) + '%' : n(x.v) + '/' + n(x.t);
 }
 /** Fully complete reads as a figure, not a drill-down: the segmented bar on the municipality's page is its breakdown. */
 function profileDirStrictCount(x) {
@@ -416,7 +416,7 @@ function profileDirStrictCount(x) {
 }
 function profileDirStrictTitle(x) {
   var c = profileDirStrictCount(x);
-  return x && x.assessed && x.t ? c + ' (' + Math.round(x.v / x.t * 100) + '%)' : c;
+  return x && x.assessed && x.t ? c + ' (' + profilePctInt(x.v / x.t) + '%)' : c;
 }
 function profileDirStrictCell(x, who, format, cls) {
   var t = who + ' · Fully complete: ' + profileDirStrictTitle(x);
@@ -426,14 +426,14 @@ function profileDirMatrixCss(x) {
   if (!x || !x.assessed) return 'pdm-na';
   var r = x.rate !== undefined ? x.rate : (x.t ? x.v / x.t : null);
   if (r === null) return 'pdm-na';
-  return r >= 1 ? 'pdm-ok' : r >= 0.5 ? 'pdm-mid' : 'pdm-low';
+  return r >= 1 - 1e-9 ? 'pdm-ok' : r >= 0.5 ? 'pdm-mid' : 'pdm-low';
 }
 /** "Encoded 100% · With attendees 58% · MOVs 19%" behind an Overall figure. */
 function profileDirOverallTitle(x) {
   if (!x || !x.assessed) return 'not assessed';
   var labels = { encoded: 'Encoded', attendees: 'With attendees', movs: 'MOVs', cv: 'Volunteer teams' };
-  return Math.round(x.rate * 100) + '%, the average of ' + x.keys.filter(function (k) { var p = x.parts[k]; return p && p.assessed && p.t; }).map(function (k) {
-    var p = x.parts[k]; return labels[k] + ' ' + Math.round(p.v / p.t * 100) + '% (' + n(p.v) + ' of ' + n(p.t) + ')';
+  return profilePctInt(x.rate) + '%, the average of ' + x.keys.filter(function (k) { var p = x.parts[k]; return p && p.assessed && p.t; }).map(function (k) {
+    var p = x.parts[k]; return labels[k] + ' ' + profilePctInt(p.v / p.t) + '% (' + n(p.v) + ' of ' + n(p.t) + ')';
   }).join(', ');
 }
 /** One summary tile: a rate with its counts and a meter, coloured like the cells below it. */
@@ -452,9 +452,9 @@ function profileDirTile(label, x, note, main, tip) {
   var assessed = x && x.assessed && (x.rate !== undefined ? x.rate !== null : x.t > 0), rate = !assessed ? 0 : x.rate !== undefined ? x.rate : x.v / x.t;
   var titleAttr = tip ? ' title="' + attr(tip) + '"' : '';
   return '<div class="pdm-tile' + (main ? ' pdm-tile-main' : '') + ' ' + profileDirMatrixCss(assessed ? x : null) + '"' + titleAttr + '><span class="pdm-tile-label">' + esc(label) + '</span>' +
-    '<strong>' + (assessed ? Math.round(rate * 100) + '%' : '—') + '</strong>' +
+    '<strong>' + (assessed ? profilePctInt(rate) + '%' : '—') + '</strong>' +
     '<small>' + (assessed ? note : 'Not assessed') + '</small>' +
-    '<span class="pdm-meter" aria-hidden="true"><i style="width:' + Math.round(rate * 100) + '%"></i></span></div>';
+    '<span class="pdm-meter" aria-hidden="true"><i style="width:' + profilePctInt(rate) + '%"></i></span></div>';
 }
 /**
  * The checklist's figures, worked out once for the screen and the printed report: columns, each municipality's
@@ -565,7 +565,7 @@ function profileDirMatrixHtml(rows, all) {
       var vals = l.vals[col.act.code];
       if (col.act.overall) {
         var o = l.overall, ot = m.municipality + ' · Overall: ' + profileDirOverallTitle(o);
-        return '<td class="pdm-cell ' + profileDirMatrixCss(o) + ' pdm-first' + profileDirOverallCss(col, 0) + '"><button type="button" data-act="profile-dir-cell" data-v="' + attr(c.key) + '" data-code="" title="' + attr(ot) + '" aria-label="' + attr(ot) + '">' + profileDirMatrixText(o, format) + (l.rate !== null ? '<i class="pdm-bar" aria-hidden="true"><b style="width:' + Math.round(l.rate * 100) + '%"></b></i>' : '') + '</button></td>' +
+        return '<td class="pdm-cell ' + profileDirMatrixCss(o) + ' pdm-first' + profileDirOverallCss(col, 0) + '"><button type="button" data-act="profile-dir-cell" data-v="' + attr(c.key) + '" data-code="" title="' + attr(ot) + '" aria-label="' + attr(ot) + '">' + profileDirMatrixText(o, format) + (l.rate !== null ? '<i class="pdm-bar" aria-hidden="true"><b style="width:' + profilePctInt(l.rate) + '%"></b></i>' : '') + '</button></td>' +
           profileDirStrictCell(l.complete, m.municipality, format, profileDirOverallCss(col, 1));
       }
       return col.measures.map(function (ms, i) {

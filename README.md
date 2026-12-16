@@ -1,10 +1,20 @@
-# Caraga PCRP Progress Tracker Tool (v2.17.0)
+# Caraga PCRP Progress Tracker Tool (v2.18.0)
 
 **KALAHI-CIDSS PCRP · Caraga Region Offline Field Console**
 
 One offline file, `dist/PCRP Encoding and Data Quality Assessment Tool.html`, that displays the Encoding Monitor's analytics, compliance scorecards, and findings for KCIS exports you drop into it. Double-click it to open it in Microsoft Edge, Google Chrome, or any modern browser; it requires zero internet and no installation. Files are processed entirely in-memory on the computer and never uploaded to any remote server.
 
 ---
+
+## What's New in v2.18.0
+
+- 🔔 **Updates:** a button in the header lists what changed in each release.
+- 📝 **Clearance remarks and exclusions:** a PEO III remark and an Exclude button on each lacking item; an exclusion lapses if what is lacking changes.
+- ☁️ **Cloud Sync, Trends and Official mode:** publish with an allowed Google account, follow the region over time, and view the published reports read-only without personal information.
+- 🖨️ **Multi-stage print:** Stages and Layout options, with Overall weighted by each stage's activity targets.
+- 🏘️ **BDC Meeting in every barangay:** the 2nd BA, 3rd BA and O&M Groups follow the Year 1 prioritized barangays.
+- 👥 **CSPMC is Chairperson-only;** the MWFP is optional and the Pre and Post Test / Evaluation are no longer required MOVs.
+- 💯 **No false 100%:** anything still lacking stops at 99%.
 
 ## What's New in v2.17.0
 
