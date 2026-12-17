@@ -293,6 +293,7 @@ test('KCIS type 149 (the household form after the renumbering) and the old type 
   // The newer KCIS types of Stage 1 forms are exact matches too.
   for (const [code, id, type] of [['MREST', 'profile', '132'], ['PROFILE', 'profile', '134'], ['BDC', 'action_plan', '44'], ['APPRAISAL', 'observations', '136']])
     assert.ok(c.MOV_CATALOG[code].find(r => r.id === id).types.includes(type), code + ' ' + id);
+  assert.equal(c.MOV_TYPES['133'], 'Municipal Work and Financial Plan');
 });
 test('Stage 2 MOVs follow the Field Guide and are read by their KCIS activity IDs', () => {
   const c = context(), act = code => c.DEFAULT_ACTIVITIES.find(a => a.code === code);

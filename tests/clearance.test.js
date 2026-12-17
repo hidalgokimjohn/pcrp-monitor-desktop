@@ -236,3 +236,99 @@ test('the verdict is about whether the work is complete, not about signing', () 
   // The keys stay as they are: saved staff rows carry them.
   assert.deepEqual(Array.from(Object.keys(c.CLEARANCE_VERDICT)), ['sign', 'do-not-sign', 'cannot-assess']);
 });
+
+test('lacking items include a PEO III Remarks input after What is lacking and carry into printed clearance and promissory note', () => {
+  const saved = { clearance: { rules: {}, staff: [] } };
+  const c = context();
+  c.prefs = () => saved;
+  c.savePrefs = p => { saved.clearance = p.clearance; };
+  c.esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  c.attr = c.esc;
+  c.n = v => String(v == null ? '' : v);
+  c.icon = () => '';
+  c.profileIndex = () => ({ acts: c.DEFAULT_ACTIVITIES.filter(a => a.stage <= 2) });
+
+  const res = c.clearanceEvaluate(model(c, { 'FGD|Alpha': { group: { ready: false, requirements: [{ name: 'Consolidated FGD output', status: 'Lacking' }] } } }), CEF, c.clearanceRules({}), '2026-12-16');
+  const staffId = [c.normKey(CEF.name), CEF.role, c.normKey(res.province), c.normKey(res.municipality)].join('|');
+  saved.clearance.staff.push({ id: staffId, name: CEF.name, role: CEF.role, province: res.province, municipality: res.municipality, barangays: CEF.barangays, verdict: res.verdict, checkedOn: res.asOf, remarks: {} });
+  c.CLEARANCE_UI.result = res;
+  c.CLEARANCE_UI.remarks = {};
+
+  const key = c.clearanceItemKey(res.failed[0]);
+  c.clearanceSaveItemRemark(key, 'Submitted hard copy; pending KCIS upload');
+  assert.equal(saved.clearance.staff[0].remarks[key], 'Submitted hard copy; pending KCIS upload');
+
+  const cardHtml = c.clearanceResultCard();
+  assert.match(cardHtml, /<th>What is lacking<\/th><th class="clr-remark-col">PEO III Remarks<\/th>/);
+  assert.match(cardHtml, /data-clr-remark="FGD\|alpha" value="Submitted hard copy; pending KCIS upload"/);
+
+  const slipHtml = c.clearancePrintHtml();
+  assert.match(slipHtml, /<th>What is lacking<\/th><th class="clr-p-remarks">PEO III Remarks<\/th>/);
+  assert.match(slipHtml, /Submitted hard copy; pending KCIS upload/);
+
+  const pnHtml = c.clearancePromissoryHtml(res, { issued: '2026-12-16', due: '2026-12-23', remarks: '' });
+  assert.match(pnHtml, /<th>What is lacking<\/th><th class="clr-p-remarks">PEO III Remarks<\/th>/);
+  assert.match(pnHtml, /Submitted hard copy; pending KCIS upload/);
+});
+
+test('PEOs can exclude and restore lacking items after remarks, updating verdict, promissory note, and printed clearance', () => {
+  const saved = { clearance: { rules: {}, staff: [] } };
+  const c = context();
+  c.prefs = () => saved;
+  c.savePrefs = p => { saved.clearance = p.clearance; };
+  c.esc = s => String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  c.attr = c.esc;
+  c.n = v => String(v == null ? '' : v);
+  c.icon = () => '';
+  c.profileIndex = () => ({ acts: c.DEFAULT_ACTIVITIES.filter(a => a.stage <= 2) });
+
+  const res = c.clearanceEvaluate(
+    model(c, {
+      'FGD|Alpha': { group: { ready: false, requirements: [{ name: 'Consolidated FGD output', status: 'Lacking' }] } },
+      'WALK|Alpha': { encoded: false }
+    }),
+    CEF,
+    c.clearanceRules({}),
+    '2026-12-16'
+  );
+  const staffId = [c.normKey(CEF.name), CEF.role, c.normKey(res.province), c.normKey(res.municipality)].join('|');
+  saved.clearance.staff.push({ id: staffId, name: CEF.name, role: CEF.role, province: res.province, municipality: res.municipality, barangays: CEF.barangays, verdict: res.verdict, checkedOn: res.asOf, remarks: {}, excluded: {} });
+  c.CLEARANCE_UI.result = res;
+  c.CLEARANCE_UI.remarks = {};
+  c.CLEARANCE_UI.excluded = {};
+
+  const k1 = c.clearanceItemKey(res.failed[0]);
+  const k2 = c.clearanceItemKey(res.failed[1]);
+
+  // Initial card shows Exclude button after PEO III Remarks
+  let card = c.clearanceResultCard();
+  assert.match(card, /data-act="clr-exclude"/);
+  assert.match(card, /NOT CLEARED/);
+
+  // Exclude 1 of 2 items -> still NOT CLEARED, 1 lacking + 1 excluded, Promissory Note includes only the remaining lacking item
+  c.clearanceSaveItemRemark(k1, 'Under RPMO consideration');
+  c.clearanceSetItemExcluded(k1, true);
+  assert.equal(saved.clearance.staff[0].verdict, 'do-not-sign');
+  card = c.clearanceResultCard();
+  assert.match(card, /Lacking \(1\)/);
+  assert.match(card, /Excluded by PEO \(1\)/);
+  assert.match(card, /data-act="clr-restore"/);
+  const pnHtml = c.clearancePromissoryHtml(res, { issued: '2026-12-16', due: '2026-12-23', remarks: '' });
+  assert.match(pnHtml, /the item listed below/);
+  assert.doesNotMatch(pnHtml, /Under RPMO consideration/);
+
+  // Exclude the second item too -> verdict flips to CLEARED and printed slip documents excluded items
+  c.clearanceSetItemExcluded(k2, true);
+  assert.equal(saved.clearance.staff[0].verdict, 'sign');
+  card = c.clearanceResultCard();
+  assert.match(card, /CLEARED/);
+  assert.doesNotMatch(card, /data-act="clr-pn-open"/);
+  const slip = c.clearancePrintHtml();
+  assert.match(slip, /CLEARED/);
+  assert.match(slip, /Excluded items \(PEO consideration\)/);
+  assert.match(slip, /Under RPMO consideration/);
+
+  // Restore reverses back to NOT CLEARED
+  c.clearanceSetItemExcluded(k2, false);
+  assert.equal(saved.clearance.staff[0].verdict, 'do-not-sign');
+});

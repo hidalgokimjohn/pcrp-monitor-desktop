@@ -644,11 +644,23 @@ test('Community Volunteer checklist: barangays as rows, Stage 1 committees as co
  assert.match(c.profileCvRuleText(brest,'chair'),/no Chairperson required, SM1 paras 19/);
  const s2b=c.profileCvBodies(2);
  assert.deepEqual(plain(s2b.filter(x=>x.minMembers!==3).map(x=>x.id)),['CSPMC','BOOKKEEPER'],'SM1 para. 43: each sub-committee has at least three CVs; the CSPMC needs only its Chairperson');
- assert.equal(s2b.find(x=>x.id==='CSPMC').chairOnly,true);
+ const cspmcBody=s2b.find(x=>x.id==='CSPMC');
+ assert.equal(cspmcBody.chairOnly,true);assert.equal(cspmcBody.chairRequired,true);assert.equal(cspmcBody.minMembers,0);
+ assert.equal(c.profileCvRoleCss(cspmcBody,{members:1,chairs:1,others:0,memberRole:0,css:'ok'},'chair'),'ok');
+ assert.equal(c.profileCvRoleCss(cspmcBody,{members:1,chairs:1,others:0,memberRole:0,css:'ok'},'member'),'na');
  const ppsc=s2b.find(x=>x.id==='PPSC');
  assert.equal(c.profileCvRoleCss(ppsc,{members:2,chairs:1,others:1,memberRole:1,css:'review'},'member'),'review');
  assert.equal(c.profileCvRoleCss(ppsc,{members:3,chairs:1,others:2,memberRole:2,css:'ok'},'member'),'ok');
  const s2=c.profileCvData(m,2);assert.ok(s2.bodies.some(x=>x.id==='CMSC'&&x.minMembers===3));assert.equal(s2.lines[0].cells.every(x=>x.css!=='ok'),true);assert.equal(s2.lines[0].total,0,'Stage 1 volunteers are not Stage 2 CVs');
+ // Stage 2 Volunteer checklist table & export omit the Member column for Chairperson-only CSPMC.
+ c.PROFILE_STATE.stage=2;
+ const s2Html=c.profileCvMapHtml(m);
+ assert.match(s2Html,/colspan="1"[^>]*><span class="pcv-colname">CSPMC<\/span>/);
+ assert.equal((s2Html.match(/>Chairperson<\/th>/g)||[]).length,9);
+ assert.equal((s2Html.match(/>Member<\/th>/g)||[]).length,8);
+ const s2Rows=c.profileCvExportRows(m);
+ assert.ok(s2Rows[0].includes('CSPMC Chairperson'));assert.ok(!s2Rows[0].includes('CSPMC Member'));
+ c.PROFILE_STATE.stage=1;
 });
 test('Community Volunteer checklist reads as not assessed before the Volunteer List is imported',()=>{
  const c=context(),m=load(c);c.esc=v=>String(v??'');c.attr=c.esc;
@@ -826,4 +838,23 @@ test('multi-stage print Overall weights each stage by activity targets so Stage 
  assert.ok(Math.abs(mm.region.overall.rate-regExpected)<1e-9,'region Overall matches target-weighted average of stage Overalls');
  const html=c.profileDirMatrixReportHtml({paper:'a4',orient:'landscape',margin:'normal',scale:100,stages:'started',layout:'compact'});
  assert.match(html,/Weighted average of Stages 1–2 overall rates by activity targets/);
+});
+test('percentages never round up to 100% while any item is still lacking',()=>{
+ const c=context();
+ // Santa Monica case: 79/79 enc, 79/79 att, 23/23 cv, 264/268 movs -> 99.6269% Overall
+ const almost=(1+1+1+264/268)/4;
+ assert.equal(c.profilePctInt(almost),99);
+ assert.equal(c.profilePctInt(0.9999),99);
+ assert.equal(c.profilePctInt(1),100);
+ assert.equal(c.profilePctInt(1-1e-12),100);
+ assert.equal(c.profilePct(267,268),'99%');
+ assert.equal(c.profilePct(268,268),'100%');
+ assert.equal(c.profilePct1(almost),99.6);
+ assert.equal(c.profilePct1(0.9999),99.9);
+ assert.equal(c.profilePct1(1),100);
+ assert.equal(c.profileDirMatrixText({rate:almost,assessed:true},'pct'),'99%');
+ assert.equal(c.profileDirMatrixCss({rate:almost,assessed:true}),'pdm-mid');
+ assert.equal(c.profileDirMatrixText({v:267,t:268,assessed:true},'pct'),'99%');
+ assert.equal(c.profileDirMatrixText({rate:1,assessed:true},'pct'),'100%');
+ assert.equal(c.profileDirMatrixCss({rate:1,assessed:true}),'pdm-ok');
 });
