@@ -29,11 +29,21 @@ S.changelogSearch = '';
 
 var CHANGELOG_DATA = [
   {
-    version: '2.24.0',
+    version: '2.24.1',
     date: 'December 17, 2026',
     tag: 'Latest Release',
     tagColor: 'bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-700',
     spotlight: true,
+    items: [
+      { type: 'fix', label: 'Chart readout percentages', text: 'The Trends chart readout and the By municipality list rounded percentages while the figures above them cut them, so the same figure could read 24.1% in the chart and 24.0% in the tile. Both now cut, as everywhere else in the app.' }
+    ]
+  },
+  {
+    version: '2.24.0',
+    date: 'December 17, 2026',
+    tag: 'Previous Release',
+    tagColor: 'bg-slate-100 text-slate-800 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+    spotlight: false,
     items: [
       { type: 'feature', label: 'By municipality chart', text: 'A new By municipality tab in Trends draws one line per municipality for Fully complete, Overall progress, MOVs ready, With attendees, MOV backlog or HH quorum, with the whole area as a dashed line. Every line is grey; pin up to eight municipalities, by their line or their name in the ranked list, to draw them in colour. A pin keeps its colour when you change the measure or the province.' },
       { type: 'feature', label: 'Province filter', text: 'Trends has a Province filter. The figures, the pace, every chart, the municipality table, its CSV and Submission Freshness then cover only that province.' },

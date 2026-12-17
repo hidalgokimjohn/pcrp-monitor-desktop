@@ -249,7 +249,8 @@ function trendsSvgLineChart(seriesList, labels, opts) {
 var TRENDS_CHARTS = {};
 var TRENDS_CHART_SEQ = 0;
 
-function trendsPctText(v) { return (Math.round(v * 1000) / 10).toFixed(1) + '%'; }
+// The app's own pct(): it cuts rather than rounds, so the readout agrees with the tiles above it.
+function trendsPctText(v) { return pct(v); }
 
 /**
  * The hover readout at one date: every line of a normal chart; on By municipality, the pinned ones and the
