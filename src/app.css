@@ -5071,8 +5071,8 @@ dialog.sync-dialog::backdrop { background:rgba(17, 21, 28, 0.56); }
    Eight categorical line colours in a fixed order, a separate step for each theme, checked for
    colour-blind separation against each surface. The light steps under 3:1 contrast are relieved
    by the readout and the named pins below the chart. */
-:root { --trd-s1:#257de0; --trd-s2:#f47230; --trd-s3:#00b894; --trd-s4:#f2a600; --trd-s5:#ee7fac; --trd-s6:#008a17; --trd-s7:#6a4ce2; --trd-s8:#ec4647; --trd-muted:#c3c8d0; }
-html.dark, [data-theme="dark"] { --trd-s1:#338ced; --trd-s2:#e76624; --trd-s3:#00a888; --trd-s4:#d28e05; --trd-s5:#e24d8b; --trd-s6:#0aac23; --trd-s7:#9887ef; --trd-s8:#eb6263; --trd-muted:#3b4556; }
+:root { --trd-s1:#257de0; --trd-s2:#f47230; --trd-s3:#00b894; --trd-s4:#f2a600; --trd-s5:#ee7fac; --trd-s6:#008a17; --trd-s7:#6a4ce2; --trd-s8:#ec4647; --trd-muted:#c3c8d0; --trd-bar:#9aa8bb; }
+html.dark, [data-theme="dark"] { --trd-s1:#338ced; --trd-s2:#e76624; --trd-s3:#00a888; --trd-s4:#d28e05; --trd-s5:#e24d8b; --trd-s6:#0aac23; --trd-s7:#9887ef; --trd-s8:#eb6263; --trd-muted:#3b4556; --trd-bar:#5b6880; }
 .trd-chart { position:relative; outline:none; }
 .trd-chart:focus-visible { box-shadow:0 0 0 2px var(--accent); border-radius:4px; }
 .trd-chart svg { touch-action:pan-y; }
@@ -5090,10 +5090,7 @@ html.dark, [data-theme="dark"] { --trd-s1:#338ced; --trd-s2:#e76624; --trd-s3:#0
 .trd-tip-row.more span { white-space:normal; color:var(--ink-3); }
 .trd-mline { cursor:pointer; }
 .trd-mline .trd-line { transition:opacity .12s; }
-.trd-chart.has-hot .trd-mline.trd-muted:not(.hot) .trd-line, .trd-chart.has-hot .trd-mline.trd-muted:not(.hot) circle { opacity:.35; }
 .trd-chart.has-hot .trd-mline.trd-pinned:not(.hot) .trd-line { opacity:.7; }
-.trd-chart.has-hot .trd-mline.hot.trd-muted .trd-line { stroke:var(--ink-2, #2b3340); stroke-width:2.2; }
-.trd-chart.has-hot .trd-mline.hot.trd-muted circle { fill:var(--ink-2, #2b3340); }
 .trd-cmp-bar { display:flex; align-items:center; gap:10px; flex-wrap:wrap; margin-bottom:12px; }
 .trd-cmp-label { font:600 11px var(--font-mono); letter-spacing:.06em; text-transform:uppercase; color:var(--ink-3); }
 .trd-cmp-legend { margin-top:10px; border-top:1px solid var(--rule); padding-top:10px; }
@@ -5110,6 +5107,50 @@ html.dark, [data-theme="dark"] { --trd-s1:#338ced; --trd-s2:#e76624; --trd-s3:#0
 .trd-pin i { display:block; width:12px; height:3px; background:var(--trd-muted); }
 .trd-pin b { font-weight:600; font-variant-numeric:tabular-nums; }
 .trd-pin-rank { color:var(--ink-3); font-size:11px; font-variant-numeric:tabular-nums; text-align:right; }
+/* By municipality, Ranking: one row per municipality. Bars are grey; a pinned municipality's bar takes its pin colour. */
+.trd-cmp-view { margin-left:8px; }
+.trd-cmp-empty { margin:4px 0 12px; }
+.trd-rank-key { display:flex; flex-wrap:wrap; gap:6px 18px; align-items:center; font-size:12px; color:var(--ink-3); margin-bottom:8px; }
+.trd-rank-key span { display:inline-flex; align-items:center; gap:6px; }
+.trd-rank-key i { display:inline-block; }
+.trd-rank-key .k-bar { width:16px; height:8px; border-radius:0 3px 3px 0; background:var(--trd-bar); }
+.trd-rank-key .k-start { width:9px; height:9px; border-radius:50%; border:2px solid var(--ink-2, #2b3340); background:var(--paper, #fff); box-sizing:border-box; }
+.trd-rank-key .k-ref { height:12px; border-left:2px dashed var(--ink-2, #2b3340); }
+.trd-rank-key .link { background:none; border:0; padding:0; margin-left:6px; color:var(--accent); cursor:pointer; font:inherit; text-decoration:underline; }
+.trd-rank { position:relative; }
+.trd-rank-row { display:grid; grid-template-columns:22px 20px minmax(110px, 190px) 1fr 62px 92px; align-items:center; column-gap:8px; min-height:24px; }
+.trd-rank-row[data-i] { border-radius:4px; }
+.trd-rank-row.hot { background:var(--paper-3, rgba(0,0,0,.04)); }
+.trd-rank-head { min-height:0; padding-bottom:4px; margin-bottom:2px; border-bottom:1px solid var(--rule); font:600 10.5px var(--font-mono); letter-spacing:.05em; text-transform:uppercase; color:var(--ink-3); }
+.trd-rank-head .trd-rank-name { font:inherit; color:inherit; }
+.trd-rank-n { font-size:11px; color:var(--ink-3); text-align:right; font-variant-numeric:tabular-nums; }
+.trd-rank-pin { width:18px; height:18px; padding:0; display:grid; place-items:center; border:0; background:none; cursor:pointer; }
+.trd-rank-pin i { display:block; width:11px; height:11px; border:1.5px solid var(--ink-3); border-radius:2px; box-sizing:border-box; }
+.trd-rank-pin:hover:not([disabled]) i { border-color:var(--accent); }
+.trd-rank-pin[disabled] { cursor:not-allowed; opacity:.4; }
+.trd-rank-pin:focus-visible, .trd-rank-name:focus-visible { outline:2px solid var(--accent); outline-offset:1px; border-radius:3px; }
+.trd-rank-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; padding:0; border:0; background:none; font:12.5px var(--font-sans); color:var(--ink-2, inherit); cursor:pointer; }
+.trd-rank-name:hover { color:var(--accent); text-decoration:underline; }
+.trd-rank-row.on .trd-rank-name { font-weight:700; color:var(--ink, inherit); }
+.trd-rank-track { position:relative; align-self:stretch; background:linear-gradient(to right, var(--rule) 1px, transparent 1px) 0 0 / 25% 100% repeat-x; }
+.trd-rank-bar { position:absolute; left:0; top:50%; height:12px; margin-top:-6px; border-radius:0 3px 3px 0; background:var(--trd-bar); min-width:1px; }
+.trd-rank-start { position:absolute; top:50%; width:9px; height:9px; margin:-4.5px 0 0 -4.5px; border-radius:50%; border:2px solid var(--ink-2, #2b3340); background:var(--paper, #fff); box-sizing:border-box; z-index:1; }
+.trd-rank-ref { position:absolute; top:0; bottom:0; border-left:2px dashed var(--ink-2, #2b3340); opacity:.55; }
+.trd-rank-scale { position:relative; height:12px; }
+.trd-rank-scale span { position:absolute; transform:translateX(-50%); white-space:nowrap; }
+.trd-rank-scale span.start { transform:none; }
+.trd-rank-scale span.end { transform:translateX(-100%); }
+.trd-rank-val { text-align:right; font-weight:600; font-size:12.5px; font-variant-numeric:tabular-nums; }
+.trd-rank-head .trd-rank-val, .trd-rank-head .trd-rank-chg { font-weight:600; font-size:10.5px; }
+.trd-rank-chg { font-size:12px; white-space:nowrap; }
+.trd-rank .trd-tip { min-width:200px; }
+.trd-tip-plain { grid-template-columns:1fr auto; }
+@media (max-width: 720px) {
+  .trd-rank-row { grid-template-columns:18px minmax(84px, 120px) 1fr 52px; }
+  .trd-rank-n, .trd-rank-chg { display:none; }
+  .trd-rank-scale span:not(.start):not(.end) { display:none; }
+  .trd-cmp-view { margin-left:0; }
+}
 /* Lost since the last pull (lost.js) */
 .lost-card { margin:12px 0; }
 .lost-card > summary { display:flex; align-items:center; gap:10px; flex-wrap:wrap; cursor:pointer; list-style:none; }

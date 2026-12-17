@@ -651,7 +651,9 @@ test('Trends: the Province filter scopes the page, and By municipality draws one
   c.renderTrends();
   const html = root.innerHTML;
   assert.match(html, /data-act="trd-tab" data-v="munis"/);
-  assert.equal((html.match(/class="trd-mline trd-muted"/g) || []).length, 3);
+  assert.equal((html.match(/class="trd-rank-row" role="listitem"/g) || []).length, 3, 'Ranking: one row per municipality');
+  assert.match(html, /class="trd-rank-start"/, 'a hollow dot marks the first pull');
+  assert.match(html, /data-act="trd-rank-open"/);
   assert.match(html, /Caraga Region, all in view/);
   assert.match(html, /Loreto \(South\)[\s\S]*Alpha[\s\S]*Loreto \(North\)/, 'a repeated name carries its province, ranked by the latest figure');
   assert.match(html, /data-act="trd-muni" disabled/);
@@ -663,7 +665,9 @@ test('Trends: the Province filter scopes the page, and By municipality draws one
   assert.equal(c.TRENDS_UI.pinSlot['South|Loreto'], 1, 'the survivor keeps its colour');
   c.trendsPinToggle('North|Loreto');
   assert.equal(c.TRENDS_UI.pinSlot['North|Loreto'], 0, 'a new pin takes the first free colour');
+  c.TRENDS_UI.cmpView = 'lines';
   c.renderTrends();
+  assert.equal((root.innerHTML.match(/class="trd-mline/g) || []).length, 2, 'Over time draws the pinned municipalities only');
   assert.match(root.innerHTML, /class="trd-mline trd-pinned" data-k="North\|Loreto"[^>]*>[\s\S]*?stroke="var\(--trd-s1\)"/);
   assert.match(root.innerHTML, /<text[^>]*>Loreto \(North\)<\/text>/, 'up to four pinned lines are named at their ends');
   c.TRENDS_UI.cmpMetric = 'backlog';
@@ -680,5 +684,5 @@ test('Trends: the Province filter scopes the page, and By municipality draws one
   assert.deepEqual(rows, ['Two 50.0%', 'One 20.0%', 'Area 40.0%']);
   const all = Array.from(c.trendsTipRows(chart, 0, '')).map(r => r.label);
   assert.deepEqual(all, ['Two', 'Area']);
-  c.TRENDS_UI.metric = 'progress'; c.TRENDS_UI.pins = []; c.TRENDS_UI.pinSlot = {}; c.TRENDS_UI.cmpMetric = 'fully';
+  c.TRENDS_UI.metric = 'progress'; c.TRENDS_UI.pins = []; c.TRENDS_UI.pinSlot = {}; c.TRENDS_UI.cmpMetric = 'fully'; c.TRENDS_UI.cmpView = 'rank';
 });

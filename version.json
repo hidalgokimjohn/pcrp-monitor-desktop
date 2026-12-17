@@ -1,12 +1,13 @@
 {
-  "version": "2.24.1",
+  "version": "2.25.0",
   "releaseDate": "2026-12-17",
-  "title": "Caraga PCRP Progress Tracker Tool v2.24.1",
+  "title": "Caraga PCRP Progress Tracker Tool v2.25.0",
   "minAppVersion": "2.0.0",
   "downloadUrl": "https://raw.githubusercontent.com/hidalgokimjohn/pcrp-monitor-desktop/main/dist/PCRP%20Encoding%20and%20Data%20Quality%20Assessment%20Tool.html",
   "releaseUrl": "https://github.com/hidalgokimjohn/pcrp-monitor-desktop",
-  "fileSize": "2095 KB",
+  "fileSize": "2108 KB",
   "notes": [
+    "2.25.0: By municipality in Trends is a ranked chart, one row per municipality with how far it moved; Over time draws only the pinned municipalities",
     "2.24.1: the Trends chart readout cuts percentages the same way as the figures above it, so both show the same number",
     "2.24.0: Trends has a Province filter, a By municipality chart with up to eight pinned municipalities in colour, and a readout of every figure when you point at a chart",
     "2.23.0: Trends shows the pace and projected finish, a Breakdown of what holds Fully complete back, notes where data changes caused a jump, a Stalled filter, and the real Open DQA count",
