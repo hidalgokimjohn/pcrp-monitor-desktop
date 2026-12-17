@@ -1,10 +1,14 @@
-# Caraga PCRP Progress Tracker Tool (v2.25.0)
+# Caraga PCRP Progress Tracker Tool (v2.26.0)
 
 **KALAHI-CIDSS PCRP · Caraga Region Offline Field Console**
 
 One offline file, `dist/PCRP Encoding and Data Quality Assessment Tool.html`, that displays the Encoding Monitor's analytics, compliance scorecards, and findings for KCIS exports you drop into it. Double-click it to open it in Microsoft Edge, Google Chrome, or any modern browser; it requires zero internet and no installation. Files are processed entirely in-memory on the computer and never uploaded to any remote server.
 
 ---
+
+## What's New in v2.26.0
+
+- 🖼️ **Save a Trends chart as a picture:** every chart in Trends has **Save as image**. It makes one PNG of the chart on screen with a heading naming the chart, the area and the pulls it covers, its key and data-change notes, and the source line. Copy it and paste it into Messenger, Viber or Teams, or save and attach it. The picture is always in the light theme.
 
 ## What's New in v2.25.0
 

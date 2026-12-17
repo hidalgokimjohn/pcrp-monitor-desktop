@@ -686,3 +686,20 @@ test('Trends: the Province filter scopes the page, and By municipality draws one
   assert.deepEqual(all, ['Two', 'Area']);
   c.TRENDS_UI.metric = 'progress'; c.TRENDS_UI.pins = []; c.TRENDS_UI.pinSlot = {}; c.TRENDS_UI.cmpMetric = 'fully'; c.TRENDS_UI.cmpView = 'rank';
 });
+
+test('Trends: every chart has Save as image, titled for what it shows and where', () => {
+  const root = { innerHTML: '' };
+  const c = makeContext({ $: id => id === 'trends-body' ? root : null, profileChip: () => '' });
+  c.SYNC_STATE.configured = true;
+  c.SYNC_STATE.trends = { stage: 1, cutoffOnly: false, freshness: [], points: [{ muni_key: 'North|Alpha', province: 'North', municipality: 'Alpha', pull_date: '2026-12-14', expected_slots: 10, fully_complete_slots: 2 }] };
+  c.renderTrends();
+  assert.match(root.innerHTML, /data-act="trd-shot"[^>]*>.*Save as image/);
+  assert.deepEqual({ ...c.trendsShotTitle() }, { title: 'Compliance progress', scope: 'Caraga Region' });
+  c.TRENDS_UI.metric = 'munis'; c.TRENDS_UI.prov = 'North'; c.TRENDS_UI.cmpMetric = 'movReady';
+  assert.deepEqual({ ...c.trendsShotTitle() }, { title: 'MOVs ready by municipality', scope: 'North' });
+  c.TRENDS_UI.cmpView = 'lines';
+  assert.equal(c.trendsShotTitle().title, 'MOVs ready over time, pinned municipalities');
+  c.TRENDS_UI.metric = 'kpi'; c.TRENDS_UI.muni = 'North|Alpha';
+  assert.deepEqual({ ...c.trendsShotTitle() }, { title: 'SM7 KPIs', scope: 'Alpha, North' });
+  Object.assign(c.TRENDS_UI, { metric: 'progress', muni: '', prov: '', cmpMetric: 'fully', cmpView: 'rank' });
+});

@@ -29,11 +29,21 @@ S.changelogSearch = '';
 
 var CHANGELOG_DATA = [
   {
-    version: '2.25.0',
+    version: '2.26.0',
     date: 'December 17, 2026',
     tag: 'Latest Release',
     tagColor: 'bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-700',
     spotlight: true,
+    items: [
+      { type: 'feature', label: 'Save a Trends chart as a picture', text: 'Every chart in Trends has Save as image. It makes one PNG of the chart on screen, with a heading naming the chart, the area and the pulls it covers, its key and data-change notes, and the source line, ready to copy into Messenger, Viber or Teams, or to save and attach. Buttons and how-to lines are left out, and the picture is always in the light theme.' }
+    ]
+  },
+  {
+    version: '2.25.0',
+    date: 'December 17, 2026',
+    tag: 'Previous Release',
+    tagColor: 'bg-slate-100 text-slate-800 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+    spotlight: false,
     items: [
       { type: 'enhancement', label: 'By municipality ranking', text: 'The By municipality tab in Trends opens on a ranking: one row per municipality, highest first, with a bar for the latest figure, a hollow dot where it stood at the first pull in view, and the change beside it, so a municipality that did not move stands out. A dashed line marks the whole area. Point at a row to read it on every pull date, or select a name to open it on the Compliance chart.' },
       { type: 'enhancement', label: 'Over time shows pinned municipalities only', text: 'The Over time view draws only the municipalities you pin (up to eight, each in its own colour) against the area, instead of a grey line for every municipality, which was hard to read with only a few pulls.' }

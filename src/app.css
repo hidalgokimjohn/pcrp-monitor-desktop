@@ -5151,6 +5151,18 @@ html.dark, [data-theme="dark"] { --trd-s1:#338ced; --trd-s2:#e76624; --trd-s3:#0
   .trd-rank-scale span:not(.start):not(.end) { display:none; }
   .trd-cmp-view { margin-left:0; }
 }
+/* Trends chart: Save as image (trendsSaveImage), and the picture it makes */
+.trd-chart-tools { display:flex; justify-content:flex-end; margin:-6px 0 6px; }
+.trd-chart-tools .bgv-btn { font-size:12px; padding:5px 10px; }
+.trd-chart-tools svg { width:14px; height:14px; }
+.trd-shot-body { font-family:var(--font-sans); color:var(--ink, #111827); }
+.trd-shot-head { margin-bottom:14px; padding-bottom:10px; border-bottom:2px solid var(--ink, #111827); }
+.trd-shot-eyebrow { font:600 11px var(--font-mono); letter-spacing:.06em; text-transform:uppercase; color:var(--ink-3); }
+.trd-shot-head h2 { margin:4px 0 2px; font:700 22px var(--font-display, var(--font-sans)); }
+.trd-shot-sub { font-size:13px; color:var(--ink-2, #374151); }
+.trd-shot-foot { margin-top:14px; padding-top:8px; border-top:1px solid var(--rule); font-size:11px; color:var(--ink-3); }
+.trd-shot .trd-rank-pin:not(.on) i { visibility:hidden; }
+.trd-shot .trd-rank-name { text-decoration:none; }
 /* Lost since the last pull (lost.js) */
 .lost-card { margin:12px 0; }
 .lost-card > summary { display:flex; align-items:center; gap:10px; flex-wrap:wrap; cursor:pointer; list-style:none; }

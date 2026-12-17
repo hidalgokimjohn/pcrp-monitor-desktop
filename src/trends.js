@@ -558,7 +558,7 @@ function trendsRankView(model, scopeName) {
     '<span><i class="k-bar"></i>' + esc(trendsShortDate(last, true)) + '</span>' +
     (first !== last ? '<span><i class="k-start"></i>' + esc(trendsShortDate(first, true)) + ', first pull in view</span>' : '') +
     (refLeft ? '<span><i class="k-ref"></i>' + esc(scopeName) + ', all in view: ' + fmt(model.ref) + '</span>' : '') +
-    (u.pins.length ? '<span>' + n(u.pins.length) + ' of ' + TRENDS_PIN_MAX + ' pinned <button type="button" class="link" data-act="trd-pin-clear">Unpin all</button></span>' : '') +
+    (u.pins.length ? '<span class="trd-pin-count">' + n(u.pins.length) + ' of ' + TRENDS_PIN_MAX + ' pinned <button type="button" class="link" data-act="trd-pin-clear">Unpin all</button></span>' : '') +
   '</div>';
   return key +
     '<div class="trd-rank" data-bars="' + id + '">' +
@@ -567,7 +567,7 @@ function trendsRankView(model, scopeName) {
       '<div role="list" aria-label="' + attr(m.label + ' by municipality, ' + scopeName + ', highest first') + '">' + rows + '</div>' +
       '<div class="trd-tip" hidden></div>' +
     '</div>' +
-    '<p class="tiny muted trd-cover">' + (m.id === 'backlog' ? 'Largest backlog first; a fall is progress. ' : 'Highest first. ') +
+    '<p class="tiny muted trd-cover trd-hint">' + (m.id === 'backlog' ? 'Largest backlog first; a fall is progress. ' : 'Highest first. ') +
       'Point at a row to read it on every pull date. Select a name to open it on the Compliance chart, or the square beside it to pin it (up to ' + TRENDS_PIN_MAX + ') and compare pinned municipalities in Over time.</p>';
 }
 
@@ -1058,7 +1058,9 @@ function renderTrends() {
 
   var mp = trendsMuniProgress(points);
   root.innerHTML = header + controls + kpiStrip + paceCard +
-    '<div class="card" id="trd-chart" style="margin-bottom:16px">' + chartHtml + coverNote + notesHtml + '</div>' +
+    '<div class="card" id="trd-chart" style="margin-bottom:16px">' +
+      '<div class="trd-chart-tools"><button type="button" class="bgv-btn bgv-btn-subtle" data-act="trd-shot" title="Save this chart as a PNG picture, to send on Messenger, Viber or any chat">' + icon('image') + ' <span>Save as image</span></button></div>' +
+      chartHtml + coverNote + notesHtml + '</div>' +
     (mp.rows.length ? trendsMpView(mp) : '') +
     '<div class="card"><div class="bgv-section-head"><h3>Submission Freshness</h3><span class="bgv-section-meta">' + freshness.length + ' published municipalities</span></div>' +
       '<table class="grid"><thead><tr><th>Municipality</th><th>Latest KCIS Pull</th><th>Freshness</th><th>Source</th><th>Published By</th></tr></thead><tbody>' +
@@ -1069,11 +1071,57 @@ function renderTrends() {
   trendsBindBars(root);
 }
 
+/** What the chart on screen shows, for the picture's heading and file name: {title, scope}. */
+function trendsShotTitle() {
+  var u = TRENDS_UI, m = trendsCmpMetric();
+  var titles = { progress: 'Compliance progress', parts: 'The four parts of a complete activity', burndown: 'Compliance burn-down', kpi: 'SM7 KPIs' };
+  var title = u.metric === 'munis' ? (u.cmpView === 'lines' ? m.label + ' over time, pinned municipalities' : m.label + ' by municipality') : (titles[u.metric] || 'Progress trends');
+  var scope = u.metric !== 'munis' && u.muni ? String(u.muni).split('|').reverse().join(', ') : u.prov || 'Caraga Region';
+  return { title: title, scope: scope };
+}
+
+/**
+ * The chart card as one PNG picture, through the report picture maker (profile-print.js): a heading with what it
+ * shows, the area and the pulls it covers, the chart, its key and data notes, and the source. Controls, the hover
+ * readout and the how-to lines are left out. Always drawn in the light theme, for chats and slides.
+ */
+function trendsSaveImage() {
+  var card = $('trd-chart'), td = typeof SYNC_STATE !== 'undefined' ? SYNC_STATE.trends : null;
+  if (!card || !td) return;
+  if (typeof reportImageDialog !== 'function' || typeof reportImages !== 'function') { if (typeof toast === 'function') toast('This build cannot make pictures.'); return; }
+  var t = trendsShotTitle(), stage = typeof STATE !== 'undefined' ? (STATE.stage || 1) : 1;
+  var pts = trendsScopePoints(td.points);
+  if (TRENDS_UI.metric !== 'munis' && TRENDS_UI.muni) pts = pts.filter(function (p) { return p.muni_key === TRENDS_UI.muni; });
+  var days = pts.map(trendsDay).filter(Boolean).sort();
+  var span = days.length ? (days[0] === days[days.length - 1] ? trendsShortDate(days[0], true) : trendsShortDate(days[0]) + ' to ' + trendsShortDate(days[days.length - 1], true)) : '';
+  var name = 'PCRP Stage ' + stage + ' ' + t.title + ' - ' + t.scope + (days.length ? ' ' + days[days.length - 1] : '');
+  reportImageDialog(t.title + ', ' + t.scope, function () {
+    var copy = card.cloneNode(true);
+    copy.removeAttribute('id');
+    Array.prototype.forEach.call(copy.querySelectorAll('.trd-chart-tools, .trd-tip, .trd-cmp-bar, .trd-cmp-legend, .trd-hint, .trd-note-off, .trd-guide, .trd-pin-count'), function (el) { el.remove(); });
+    // Notes that belong to other tabs are left out, and so is the heading when none is left.
+    Array.prototype.forEach.call(copy.querySelectorAll('.trd-notes'), function (el) { if (!el.querySelector('li')) el.remove(); });
+    Array.prototype.forEach.call(copy.querySelectorAll('.hot, .has-hot'), function (el) { el.classList.remove('hot'); el.classList.remove('has-hot'); });
+    var head = document.createElement('header');
+    head.className = 'trd-shot-head';
+    head.innerHTML = '<div class="trd-shot-eyebrow">KALAHI-CIDSS PCRP · Stage ' + stage + ' · Progress Trends</div>' +
+      '<h2>' + esc(t.title) + '</h2>' +
+      '<div class="trd-shot-sub">' + esc(t.scope) + (span ? ' · published KCIS pulls, ' + esc(span) : '') + (TRENDS_UI.cutoffOnly ? ' · official regional cut-offs only' : '') + '</div>';
+    var foot = document.createElement('footer');
+    foot.className = 'trd-shot-foot';
+    foot.textContent = 'Caraga PCRP Progress Tracker Tool' + (typeof APP_VERSION !== 'undefined' ? ' v' + APP_VERSION : '') + ' · saved ' + trendsShortDate(new Date().toISOString().slice(0, 10), true);
+    var body = [head].concat(Array.prototype.slice.call(copy.childNodes)).concat([foot]);
+    // One picture: about 1,040 px wide, and a page tall enough that it is never cut.
+    return reportImages({ title: name, geom: { w: 275, h: 3000, margin: [8, 8, 8, 8] }, sheetClass: 'trd-shot', articleClass: 'trd-shot-body', sheets: [body] });
+  });
+}
+
 registerActions('trends.js', {
   owns: ['trd-'],
   click: function (act, v) {
     if (act === 'trd-tab') { TRENDS_UI.metric = v; renderTrends(); }
     else if (act === 'trd-cmp-metric') { TRENDS_UI.cmpMetric = v; renderTrends(); }
+    else if (act === 'trd-shot') trendsSaveImage();
     else if (act === 'trd-cmp-view') { TRENDS_UI.cmpView = v === 'lines' ? 'lines' : 'rank'; renderTrends(); }
     else if (act === 'trd-rank-open') {
       TRENDS_UI.muni = v; TRENDS_UI.metric = 'progress'; renderTrends();
