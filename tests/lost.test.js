@@ -143,7 +143,7 @@ test('the lost count is published with each trend point and shown in Trends', ()
   const schema = fs.readFileSync(path.join(ROOT, 'db/schema.sql'), 'utf8'), trends = fs.readFileSync(path.join(ROOT, 'src/trends.js'), 'utf8');
   assert.match(sync, /lost_items: typeof lostReport === 'function' && lostReport\(\) \? lostItemsFor\(mKey, stage\)\.length : null/);
   assert.match(pub, /ALTER TABLE trend_points ADD COLUMN IF NOT EXISTS lost_items INTEGER/);
-  assert.match(pub, /clearance_not_cleared, lost_items\s*\) VALUES/);
+  assert.match(pub, /clearance_not_cleared, lost_items,\s*dqa_counted\s*\) VALUES/);
   assert.match(pub, /lost_items = EXCLUDED\.lost_items/);
   assert.match(schema, /ALTER TABLE trend_points ADD COLUMN IF NOT EXISTS lost_items INTEGER;/);
   assert.match(trends, /th\('lost', 'Lost', 'num'\)/);

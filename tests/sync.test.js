@@ -15,7 +15,18 @@ function makeContext(overrides = {}) {
     localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
     STATE: { page: 'trends', stage: 1, computed: true },
     LOADED: { activityTracker: { file: 'tracker.xlsx', rows: 120 }, movs: { file: 'movs.xlsx', rows: 80 } },
-    SNAP: { findings: [{ province: 'Agusan del Norte', municipality: 'Las Nieves' }] },
+    SNAP: { health: {} },
+    // The monitor's Fix list: one finding new since the previous pull, one still open, one resolved, one elsewhere.
+    apiFixList: () => ({
+      previous: '2026-12-10',
+      items: [
+        { province: 'Agusan del Norte', municipality: 'Las Nieves', status: 'new' },
+        { province: 'AGUSAN DEL NORTE', municipality: 'Las Nieves ', status: 'open' },
+        { province: 'Agusan del Norte', municipality: 'Jabonga', status: 'new' }
+      ],
+      resolved: [{ province: 'Agusan del Norte', municipality: 'Las Nieves', status: 'resolved' }]
+    }),
+    historyDates: () => ['2026-12-10', '2026-12-14'],
     APP_VERSION: '2.17.0',
     prefs: () => ({ evalDate: '2026-12-14' }),
     today: () => '2026-12-14',
@@ -74,7 +85,16 @@ test('syncBuildPublishBundle extracts compact PII-free municipal snapshots and s
   assert.equal(st1.fully_complete_slots, 1);
   assert.equal(st1.fully_complete_pct, 0.5);
   assert.equal(st1.mov_backlog, 1);
-  assert.equal(st1.dqa_open, 1);
+  // Open DQA comes from the Fix list (it used to read SNAP.findings, which never exists, so it was always 0).
+  assert.equal(st1.dqa_open, 2);
+  assert.equal(st1.dqa_new, 1);
+  assert.equal(st1.dqa_still_open, 1);
+  assert.equal(st1.dqa_resolved, 1);
+  assert.equal(st1.dqa_counted, true);
+  // No findings computed: published as not counted, never as a counted zero.
+  const none = makeContext({ SNAP: null }).syncBuildPublishBundle({}).municipalities[0].trends[0];
+  assert.equal(none.dqa_open, 0);
+  assert.equal(none.dqa_counted, null);
   assert.equal(st1.zero_att_past_3d, 1);
   assert.equal(st1.hh_brgys_assessed, 2);
   assert.equal(st1.hh_brgys_met, 1);
@@ -447,4 +467,148 @@ test('municipality progress ranks each municipality, with its change since its o
   const csv = c.trendsMpCsv(mp);
   assert.equal(csv.length, 2);
   assert.deepEqual(Array.from(csv[1]).slice(0, 8), ['Agusan del Norte', 'Tubay', '2026-12-16', '2026-12-14', '30.0', 6, 20, '10.0']);
+});
+
+test('trends pace: points a day over the recent pulls and the date it lands at that pace', () => {
+  const c = makeContext();
+  const pts = (vals, start) => vals.map((v, i) => ({ date: c.trendsIsoPlus(start || '2026-12-14', i), v }));
+  // Region, 14 to 16 Dec: 31.0% → 37.7% is 3.35 pts a day; 62.3 pts left is 19 days, so Jan 4.
+  const fp = c.trendsPace(pts([0.31, 0.351, 0.377]), 1);
+  assert.equal(fp.status, 'on');
+  assert.equal(fp.from, '2026-12-14');
+  assert.equal(fp.days, 2);
+  assert.ok(Math.abs(fp.perDay - 0.0335) < 1e-9);
+  assert.equal(fp.daysLeft, 19);
+  assert.equal(fp.finish, '2027-01-04');
+  // A backlog heads for zero: 2129 → 1931 is 99 a day, 1931 left is 20 days.
+  const bp = c.trendsPace(pts([2129, 2029, 1931]), 0);
+  assert.equal(bp.status, 'on');
+  assert.equal(bp.perDay, -99);
+  assert.equal(bp.finish, '2027-01-05');
+  assert.equal(c.trendsPace(pts([0.5, 0.5, 0.5]), 1).status, 'stalled');
+  assert.equal(c.trendsPace(pts([0.5, 0.4]), 1).status, 'away');
+  assert.equal(c.trendsPace(pts([0.4]), 1).status, 'one');
+  assert.equal(c.trendsPace(pts([0.9, 1]), 1).status, 'done');
+  assert.equal(c.trendsPace(pts([0, null]), 1).status, 'one', 'a missing value is not a pull');
+  // Only the last 14 days count: a fast start a month ago does not flatter today's pace.
+  const win = c.trendsPace([{ date: '2026-11-01', v: 0 }, { date: '2026-12-02', v: 0.5 }, { date: '2026-12-16', v: 0.52 }], 1);
+  assert.equal(win.from, '2026-12-02');
+  assert.equal(win.days, 14);
+  // Very slow: no date, said as over a year.
+  const slow = c.trendsPace(pts([0.1, 0.1001, 0.1006]), 1);
+  assert.equal(slow.status, 'on');
+  assert.equal(slow.finish, '');
+});
+
+test('trends: DQA not counted reads as not recorded, and data changes are flagged instead of passed off as progress', () => {
+  const c = makeContext();
+  const pt = (k, d, extra) => Object.assign({ muni_key: k, province: 'P', municipality: k.split('|')[1], pull_date: d, expected_slots: 10, encoded_slots: 9, attendee_slots: 8, team_slots: 9, mov_ready_slots: 4, fully_complete_slots: 4, mov_required: 50, mov_backlog: 20, dqa_open: 0, hh_brgys_assessed: 10, hh_brgys_met: 9 }, extra || {});
+  const points = [
+    pt('P|A', '2026-12-14', { mrest_formed: true, mrest_kpi110_met: false }), pt('P|B', '2026-12-14'), pt('P|C', '2026-12-14'),
+    pt('P|A', '2026-12-15', { mrest_formed: true, mrest_kpi110_met: false }), pt('P|B', '2026-12-15', { mrest_formed: true, mrest_kpi110_met: true }), pt('P|C', '2026-12-15', { mrest_formed: false, mrest_kpi110_met: true }),
+    pt('P|A', '2026-12-16', { mrest_formed: true, dqa_counted: true, dqa_open: 7 }), pt('P|B', '2026-12-16', { dqa_counted: true, dqa_open: 3 }), pt('P|C', '2026-12-16')
+  ];
+  const s = c.trendsAggregateByDate(points, '');
+  assert.equal(s[0].dqaOpen, null, 'never counted: not recorded, not zero');
+  assert.equal(s[2].dqaOpen, 10);
+  assert.equal(s[2].dqaMunis, 2);
+  assert.equal(s[0].mrestInKcis, 1);
+  assert.equal(s[1].mrestInKcis, 3);
+  assert.equal(s[1].mrestKpi110Pct, 2 / 3);
+  assert.equal(s[0].attendeesPct, 0.8);
+  assert.equal(s[0].teamsPct, 0.9);
+  const notes = c.trendsDataNotes(s, false);
+  const kpi = notes.find(x => x.tile === 'kpi110');
+  assert.equal(kpi.date, '2026-12-15');
+  assert.deepEqual(Array.from(kpi.tabs), ['kpi']);
+  assert.match(kpi.text, /MResT data covers 3 municipalities, up from 1 on Dec 14/);
+  assert.match(kpi.text, /not from field work/);
+  const dqa = notes.find(x => x.tile === 'dqa');
+  assert.equal(dqa.date, '2026-12-16');
+  // Small moves in coverage are not flagged; nothing else changed here.
+  assert.equal(notes.length, 3, notes.map(x => x.text).join(' | '));
+  assert.ok(notes.some(x => x.date === '2026-12-16' && x.tile === 'kpi110'), 'MResT coverage 3 to 2 is a change too');
+  assert.equal(c.trendsBigShift(100, 115), false);
+  assert.equal(c.trendsBigShift(0, 4), true);
+  // The four parts, largest shortfall first: MOVs here.
+  const gaps = c.trendsGaps(s[0]);
+  assert.equal(gaps[0].part.key, 'movReady');
+  assert.equal(gaps[0].missing, 18);
+  assert.ok(Math.abs(gaps[0].share - 0.6) < 1e-9);
+  const parts = c.trendsPartsView(s, s.map(x => x.pullDate), []);
+  assert.match(parts, /MOVs ready<\/b> is the largest gap: 18 of 30 activity targets \(60\.0%\) do not yet have every required MOV/);
+  assert.match(parts, /Fully complete/);
+  assert.match(parts, /stroke-dasharray="6 4"/);
+  // Markers sit on the chart at their dates.
+  const svg = c.trendsSvgLineChart([{ label: 'X', color: 'red', values: [0.1, 0.2, 0.3] }], ['2026-12-14', '2026-12-15', '2026-12-16'], { isPct: true, markers: [{ date: '2026-12-15', n: 2, title: 'MResT data added' }] });
+  assert.match(svg, /class="trd-marker"><title>Dec 15, 2026: MResT data added<\/title>/);
+  assert.match(svg, />2<\/text><\/g>/);
+});
+
+test('municipality progress flags stalled municipalities, the main gap and the finish at their pace', () => {
+  const c = makeContext();
+  const pt = (k, d, fully, movs, backlog) => ({ muni_key: k, province: 'P', municipality: k.split('|')[1], pull_date: d, expected_slots: 20, encoded_slots: 20, attendee_slots: 18, team_slots: 20, mov_ready_slots: movs, fully_complete_slots: fully, mov_backlog: backlog });
+  const mp = c.trendsMuniProgress([
+    pt('P|Flat', '2026-12-14', 5, 6, 30), pt('P|Flat', '2026-12-15', 5, 6, 30), pt('P|Flat', '2026-12-16', 5, 6, 30),
+    pt('P|Once', '2026-12-15', 5, 6, 30), pt('P|Once', '2026-12-16', 5, 6, 30),
+    pt('P|Up', '2026-12-14', 4, 6, 30), pt('P|Up', '2026-12-16', 8, 10, 20),
+    ...['2026-12-14', '2026-12-15', '2026-12-16'].map(d => Object.assign(pt('P|Done', d, 20, 20, 0), { attendee_slots: 20 }))
+  ]);
+  const row = k => mp.rows.find(r => r.key === k);
+  assert.equal(row('P|Flat').stalled, true);
+  assert.equal(row('P|Flat').stalledSince, '2026-12-14');
+  assert.equal(row('P|Flat').pace.status, 'stalled');
+  assert.equal(row('P|Once').stalled, false, 'one unchanged pull is not yet stalled');
+  assert.equal(row('P|Once').trend, 'flat');
+  assert.equal(row('P|Done').stalled, false, 'a finished municipality is not stalled');
+  assert.equal(row('P|Done').pace.status, 'done');
+  assert.equal(row('P|Done').gap, null);
+  assert.equal(row('P|Flat').gap.part.key, 'movReady');
+  assert.equal(row('P|Flat').gap.missing, 14);
+  // Up: 20% → 40% in 2 days is 10 pts a day, 60 pts left is 6 days.
+  assert.equal(row('P|Up').pace.finish, '2026-12-22');
+  assert.equal(c.trendsFinishText(row('P|Up')), 'Dec 22');
+  assert.equal(c.trendsFinishText(row('P|Flat')), 'No movement');
+  // The Stalled chip and sorting by finish: done first, then the soonest date, then no date.
+  assert.deepEqual(Array.from(c.trendsMpRows(mp.rows, '', 'stalled', '', -1), r => r.municipality), ['Flat']);
+  assert.deepEqual(Array.from(c.trendsMpRows(mp.rows, '', '', 'finish', 1), r => r.municipality), ['Done', 'Up', 'Flat', 'Once']);
+  c.profileChip = (act, v, label, count) => '<button data-act="' + act + '" data-v="' + v + '">' + label + ' ' + count + '</button>';
+  c.TRENDS_UI.mpFilter = '';
+  const html = c.trendsMpView(mp);
+  assert.match(html, />Stalled 1</);
+  assert.match(html, /No movement since Dec 14/);
+  assert.match(html, /<strong>Dec 22<\/strong><div class="tiny">in 6 days, 10\.0 pts a day/);
+  assert.match(html, /trd-gap-tag[^>]*><i style="background:var\(--warning\)"><\/i>MOVs</);
+  const csv = c.trendsMpCsv(mp);
+  assert.deepEqual(Array.from(csv[0]).slice(-5), ['Stalled since', 'Main gap', 'Main gap ready %', 'Pace (pts a day)', 'At this pace']);
+  const up = csv.find(r => r[1] === 'Up');
+  assert.deepEqual(Array.from(up).slice(-5), ['', 'MOVs ready', '50.0', '10.0', '2026-12-22']);
+});
+
+test('the Trends page shows the pace, the Breakdown tab, data-change notes and DQA as not recorded', () => {
+  const root = { innerHTML: '' };
+  const c = makeContext({ $: id => id === 'trends-body' ? root : null, profileChip: () => '' });
+  c.SYNC_STATE.configured = true;
+  const pt = (k, d, fully, extra) => Object.assign({ muni_key: k, province: 'P', municipality: k.split('|')[1], pull_date: d, expected_slots: 100, encoded_slots: 95, attendee_slots: 90, team_slots: 92, mov_ready_slots: 45, fully_complete_slots: fully, mov_required: 300, mov_backlog: 200 - fully, hh_brgys_assessed: 10, hh_brgys_met: 9 }, extra || {});
+  c.SYNC_STATE.trends = {
+    stage: 1, cutoffOnly: false, freshness: [],
+    points: [pt('P|A', '2026-12-14', 31), pt('P|B', '2026-12-14', 31, { mrest_formed: true, mrest_kpi110_met: false }),
+      pt('P|A', '2026-12-15', 35, { mrest_formed: true, mrest_kpi110_met: true }), pt('P|B', '2026-12-15', 35, { mrest_formed: true, mrest_kpi110_met: false })]
+  };
+  c.renderTrends();
+  assert.match(root.innerHTML, /Pace and projected finish/);
+  assert.match(root.innerHTML, /<b>Fully complete<\/b> rose 4\.0 points in 1 day \(Dec 14 to Dec 15\)/);
+  assert.match(root.innerHTML, /less than a week of pulls/);
+  assert.match(root.innerHTML, /Not recorded/);
+  assert.match(root.innerHTML, /data-act="trd-tab" data-v="parts"/);
+  assert.match(root.innerHTML, /Changes in the data, not in field work/);
+  assert.match(root.innerHTML, /Data changed Dec 15, see note 1/);
+  assert.match(root.innerHTML, /class="trd-note-off"/, 'a KPI note is listed but not marked on the Compliance chart');
+  c.TRENDS_UI.metric = 'parts';
+  c.renderTrends();
+  assert.match(root.innerHTML, /What holds Fully complete back, Dec 15, 2026/);
+  c.TRENDS_UI.metric = 'kpi';
+  c.renderTrends();
+  assert.match(root.innerHTML, /class="trd-marker"/);
+  c.TRENDS_UI.metric = 'progress';
 });

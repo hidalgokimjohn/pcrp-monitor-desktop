@@ -136,6 +136,8 @@ function syncComputeStageTrend(model, stage, mKey, extras) {
     dqa_new: extras.dqaNew || 0,
     dqa_still_open: extras.dqaStillOpen || 0,
     dqa_resolved: extras.dqaResolved || 0,
+    // True when the findings were counted; pulls published before v2.23.0 have none and read "not recorded".
+    dqa_counted: extras.dqaCounted === true ? true : null,
     zero_att_past_3d: zeroAttPast3d,
     hh_brgys_assessed: hhAssessed,
     hh_brgys_met: hhMet,
@@ -161,10 +163,40 @@ function syncComputeStageTrend(model, stage, mKey, extras) {
   };
 }
 
+function syncDqaKey(province, municipality) {
+  var k = typeof normKey === 'function' ? normKey : function (s) { return String(s || '').trim().toLowerCase(); };
+  return k(province) + '|' + k(municipality);
+}
+
+/**
+ * Open DQA findings per municipality, from the monitor's Fix list: open now, new since the previous
+ * pull, still open from it, and resolved since. Null when the findings were never computed, so a
+ * municipality is published as "not counted" rather than as zero. Worked out once per snapshot.
+ */
+var SYNC_DQA_CACHE = { snap: null, dates: '', byMuni: null };
+function syncDqaByMuni() {
+  if (typeof SNAP === 'undefined' || !SNAP || !SNAP.health || typeof apiFixList !== 'function') return null;
+  var dates = typeof historyDates === 'function' ? historyDates().join(',') : '';
+  if (SYNC_DQA_CACHE.snap === SNAP && SYNC_DQA_CACHE.dates === dates) return SYNC_DQA_CACHE.byMuni;
+  var res;
+  try { res = apiFixList(); } catch (e) { return null; }
+  if (!res) return null;
+  var by = {};
+  var slot = function (f) { var k = syncDqaKey(f.province, f.municipality); return by[k] || (by[k] = { open: 0, fresh: 0, still: 0, resolved: 0 }); };
+  (res.items || []).forEach(function (it) {
+    var s = slot(it); s.open++;
+    if (it.status === 'new') s.fresh++;
+    else if (res.previous) s.still++;
+  });
+  (res.resolved || []).forEach(function (it) { slot(it).resolved++; });
+  SYNC_DQA_CACHE = { snap: SNAP, dates: dates, byMuni: by };
+  return by;
+}
+
 function syncExtractMuniExtras(m) {
   var mKey = m.province + '|' + m.municipality;
   var out = {
-    dqaOpen: 0, dqaNew: 0, dqaStillOpen: 0, dqaResolved: 0,
+    dqaOpen: 0, dqaNew: 0, dqaStillOpen: 0, dqaResolved: 0, dqaCounted: null,
     mrestFormed: null, mrestKpi110Met: null, mrestWomenShare: null, mrestLeaderShare: null, mrestBlankSex: 0,
     brestFormedPct: null, cspmcCompliantPct: null,
     verifyPrecisionPct: null, verifyCoveragePct: null,
@@ -172,12 +204,12 @@ function syncExtractMuniExtras(m) {
     clearanceCleared: 0, clearanceNotCleared: 0
   };
 
-  // DQA findings from SNAP (if computed)
-  if (typeof SNAP !== 'undefined' && SNAP && Array.isArray(SNAP.findings)) {
-    var muniFindings = SNAP.findings.filter(function (f) {
-      return (f.province === m.province && f.municipality === m.municipality) || f.muniKey === mKey;
-    });
-    out.dqaOpen = muniFindings.length;
+  // DQA findings: the Fix list's own items, so the published count matches the DQA page.
+  var dqa = syncDqaByMuni();
+  if (dqa) {
+    var d = dqa[syncDqaKey(m.province, m.municipality)] || { open: 0, fresh: 0, still: 0, resolved: 0 };
+    out.dqaOpen = d.open; out.dqaNew = d.fresh; out.dqaStillOpen = d.still; out.dqaResolved = d.resolved;
+    out.dqaCounted = true;
   }
 
   // MResT & KPI 1.10

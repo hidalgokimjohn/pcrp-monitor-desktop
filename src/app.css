@@ -5035,6 +5035,38 @@ dialog.sync-dialog::backdrop { background:rgba(17, 21, 28, 0.56); }
 .trd-mp-on td { background:var(--accent-soft); }
 .trd-spark { display:block; }
 .trd-lost { color:var(--bad-text); font-weight:700; }
+/* Tiles: a short line under the figure (coverage, "not recorded", a data-change flag). */
+.sync-summary-grid .trd-tile-note { margin-top:4px; font-size:11px; line-height:1.35; color:var(--ink-3); }
+.sync-summary-grid .trd-tile-flag { color:var(--warn-text); font-weight:600; }
+.sync-summary-grid strong .trd-tile-na { display:inline; font-family:var(--font-body); font-size:16px; font-weight:600; letter-spacing:0; text-transform:none; color:var(--ink-3); }
+/* Pace and projected finish */
+.trd-pace { margin-bottom:16px; }
+.trd-pace ul { margin:0 0 8px; padding-left:18px; }
+.trd-pace li { margin:4px 0; line-height:1.5; }
+.trd-pace p { margin:0; }
+/* Breakdown: what holds Fully complete back */
+.trd-gaps { margin-top:14px; border-top:1px solid var(--rule); padding-top:12px; }
+.trd-gaps h4, .trd-notes h4 { margin:0 0 4px; font-size:13px; }
+.trd-gaps p { margin:0 0 8px; }
+.trd-gap-list { list-style:none; margin:0; padding:0; display:grid; gap:6px; }
+.trd-gap-list li { display:grid; grid-template-columns:130px 1fr 130px; align-items:center; gap:10px; font-size:12.5px; }
+.trd-gap-bar { height:10px; background:var(--paper-3, var(--bg-subtle)); }
+.trd-gap-bar i { display:block; height:100%; }
+.trd-gap-num { text-align:right; font-variant-numeric:tabular-nums; font-weight:600; }
+.trd-gap-num small { font-weight:400; color:var(--ink-3); }
+.trd-gap-tag { display:inline-flex; align-items:center; gap:6px; font-weight:600; white-space:nowrap; }
+.trd-gap-tag i { display:inline-block; width:8px; height:8px; }
+.trd-stalled { color:var(--warn-text); font-weight:600; max-width:120px; margin-left:auto; }
+/* Eleven columns: headings may take two lines rather than push the table off the side. */
+.trd-mp-table th, .trd-mp-table th .kpi-hh-sort { white-space:normal; vertical-align:bottom; }
+.trd-mp-table td .bgv-flag { margin-top:3px; }
+/* Data-change notes under the chart, numbered like the chart's markers */
+.trd-notes { margin-top:12px; border-top:1px solid var(--rule); padding-top:10px; }
+.trd-notes ol { margin:0; padding-left:22px; font-size:12.5px; line-height:1.5; }
+.trd-notes li { margin:3px 0; }
+.trd-notes li::marker { font-weight:700; }
+.trd-note-off { color:var(--ink-3); }
+@media (max-width: 640px) { .trd-gap-list li { grid-template-columns:96px 1fr 96px; } }
 /* Lost since the last pull (lost.js) */
 .lost-card { margin:12px 0; }
 .lost-card > summary { display:flex; align-items:center; gap:10px; flex-wrap:wrap; cursor:pointer; list-style:none; }

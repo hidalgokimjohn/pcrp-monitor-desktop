@@ -29,11 +29,25 @@ S.changelogSearch = '';
 
 var CHANGELOG_DATA = [
   {
-    version: '2.22.0',
+    version: '2.23.0',
     date: 'December 17, 2026',
     tag: 'Latest Release',
     tagColor: 'bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-700',
     spotlight: true,
+    items: [
+      { type: 'feature', label: 'Pace and projected finish', text: 'Trends shows how fast Fully complete and the MOV backlog are moving over the last two weeks of pulls, and when each would reach 100% or clear at that pace. The municipality table has an At this pace column with each municipality\'s own date. A projection assumes the recent pace holds; it is not a forecast of field work.' },
+      { type: 'feature', label: 'Breakdown tab', text: 'A new Breakdown tab in Trends charts the four parts of a complete activity (encoded, with attendees, volunteer teams, MOVs ready) and shows which one holds Fully complete back the most. Each municipality has a Main gap column naming the part to chase first.' },
+      { type: 'enhancement', label: 'Changes in the data, not in field work', text: 'When a jump comes from added data rather than field work, such as KPI 1.10 rising once MResT data covered more municipalities, the chart marks the date with a number and a note explains it. The affected top figure points to the note.' },
+      { type: 'enhancement', label: 'Stalled municipalities', text: 'A Stalled filter in the municipality table lists municipalities where nothing moved over the last two pulls or more, with the date since.' },
+      { type: 'fix', label: 'Open DQA findings', text: 'Published pulls now carry the real count of open DQA findings, the same as the Fix list, with new, still open and resolved. Before this release the count was always published as 0, so earlier pulls now show Not recorded instead of a false zero.' }
+    ]
+  },
+  {
+    version: '2.22.0',
+    date: 'December 17, 2026',
+    tag: 'Previous Release',
+    tagColor: 'bg-slate-100 text-slate-800 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+    spotlight: false,
     items: [
       { type: 'feature', label: 'Reports as pictures', text: 'Every print report can be saved as PNG pictures, one per page, to send on Messenger, Viber or any chat that takes images. Use Image in the print preview, or Save as image on the SFM memo and the DQA Audit Memo. Copy a page and paste it into the chat with Ctrl+V, or save all the pages. Pages end after the last row that fits, so no row is cut in half, and the pictures follow the paper, orientation, margins and scale you chose.' }
     ]

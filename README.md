@@ -1,10 +1,18 @@
-# Caraga PCRP Progress Tracker Tool (v2.22.0)
+# Caraga PCRP Progress Tracker Tool (v2.23.0)
 
 **KALAHI-CIDSS PCRP · Caraga Region Offline Field Console**
 
 One offline file, `dist/PCRP Encoding and Data Quality Assessment Tool.html`, that displays the Encoding Monitor's analytics, compliance scorecards, and findings for KCIS exports you drop into it. Double-click it to open it in Microsoft Edge, Google Chrome, or any modern browser; it requires zero internet and no installation. Files are processed entirely in-memory on the computer and never uploaded to any remote server.
 
 ---
+
+## What's New in v2.23.0
+
+- ⏱️ **Pace and projected finish in Trends:** how fast Fully complete and the MOV backlog moved over the last 14 days of pulls, and when each would reach 100% or clear at that pace. The municipality table adds an **At this pace** column.
+- **Breakdown tab:** the four parts of a complete activity (encoded, with attendees, volunteer teams, MOVs ready) over time, and which one holds Fully complete back. Each municipality gets a **Main gap** column.
+- **Changes in the data, not in field work:** numbered chart markers and notes where a jump comes from added data (MResT coverage, assemblies assessed, activity targets, required MOVs, newly published municipalities), so a jump such as KPI 1.10 going from 0% to 45% is not read as progress.
+- **Stalled filter:** municipalities where nothing moved over the last two pulls or more.
+- **Fix, Open DQA findings:** published pulls now carry the Fix list's count (open, new, still open, resolved). It was always published as 0; earlier pulls show Not recorded. Adds `trend_points.dqa_counted` (publishing adds the column itself; `db/schema.sql` has it too).
 
 ## What's New in v2.22.0
 

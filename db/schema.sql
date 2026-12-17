@@ -114,6 +114,8 @@ CREATE TABLE IF NOT EXISTS trend_points (
 
 -- Items in KCIS at the publisher's previous pull and gone from this one; NULL when they had no earlier pull to compare.
 ALTER TABLE trend_points ADD COLUMN IF NOT EXISTS lost_items INTEGER;
+-- TRUE when dqa_open/new/still_open/resolved were counted; NULL on pulls published before v2.23.0, whose 0 means "not recorded".
+ALTER TABLE trend_points ADD COLUMN IF NOT EXISTS dqa_counted BOOLEAN;
 
 CREATE INDEX IF NOT EXISTS idx_trends_stage_date ON trend_points (stage, pull_date ASC);
 CREATE INDEX IF NOT EXISTS idx_trends_cutoff ON trend_points (is_official_cutoff, stage, pull_date ASC);

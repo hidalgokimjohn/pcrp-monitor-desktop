@@ -41,7 +41,7 @@ function trendsAggregateByDate(points, muniFilter) {
     var g = {
       pullDate: d, munis: 0, fresh: 0, cutoff: false, sources: Object.create(null),
       expected: 0, encoded: 0, attendees: 0, teams: 0, movReady: 0, fully: 0,
-      movBacklog: 0, dqaOpen: 0, zeroAttPast3d: 0,
+      movBacklog: 0, movRequired: 0, dqaOpen: 0, dqaMunis: 0, zeroAttPast3d: 0,
       hhAssessed: 0, hhMet: 0, hhBelow: 0,
       mrestInKcis: 0, mrestFormed: 0, mrestKpi110: 0, mrestBlankSex: 0,
       sfmOpen: 0, sfmOverdue: 0
@@ -62,7 +62,9 @@ function trendsAggregateByDate(points, muniFilter) {
       g.movReady += Number(p.mov_ready_slots) || 0;
       g.fully += Number(p.fully_complete_slots) || 0;
       g.movBacklog += Number(p.mov_backlog) || 0;
-      g.dqaOpen += Number(p.dqa_open) || 0;
+      g.movRequired += Number(p.mov_required) || 0;
+      // Pulls published before v2.23.0 never counted DQA findings: their 0 means "not recorded".
+      if (p.dqa_counted === true) { g.dqaMunis++; g.dqaOpen += Number(p.dqa_open) || 0; }
       g.zeroAttPast3d += Number(p.zero_att_past_3d) || 0;
       g.hhAssessed += Number(p.hh_brgys_assessed) || 0;
       g.hhMet += Number(p.hh_brgys_met) || 0;
@@ -86,12 +88,19 @@ function trendsAggregateByDate(points, muniFilter) {
       fullyPct: g.expected ? g.fully / g.expected : null,
       overallPct: den4 ? (g.encoded + g.attendees + g.teams + g.movReady) / den4 : null,
       encodedPct: g.expected ? g.encoded / g.expected : null,
+      attendeesPct: g.expected ? g.attendees / g.expected : null,
+      teamsPct: g.expected ? g.teams / g.expected : null,
       movReadyPct: g.expected ? g.movReady / g.expected : null,
+      expected: g.expected, encoded: g.encoded, attendees: g.attendees, teams: g.teams, movReady: g.movReady, fully: g.fully,
       movBacklog: g.movBacklog,
-      dqaOpen: g.dqaOpen,
+      movRequired: g.movRequired,
+      dqaOpen: g.dqaMunis ? g.dqaOpen : null,
+      dqaMunis: g.dqaMunis,
       zeroAttPast3d: g.zeroAttPast3d,
       hhQuorumPct: g.hhAssessed ? g.hhMet / g.hhAssessed : null,
+      hhAssessed: g.hhAssessed,
       hhBelow: g.hhBelow,
+      mrestInKcis: g.mrestInKcis,
       mrestKpi110Pct: g.mrestInKcis ? g.mrestKpi110 / g.mrestInKcis : null,
       mrestFormed: g.mrestFormed,
       mrestBlankSex: g.mrestBlankSex,
@@ -146,6 +155,16 @@ function trendsSvgLineChart(seriesList, labels, opts) {
       '<text x="' + (W - padR) + '" y="' + (ty - 4).toFixed(1) + '" text-anchor="end" font-size="10" fill="var(--warn-text)">' + esc(o.targetLabel || 'Target') + '</text>';
   }
 
+  // Numbered markers where the data itself changed (see trendsDataNotes); the notes under the chart explain each.
+  var markers = (o.markers || []).map(function (mk) {
+    var i = labels.indexOf(mk.date); if (i === -1) return '';
+    var x = xOf(i).toFixed(1);
+    return '<g class="trd-marker"><title>' + esc(trendsShortDate(mk.date, true) + ': ' + mk.title) + '</title>' +
+      '<line x1="' + x + '" y1="' + (padT + 8) + '" x2="' + x + '" y2="' + (padT + plotH) + '" stroke="var(--ink-3)" stroke-dasharray="3 3"/>' +
+      '<circle cx="' + x + '" cy="' + (padT + 1) + '" r="7.5" fill="var(--paper, #fff)" stroke="var(--ink-3)"/>' +
+      '<text x="' + x + '" y="' + (padT + 4.5) + '" text-anchor="middle" font-size="10" font-weight="700" fill="var(--ink-2, currentColor)">' + esc(String(mk.n)) + '</text></g>';
+  }).join('');
+
   var paths = seriesList.map(function (s) {
     var pts = [], dots = [];
     s.values.forEach(function (v, i) {
@@ -155,7 +174,7 @@ function trendsSvgLineChart(seriesList, labels, opts) {
       var txt = o.isPct ? Math.round(v * 1000) / 10 + '%' : String(v);
       dots.push('<circle cx="' + x + '" cy="' + y + '" r="3.5" fill="' + s.color + '"><title>' + esc(s.label + ' · ' + trendsShortDate(labels[i], true) + ': ' + txt) + '</title></circle>');
     });
-    return (pts.length > 1 ? '<polyline fill="none" stroke="' + s.color + '" stroke-width="2.2" points="' + pts.join(' ') + '"/>' : '') + dots.join('');
+    return (pts.length > 1 ? '<polyline fill="none" stroke="' + s.color + '" stroke-width="2.2"' + (s.dash ? ' stroke-dasharray="6 4"' : '') + ' points="' + pts.join(' ') + '"/>' : '') + dots.join('');
   }).join('');
 
   // First and last date always; others only where there is room for them.
@@ -173,7 +192,163 @@ function trendsSvgLineChart(seriesList, labels, opts) {
   }).join('') + '</div>';
 
   return legend + '<svg viewBox="0 0 ' + W + ' ' + H + '" class="trends-svg" role="img" aria-label="' + attr(o.title || 'Trend chart') + '">' +
-    grid + targetLine + paths + xLabels + '</svg>';
+    grid + targetLine + markers + paths + xLabels + '</svg>';
+}
+
+var TRENDS_DAY_MS = 86400000;
+function trendsIsoPlus(iso, days) { return new Date(trendsTime(iso) + days * TRENDS_DAY_MS).toISOString().slice(0, 10); }
+var TRENDS_PACE_WINDOW = 14;   // days of pulls the pace is measured over
+
+/**
+ * The recent daily pace of one measure and when it reaches its target at that pace.
+ * pts: [{date, v}] oldest first. target: 1 for a rate that should rise to 100%, 0 for a backlog that should clear.
+ * The pace runs from the earliest pull within TRENDS_PACE_WINDOW days of the latest one (else the pull before it).
+ * status: 'on' (heading for the target, finish set), 'stalled' (no movement), 'away' (moving away),
+ *         'done' (target reached), 'one' (a single pull, no pace yet).
+ */
+function trendsPace(pts, target) {
+  var ok = (pts || []).filter(function (p) { return p && p.v !== null && p.v !== undefined && !isNaN(p.v) && !isNaN(trendsTime(p.date)); });
+  if (!ok.length) return null;
+  var last = ok[ok.length - 1], up = target > 0;
+  var out = { to: last.date, value: last.v, target: target };
+  if (up ? last.v >= target - 1e-9 : last.v <= target) { out.status = 'done'; return out; }
+  if (ok.length < 2) { out.status = 'one'; return out; }
+  var tLast = trendsTime(last.date), base = ok[ok.length - 2];
+  for (var i = 0; i < ok.length - 1; i++) {
+    if (tLast - trendsTime(ok[i].date) <= TRENDS_PACE_WINDOW * TRENDS_DAY_MS) { base = ok[i]; break; }
+  }
+  out.from = base.date;
+  out.days = Math.max(1, Math.round((tLast - trendsTime(base.date)) / TRENDS_DAY_MS));
+  out.delta = last.v - base.v;
+  out.perDay = out.delta / out.days;
+  var gain = up ? out.delta : -out.delta, still = up ? 0.0005 : 0.5;   // under 0.05 pts or half a form: no movement
+  if (Math.abs(out.delta) < still) { out.status = 'stalled'; return out; }
+  if (gain < 0) { out.status = 'away'; return out; }
+  out.status = 'on';
+  out.daysLeft = Math.ceil(Math.abs(target - last.v) / Math.abs(out.perDay) - 1e-9);
+  out.finish = out.daysLeft > 365 ? '' : trendsIsoPlus(last.date, out.daysLeft);
+  return out;
+}
+
+function trendsPts(v) { return (Math.round(v * 1000) / 10).toLocaleString('en-US', { minimumFractionDigits: 1, maximumFractionDigits: 1 }); }
+function trendsDays(d) { return n(d) + (d === 1 ? ' day' : ' days'); }
+/** "Jan 6, 2027" with the year only when it differs from the reference date's. */
+function trendsFinishDate(iso, ref) { return trendsShortDate(iso, String(iso).slice(0, 4) !== String(ref || '').slice(0, 4)); }
+
+/** Plain sentences on how fast Fully complete and the MOV backlog are moving, and where that pace lands them. */
+function trendsPaceView(series, scopeLabel) {
+  if (!series.length) return '';
+  var fp = trendsPace(series.map(function (s) { return { date: s.pullDate, v: s.fullyPct }; }), 1);
+  var bp = trendsPace(series.map(function (s) { return { date: s.pullDate, v: s.movBacklog }; }), 0);
+  var lines = [];
+  var span = function (p) { return ' in ' + trendsDays(p.days) + ' (' + esc(trendsShortDate(p.from)) + ' to ' + esc(trendsShortDate(p.to)) + ')'; };
+  var finish = function (p, what) {
+    if (!p.finish) return ' At this pace ' + what + ' would take more than a year.';
+    return ' At this pace ' + what + ' around <b>' + esc(trendsFinishDate(p.finish, p.to)) + '</b>, ' + trendsDays(p.daysLeft) + ' after the latest pull.';
+  };
+  if (fp) {
+    if (fp.status === 'done') lines.push('<b>Fully complete</b> has reached 100%.');
+    else if (fp.status === 'one') lines.push('<b>Fully complete</b> is ' + pct(fp.value) + '. The pace shows from the second pull.');
+    else if (fp.status === 'stalled') lines.push('<b>Fully complete</b> has not moved since ' + esc(trendsShortDate(fp.from)) + ' (' + pct(fp.value) + '). There is no finish date at this pace.');
+    else if (fp.status === 'away') lines.push('<b>Fully complete</b> fell ' + trendsPts(-fp.delta) + ' points' + span(fp) + '. There is no finish date while it is falling.');
+    else lines.push('<b>Fully complete</b> rose ' + trendsPts(fp.delta) + ' points' + span(fp) + ', about ' + trendsPts(fp.perDay) + ' points a day.' + finish(fp, 'it reaches 100%'));
+  }
+  if (bp && bp.status !== 'one') {
+    if (bp.status === 'done') lines.push('<b>MOV backlog</b> is cleared.');
+    else if (bp.status === 'stalled') lines.push('<b>MOV backlog</b> has not gone down since ' + esc(trendsShortDate(bp.from)) + ' (' + n(bp.value) + ' forms lacking).');
+    else if (bp.status === 'away') lines.push('<b>MOV backlog</b> grew by ' + n(Math.round(bp.delta)) + span(bp) + ', to ' + n(bp.value) + ' forms lacking.');
+    else lines.push('<b>MOV backlog</b> fell by ' + n(Math.round(-bp.delta)) + span(bp) + ', about ' + n(Math.round(-bp.perDay)) + ' a day.' + finish(bp, 'it clears'));
+  }
+  if (!lines.length) return '';
+  var shortBase = [fp, bp].some(function (p) { return p && p.status === 'on' && p.days < 7; });
+  var basis = (fp && fp.days) || (bp && bp.days);
+  return '<section class="card trd-pace" aria-label="Pace and projected finish"><div class="bgv-section-head"><h3>Pace and projected finish</h3><span class="bgv-section-meta">' + esc(scopeLabel) + '</span></div>' +
+    '<ul>' + lines.map(function (l) { return '<li>' + l + '</li>'; }).join('') + '</ul>' +
+    '<p class="tiny muted">A projection assumes the pace of the last ' + (basis ? trendsDays(basis) : 'pulls') + ' holds; it is not a forecast of field work.' +
+    (shortBase ? ' It rests on less than a week of pulls, so treat the dates as a rough guide.' : '') + ' The pace is measured over the pulls of the last ' + TRENDS_PACE_WINDOW + ' days.</p></section>';
+}
+
+// The four parts every activity target needs before it counts as fully complete.
+var TRENDS_PARTS = [
+  { key: 'encoded', pct: 'encodedPct', label: 'Encoded', short: 'Encoded', color: 'var(--ink-3)', lacks: 'are not yet encoded in KCIS' },
+  { key: 'attendees', pct: 'attendeesPct', label: 'With attendees', short: 'Attendees', color: 'var(--accent)', lacks: 'have no attendees recorded' },
+  { key: 'teams', pct: 'teamsPct', label: 'Volunteer teams', short: 'Teams', color: 'var(--neutral, #8a7c5a)', lacks: 'lack a volunteer committee the activity needs' },
+  { key: 'movReady', pct: 'movReadyPct', label: 'MOVs ready', short: 'MOVs', color: 'var(--warning)', lacks: 'do not yet have every required MOV' }
+];
+
+/** For one date: each part's shortfall, largest first. */
+function trendsGaps(s) {
+  if (!s || !s.expected) return [];
+  return TRENDS_PARTS.map(function (pt) {
+    var have = s[pt.key] || 0;
+    return { part: pt, have: have, missing: Math.max(0, s.expected - have), share: Math.max(0, s.expected - have) / s.expected };
+  }).sort(function (a, b) { return b.missing - a.missing; });
+}
+
+/** The Breakdown tab: the four parts over time, then what holds Fully complete back on the latest date. */
+function trendsPartsView(series, labels, markers) {
+  var lines = TRENDS_PARTS.map(function (pt) {
+    return { label: pt.label, color: pt.color, values: series.map(function (s) { return s[pt.pct]; }) };
+  }).concat([{ label: 'Fully complete', color: 'var(--positive)', dash: true, values: series.map(function (s) { return s.fullyPct; }) }]);
+  var chart = trendsSvgLineChart(lines, labels, { isPct: true, title: 'The four parts of a complete activity over time', markers: markers });
+  var latest = series[series.length - 1], gaps = trendsGaps(latest);
+  if (!gaps.length) return chart;
+  var top = gaps[0];
+  var bars = gaps.map(function (g) {
+    return '<li><span class="trd-gap-label">' + esc(g.part.label) + '</span>' +
+      '<span class="trd-gap-bar" aria-hidden="true"><i style="width:' + (Math.round(g.share * 1000) / 10) + '%;background:' + g.part.color + '"></i></span>' +
+      '<span class="trd-gap-num">' + n(g.missing) + ' <small>(' + pct(g.share) + ')</small></span></li>';
+  }).join('');
+  var lead = top.missing
+    ? '<b>' + esc(top.part.label) + '</b> is the largest gap: ' + n(top.missing) + ' of ' + n(latest.expected) + ' activity targets (' + pct(top.share) + ') ' + top.part.lacks + '.'
+    : 'Every activity target has all four parts.';
+  return chart + '<div class="trd-gaps"><h4>What holds Fully complete back, ' + esc(trendsShortDate(latest.pullDate, true)) + '</h4>' +
+    '<p class="tiny">' + lead + ' A target can lack more than one part, so the gaps overlap. Fully complete is ' + pct(latest.fullyPct) + ' (' + n(latest.fully) + ' targets).</p>' +
+    '<ol class="trd-gap-list">' + bars + '</ol></div>';
+}
+
+/** Whether a count moved enough between pulls (a fifth or more, or from or to none) to call it a change in the data. */
+function trendsBigShift(a, b) {
+  a = Number(a) || 0; b = Number(b) || 0;
+  if (a === b) return false;
+  if (!a || !b) return true;
+  return Math.abs(b - a) / Math.max(a, b) >= 0.2;
+}
+
+/**
+ * Changes in what the data covers, rather than in field work: more municipalities, more MResTs or assemblies
+ * assessed, changed targets or MOV requirements, DQA counted for the first time. Each note names the tabs and
+ * tiles it affects, so a jump such as KPI 1.10 going from 0% to 45% is not read as progress.
+ */
+function trendsDataNotes(series, oneMuni) {
+  var notes = [];
+  var add = function (d, tabs, tile, text) { notes.push({ date: d, tabs: tabs, tile: tile, text: text }); };
+  var moved = function (b, a) { return b > a ? 'up from ' + n(a) : 'down from ' + n(a); };
+  for (var i = 1; i < series.length; i++) {
+    var a = series[i - 1], b = series[i], d = b.pullDate, was = esc(trendsShortDate(a.pullDate));
+    if (!oneMuni && b.munis > a.munis) {
+      var k = b.munis - a.munis;
+      add(d, ['progress', 'parts', 'burndown', 'kpi'], '', n(k) + (k === 1 ? ' municipality' : ' municipalities') + ' published for the first time, so the region figures cover ' + n(b.munis) + ' from this date, ' + moved(b.munis, a.munis) + '.');
+    }
+    if (a.expected && b.expected && Math.abs(b.expected - a.expected) / a.expected >= 0.05) {
+      add(d, ['progress', 'parts'], 'fully', 'Activity targets went from ' + n(a.expected) + ' to ' + n(b.expected) + ' (a new export, changed field conduct or baseline), so the percentages before and after are not directly comparable.');
+    }
+    if (a.movRequired && b.movRequired && trendsBigShift(a.movRequired, b.movRequired)) {
+      add(d, ['burndown', 'progress', 'parts'], 'backlog', 'Required MOV forms went from ' + n(a.movRequired) + ' to ' + n(b.movRequired) + ', so the MOV backlog moved with the requirements, not only with uploads.');
+    }
+    if (trendsBigShift(a.mrestInKcis, b.mrestInKcis)) {
+      add(d, ['kpi'], 'kpi110', oneMuni
+        ? (b.mrestInKcis ? 'MResT data was included from this pull, so KPI 1.10 is assessed from here.' : 'MResT data was not included in this pull.')
+        : 'MResT data covers ' + n(b.mrestInKcis) + ' municipalities, ' + moved(b.mrestInKcis, a.mrestInKcis) + ' on ' + was + '. KPI 1.10 is the share of these that meet it, so most of its change on this date comes from the added data, not from field work.');
+    }
+    if (trendsBigShift(a.hhAssessed, b.hhAssessed)) {
+      add(d, ['kpi'], 'hh', 'Household quorum is assessed for ' + n(b.hhAssessed) + ' barangay assemblies, ' + moved(b.hhAssessed, a.hhAssessed) + ' on ' + was + ', so part of its change comes from the assemblies added.');
+    }
+    if (!a.dqaMunis && b.dqaMunis) {
+      add(d, ['burndown'], 'dqa', 'Open DQA findings are counted from this pull. Pulls published before it did not record them.');
+    }
+  }
+  return notes;
 }
 
 function trendsDaysAgo(isoDate) {
@@ -203,6 +378,22 @@ function trendsMuniProgress(points) {
     var prev = own.length > 1 ? m.at[own[own.length - 2]] : null, first = own.length > 1 ? m.at[own[0]] : null;
     var fully = trendsFully(last), change = prev ? diff(fully, trendsFully(prev)) : null;
     var backlog = Number(last.mov_backlog) || 0;
+    // Stalled: Fully complete, Overall and the MOV backlog all unchanged over the last two pulls or more.
+    var same = function (p) {
+      return Math.abs((trendsFully(p) || 0) - (fully || 0)) < 0.0005 && Math.abs((trendsOverall(p) || 0) - (trendsOverall(last) || 0)) < 0.0005 &&
+        (Number(p.mov_backlog) || 0) === backlog;
+    };
+    var run = own.length - 1;
+    while (run > 0 && same(m.at[own[run - 1]])) run--;
+    var still = own.length - 1 - run;
+    var pace = trendsPace(own.map(function (d) { return { date: d, v: trendsFully(m.at[d]) }; }), 1);
+    var expected = Number(last.expected_slots) || 0, gap = null;
+    if (expected) {
+      TRENDS_PARTS.forEach(function (pt) {
+        var have = Number(last[{ encoded: 'encoded_slots', attendees: 'attendee_slots', teams: 'team_slots', movReady: 'mov_ready_slots' }[pt.key]]) || 0;
+        if (have < expected && (!gap || have / expected < gap.share)) gap = { part: pt, share: have / expected, missing: expected - have };
+      });
+    }
     return {
       key: k, province: m.province, municipality: m.municipality,
       latestDate: own[own.length - 1], prevDate: prev ? own[own.length - 2] : '', firstDate: first ? own[0] : '', pulls: own.length,
@@ -212,6 +403,10 @@ function trendsMuniProgress(points) {
       backlog: backlog, backlogChange: prev ? backlog - (Number(prev.mov_backlog) || 0) : null,
       lost: last.lost_items === null || last.lost_items === undefined ? null : Number(last.lost_items) || 0,
       trend: change === null ? 'new' : change > 0.0005 ? 'up' : change < -0.0005 ? 'down' : 'flat',
+      stalled: still >= 2 && fully !== null && fully < 1, stalledSince: still >= 2 ? own[run] : '',
+      // finish sorts the "At this pace" column: done first, then the soonest date, over a year last.
+      pace: pace, finish: !pace ? null : pace.status === 'done' ? trendsDay(last) : pace.status === 'on' ? (pace.finish || '9999-12-31') : null,
+      gap: gap, gapShare: gap ? gap.share : null,
       cutoff: !!last.is_official_cutoff,
       spark: dates.map(function (d) { return m.at[d] ? trendsFully(m.at[d]) : null; })
     };
@@ -222,6 +417,7 @@ function trendsMuniProgress(points) {
 var TRENDS_MP_FILTERS = [
   ['up', 'Improved', function (r) { return r.trend === 'up'; }],
   ['flat', 'No change', function (r) { return r.trend === 'flat'; }],
+  ['stalled', 'Stalled', function (r) { return r.stalled; }],
   ['down', 'Slipped', function (r) { return r.trend === 'down'; }],
   ['new', 'First pull', function (r) { return r.trend === 'new'; }]
 ];
@@ -265,10 +461,26 @@ function trendsSparkline(values, label) {
     (pts.length > 1 ? '<polyline fill="none" stroke="var(--accent)" stroke-width="1.6" points="' + pts.join(' ') + '"/>' : '') +
     '<circle cx="' + last[0].toFixed(1) + '" cy="' + last[1].toFixed(1) + '" r="2.4" fill="var(--accent)"/></svg>';
 }
+/** The "At this pace" words for one municipality, for the table and the CSV. */
+function trendsFinishText(r) {
+  var p = r.pace;
+  if (!p || p.status === 'one') return '';
+  if (p.status === 'done') return 'Done';
+  if (p.status === 'stalled') return 'No movement';
+  if (p.status === 'away') return 'Falling';
+  return p.finish ? trendsFinishDate(p.finish, r.latestDate) : 'Over a year';
+}
+function trendsFinishCell(r) {
+  var p = r.pace, t = trendsFinishText(r);
+  if (!t) return '<span class="tiny muted" title="One pull so far: the pace shows from the second">—</span>';
+  if (p.status === 'on') return '<strong>' + esc(t) + '</strong><div class="tiny">' + (p.finish ? 'in ' + trendsDays(p.daysLeft) + ', ' : '') + trendsPts(p.perDay) + ' pts a day</div>';
+  if (p.status === 'done') return '<span class="trd-good">' + esc(t) + '</span>';
+  return '<span class="tiny ' + (p.status === 'away' ? 'trd-bad' : 'muted') + '" title="No finish date while Fully complete is not rising">' + esc(t) + '</span>';
+}
 function trendsMpView(mp) {
   var u = TRENDS_UI, all = mp.rows, base = trendsMpSearch(all, u.mpQ);
   var rows = trendsMpRows(all, u.mpQ, u.mpFilter, u.mpSort, u.mpDir);
-  var chips = TRENDS_MP_FILTERS.filter(function (f) { return f[0] !== 'new' || all.some(f[2]); }).map(function (f) {
+  var chips = TRENDS_MP_FILTERS.filter(function (f) { return (f[0] !== 'new' && f[0] !== 'stalled') || all.some(f[2]); }).map(function (f) {
     return profileChip('trd-mp-filter', u.mpFilter === f[0] ? '' : f[0], f[1], base.filter(f[2]).length, u.mpFilter === f[0]);
   }).join('');
   var shown = u.mpQ || u.mpFilter ? n(rows.length) + ' of ' + n(all.length) + ' municipalities shown' : n(rows.length) + (rows.length === 1 ? ' municipality' : ' municipalities');
@@ -278,23 +490,28 @@ function trendsMpView(mp) {
       '<i aria-hidden="true">' + (on ? (u.mpDir === 1 ? ' \u25b2' : ' \u25bc') : '') + '</i></button></th>';
   }
   var first = mp.dates[0], lastDate = mp.dates[mp.dates.length - 1];
+  // Lost needs a publisher with an earlier pull to compare with; until one has it, the column would be all dashes.
+  var showLost = all.some(function (r) { return r.lost !== null; });
   var body = rows.map(function (r) {
     var on = u.muni === r.key;
     return '<tr' + (on ? ' class="trd-mp-on"' : '') + '><td><button type="button" class="link trd-mp-name" data-act="trd-mp-open" data-v="' + attr(r.key) + '" title="Show this municipality in the chart above">' + esc(r.municipality) + '</button><div class="tiny">' + esc(r.province) + '</div></td>' +
       '<td class="num"><strong>' + pct(r.fully) + '</strong><div class="tiny">' + n(r.fullySlots) + ' of ' + n(r.expected) + '</div></td>' +
-      '<td class="num">' + (r.trend === 'new' ? '<span class="tiny muted">First pull</span>' : trendsDeltaHtml(r.change, 'pct', true)) + (r.prevDate ? '<div class="tiny">since ' + esc(trendsShortDate(r.prevDate)) + '</div>' : '') + '</td>' +
+      '<td class="num">' + (r.trend === 'new' ? '<span class="tiny muted">First pull</span>' : trendsDeltaHtml(r.change, 'pct', true)) +
+        (r.stalled ? '<div class="tiny trd-stalled" title="Fully complete, Overall and the MOV backlog have stayed the same in every pull since this date">No movement since ' + esc(trendsShortDate(r.stalledSince)) + '</div>' : r.prevDate ? '<div class="tiny">since ' + esc(trendsShortDate(r.prevDate)) + '</div>' : '') + '</td>' +
       '<td class="num">' + (r.sinceFirst === null ? '<span class="tiny muted">\u2014</span>' : trendsDeltaHtml(r.sinceFirst, 'pct', true)) + '</td>' +
       '<td>' + trendsSparkline(r.spark, 'Fully complete, ' + r.municipality + ', ' + trendsShortDate(first) + ' to ' + trendsShortDate(lastDate)) + '</td>' +
       '<td class="num">' + pct(r.overall) + (r.overallChange !== null ? '<div class="tiny">' + trendsDeltaHtml(r.overallChange, 'pct', true) + '</div>' : '') + '</td>' +
       '<td class="num">' + n(r.backlog) + (r.backlogChange !== null ? '<div class="tiny">' + trendsDeltaHtml(r.backlogChange, 'count', false) + '</div>' : '') + '</td>' +
-      '<td class="num">' + (r.lost === null ? '<span class="tiny muted" title="The publisher had no earlier pull to compare with">\u2014</span>' : r.lost ? '<span class="trd-lost" title="Items in KCIS at the previous pull and gone from this one. Open the municipality profile for the list.">' + n(r.lost) + '</span>' : '0') + '</td>' +
-      '<td>' + esc(trendsShortDate(r.latestDate)) + (r.cutoff ? ' <span class="bgv-flag bgv-flag-navy">Cut-off</span>' : '') + '</td></tr>';
+      (!showLost ? '' : '<td class="num">' + (r.lost === null ? '<span class="tiny muted" title="The publisher had no earlier pull to compare with">\u2014</span>' : r.lost ? '<span class="trd-lost" title="Items in KCIS at the previous pull and gone from this one. Open the municipality profile for the list.">' + n(r.lost) + '</span>' : '0') + '</td>') +
+      '<td>' + (r.gap ? '<span class="trd-gap-tag" title="' + attr(n(r.gap.missing) + ' of ' + n(r.expected) + ' activity targets ' + r.gap.part.lacks) + '"><i style="background:' + r.gap.part.color + '"></i>' + esc(r.gap.part.short) + '</span><div class="tiny">' + pct(r.gap.share) + ' ready</div>' : '<span class="tiny muted">None</span>') + '</td>' +
+      '<td>' + trendsFinishCell(r) + '</td>' +
+      '<td>' + esc(trendsShortDate(r.latestDate)) + (r.cutoff ? '<div><span class="bgv-flag bgv-flag-navy">Cut-off</span></div>' : '') + '</td></tr>';
   }).join('');
-  var empty = '<tr><td colspan="9" class="empty-state">No municipality matches ' + (u.mpQ ? '\u201c' + esc(u.mpQ) + '\u201d' : '') + (u.mpQ && u.mpFilter ? ' under ' : '') +
+  var empty = '<tr><td colspan="' + (showLost ? 11 : 10) + '" class="empty-state">No municipality matches ' + (u.mpQ ? '\u201c' + esc(u.mpQ) + '\u201d' : '') + (u.mpQ && u.mpFilter ? ' under ' : '') +
     (u.mpFilter ? '<b>' + esc((TRENDS_MP_FILTERS.filter(function (f) { return f[0] === u.mpFilter; })[0] || ['', ''])[1]) + '</b>' : '') + '.</td></tr>';
   return '<section class="card trd-mp" id="trd-mp" aria-label="Municipality progress">' +
     '<div class="bgv-section-head"><h3>Municipality progress</h3><span class="bgv-section-meta">Fully complete per municipality, ' + esc(trendsShortDate(first, true)) + (lastDate !== first ? ' to ' + esc(trendsShortDate(lastDate, true)) : '') + '</span></div>' +
-    '<p class="tiny muted trd-mp-help">Fully complete is the share of activity targets encoded, with attendees and every required MOV attached. <b>Change</b> compares each municipality with its own previous pull. <b>Lost</b> counts items that were in KCIS at the publisher\u2019s previous pull and are gone now. Select a name to see its lines in the chart.</p>' +
+    '<p class="tiny muted trd-mp-help">Fully complete is the share of activity targets encoded, with attendees, the volunteer committees they need and every required MOV attached. <b>Change</b> compares each municipality with its own previous pull; <b>Stalled</b> means nothing moved over the last two pulls or more.' + (showLost ? ' <b>Lost</b> counts items that were in KCIS at the publisher\u2019s previous pull and are gone now.' : '') + ' <b>Main gap</b> is the part fewest targets have, the one to chase first. <b>At this pace</b> is when Fully complete would reach 100% if its recent pace holds. Select a name to see its lines in the chart.</p>' +
     '<div class="kpi-hh-tools">' +
       '<label class="field psearch"><span class="sr-only">Find municipality</span><input id="trd-mp-q" type="search" value="' + attr(u.mpQ) + '" placeholder="Find municipality or province\u2026"></label>' +
       '<div class="pchips">' + chips + '</div>' +
@@ -303,18 +520,22 @@ function trendsMpView(mp) {
       '<button type="button" class="btn ghost btn-sm" data-act="trd-mp-csv" style="margin-left:auto">' + icon('download') + ' <span>Export CSV</span></button>' +
     '</div>' +
     '<div class="table-wrap"><table class="grid trd-mp-table"><thead><tr>' + th('name', 'Municipality') + th('fully', 'Fully complete', 'num') + th('change', 'Change', 'num') +
-      th('sinceFirst', 'Since ' + esc(trendsShortDate(first)), 'num') + '<th scope="col">Trend</th>' + th('overall', 'Overall', 'num') + th('backlog', 'MOV backlog', 'num') + th('lost', 'Lost', 'num') + th('date', 'Latest pull') + '</tr></thead>' +
+      th('sinceFirst', 'Since ' + esc(trendsShortDate(first)), 'num') + '<th scope="col">Trend</th>' + th('overall', 'Overall', 'num') + th('backlog', 'MOV backlog', 'num') + (showLost ? th('lost', 'Lost', 'num') : '') + th('gapShare', 'Main gap') + th('finish', 'At this pace') + th('date', 'Latest pull') + '</tr></thead>' +
       '<tbody>' + (body || empty) + '</tbody></table></div></section>';
 }
 function trendsMpCsv(mp) {
   var u = TRENDS_UI, rows = trendsMpRows(mp.rows, u.mpQ, u.mpFilter, u.mpSort, u.mpDir);
   var p1 = function (v) { return v === null || v === undefined ? '' : (Math.round(v * 1000) / 10).toFixed(1); };
   var head = ['Province', 'Municipality', 'Latest pull', 'Previous pull', 'Fully complete %', 'Fully complete targets', 'Activity targets', 'Change since previous pull (pts)',
-    'Change since ' + (mp.dates[0] || 'first pull') + ' (pts)', 'Overall %', 'MOV backlog', 'MOV backlog change', 'Lost since previous pull', 'Trend', 'Official cut-off'];
+    'Change since ' + (mp.dates[0] || 'first pull') + ' (pts)', 'Overall %', 'MOV backlog', 'MOV backlog change', 'Lost since previous pull', 'Trend', 'Official cut-off',
+    'Stalled since', 'Main gap', 'Main gap ready %', 'Pace (pts a day)', 'At this pace'];
   var label = { up: 'Improved', flat: 'No change', down: 'Slipped', 'new': 'First pull' };
   return [head].concat(rows.map(function (r) {
+    var p = r.pace;
     return [r.province, r.municipality, r.latestDate, r.prevDate, p1(r.fully), r.fullySlots, r.expected, p1(r.change), p1(r.sinceFirst), p1(r.overall), r.backlog,
-      r.backlogChange === null ? '' : r.backlogChange, r.lost === null ? '' : r.lost, label[r.trend], r.cutoff ? 'Yes' : 'No'];
+      r.backlogChange === null ? '' : r.backlogChange, r.lost === null ? '' : r.lost, label[r.trend], r.cutoff ? 'Yes' : 'No',
+      r.stalled ? r.stalledSince : '', r.gap ? r.gap.part.label : '', r.gap ? p1(r.gap.share) : '',
+      p && p.perDay !== undefined ? p1(p.perDay) : '', p && p.status === 'on' && p.finish ? p.finish : trendsFinishText(r)];
   }));
 }
 function trendsRefreshMp() {
@@ -389,6 +610,7 @@ function renderTrends() {
     '<label class="sync-check" style="margin:0"><input type="checkbox" data-act="trd-cutoff"' + (TRENDS_UI.cutoffOnly ? ' checked' : '') + '> <span>Official Regional Cut-offs only</span></label>' +
     '<div class="row-actions" style="margin:0 0 0 auto">' +
       '<button type="button" class="bgv-btn ' + (TRENDS_UI.metric === 'progress' ? 'bgv-btn-solid' : 'bgv-btn-subtle') + '" data-act="trd-tab" data-v="progress">Compliance</button>' +
+      '<button type="button" class="bgv-btn ' + (TRENDS_UI.metric === 'parts' ? 'bgv-btn-solid' : 'bgv-btn-subtle') + '" data-act="trd-tab" data-v="parts" title="The four parts of a complete activity, and which one holds Fully complete back">Breakdown</button>' +
       '<button type="button" class="bgv-btn ' + (TRENDS_UI.metric === 'burndown' ? 'bgv-btn-solid' : 'bgv-btn-subtle') + '" data-act="trd-tab" data-v="burndown">Burn-Down</button>' +
       '<button type="button" class="bgv-btn ' + (TRENDS_UI.metric === 'kpi' ? 'bgv-btn-solid' : 'bgv-btn-subtle') + '" data-act="trd-tab" data-v="kpi">SM7 KPIs</button>' +
     '</div></div>';
@@ -399,41 +621,66 @@ function renderTrends() {
 
   var prevPt = series.length > 1 ? series[series.length - 2] : null;
   var since = prevPt ? '<small class="trd-since">since ' + esc(trendsShortDate(prevPt.pullDate)) + '</small>' : '';
-  var tile = function (css, label, value, cur, prev, kind, goodUp) {
-    var delta = prevPt ? trendsDeltaHtml(cur === null || prev === null ? null : cur - prev, kind, goodUp) : '';
-    return '<div' + (css ? ' class="' + css + '"' : '') + '><span>' + label + '</span><strong>' + value + '</strong>' + (delta ? '<div class="trd-tile-delta">' + delta + since + '</div>' : '') + '</div>';
+  var notes = trendsDataNotes(series, !!TRENDS_UI.muni);
+  notes.forEach(function (nt, i) { nt.n = i + 1; });
+  // A tile whose latest change comes from a change in the data says so instead of passing it off as progress.
+  var tileNote = function (tileKey) {
+    var hits = notes.filter(function (nt) { return nt.tile === tileKey; }), hit = hits[hits.length - 1];
+    return hit ? '<div class="trd-tile-note trd-tile-flag" title="' + attr(hit.text.replace(/<[^>]+>/g, '')) + '">\u2691 Data changed ' + esc(trendsShortDate(hit.date)) + ', see note ' + hit.n + '</div>' : '';
   };
+  var tile = function (css, label, value, cur, prev, kind, goodUp, extra) {
+    var delta = prevPt ? trendsDeltaHtml(cur === null || cur === undefined || prev === null || prev === undefined ? null : cur - prev, kind, goodUp) : '';
+    return '<div' + (css ? ' class="' + css + '"' : '') + '><span>' + label + '</span><strong>' + value + '</strong>' + (delta ? '<div class="trd-tile-delta">' + delta + since + '</div>' : '') + (extra || '') + '</div>';
+  };
+  var tinyLine = function (t) { return '<div class="trd-tile-note">' + t + '</div>'; };
   var P = prevPt || {};
+  var dqaValue = !latest ? '' : latest.dqaOpen === null ? '<span class="trd-tile-na">Not recorded</span>' : n(latest.dqaOpen);
+  var dqaExtra = !latest ? '' : latest.dqaOpen === null
+    ? tinyLine('Pulls published before v2.23.0 did not count findings. The next publish records them.')
+    : (latest.dqaMunis < latest.munis ? tinyLine('Counted for ' + n(latest.dqaMunis) + ' of ' + n(latest.munis) + ' municipalities') : '') + tileNote('dqa');
   var kpiStrip = latest ? '<div class="sync-summary-grid" style="margin-bottom:16px">' +
-    tile('accent-good', 'Fully complete (' + esc(trendsShortDate(latest.pullDate)) + ')', pct(latest.fullyPct), latest.fullyPct, P.fullyPct, 'pct', true) +
+    tile('accent-good', 'Fully complete (' + esc(trendsShortDate(latest.pullDate)) + ')', pct(latest.fullyPct), latest.fullyPct, P.fullyPct, 'pct', true, tileNote('fully')) +
     tile('', 'Overall progress', pct(latest.overallPct), latest.overallPct, P.overallPct, 'pct', true) +
-    tile('accent-bad', 'MOV backlog', n(latest.movBacklog), latest.movBacklog, P.movBacklog, 'count', false) +
-    tile('accent-warn', 'Open DQA findings', n(latest.dqaOpen), latest.dqaOpen, P.dqaOpen, 'count', false) +
-    tile('', 'HH quorum \u226570%', pct(latest.hhQuorumPct), latest.hhQuorumPct, P.hhQuorumPct, 'pct', true) +
-    tile('accent-good', 'KPI 1.10 MResTs', pct(latest.mrestKpi110Pct), latest.mrestKpi110Pct, P.mrestKpi110Pct, 'pct', true) +
+    tile('accent-bad', 'MOV backlog', n(latest.movBacklog), latest.movBacklog, P.movBacklog, 'count', false, tileNote('backlog')) +
+    tile('accent-warn', 'Open DQA findings', dqaValue, latest.dqaOpen, P.dqaOpen, 'count', false, dqaExtra) +
+    tile('', 'HH quorum \u226570%', pct(latest.hhQuorumPct), latest.hhQuorumPct, P.hhQuorumPct, 'pct', true, tileNote('hh')) +
+    tile('accent-good', 'KPI 1.10 MResTs', pct(latest.mrestKpi110Pct), latest.mrestKpi110Pct, P.mrestKpi110Pct, 'pct', true,
+      (TRENDS_UI.muni ? '' : tinyLine('Of ' + n(latest.mrestInKcis) + ' municipalities with MResT data')) + tileNote('kpi110')) +
   '</div>' : '';
+  var scopeLabel = TRENDS_UI.muni ? String(TRENDS_UI.muni).split('|').reverse().join(', ') : 'All published municipalities';
+  var paceCard = latest ? trendsPaceView(series, scopeLabel) : '';
   var coverNote = latest ? '<p class="tiny muted trd-cover">Each date counts every ' + (TRENDS_UI.muni ? 'pull of this municipality' : 'published municipality at its latest pull up to that date') +
     (TRENDS_UI.muni ? '' : ': ' + n(latest.munis) + ' municipalities, ' + n(latest.fresh) + ' of them pulled on ' + esc(trendsShortDate(latest.pullDate))) + '.</p>' : '';
 
   var chartHtml = '';
+  var markers = notes.filter(function (nt) { return nt.tabs.indexOf(TRENDS_UI.metric) !== -1; }).map(function (nt) {
+    return { date: nt.date, n: nt.n, title: nt.text.replace(/<[^>]+>/g, '') };
+  });
   if (TRENDS_UI.metric === 'progress') {
     chartHtml = trendsSvgLineChart([
       { label: 'Fully Complete %', color: 'var(--positive)', values: series.map(function (s) { return s.fullyPct; }) },
       { label: 'Overall Progress %', color: 'var(--accent)', values: series.map(function (s) { return s.overallPct; }) },
       { label: 'MOVs Ready %', color: 'var(--warning)', values: series.map(function (s) { return s.movReadyPct; }) }
-    ], labels, { isPct: true, title: 'Compliance progress over time' });
+    ], labels, { isPct: true, title: 'Compliance progress over time', markers: markers });
+  } else if (TRENDS_UI.metric === 'parts') {
+    chartHtml = trendsPartsView(series, labels, markers);
   } else if (TRENDS_UI.metric === 'burndown') {
     chartHtml = trendsSvgLineChart([
       { label: 'MOV Backlog (forms lacking)', color: 'var(--negative)', values: series.map(function (s) { return s.movBacklog; }) },
       { label: 'Open DQA Findings', color: 'var(--warning)', values: series.map(function (s) { return s.dqaOpen; }) },
       { label: 'Zero-Att Past 3 Days', color: 'var(--accent)', values: series.map(function (s) { return s.zeroAttPast3d; }) }
-    ], labels, { isPct: false, title: 'Compliance burn-down over time' });
+    ], labels, { isPct: false, title: 'Compliance burn-down over time', markers: markers }) +
+      (series.some(function (s) { return s.dqaOpen === null; }) ? '<p class="tiny muted trd-cover">Open DQA findings show only from pulls that counted them (v2.23.0 on). Earlier pulls did not record them, so they are left off the line rather than drawn as zero.</p>' : '');
   } else {
     chartHtml = trendsSvgLineChart([
       { label: 'HH Quorum ≥70% (Brgys)', color: 'var(--accent)', values: series.map(function (s) { return s.hhQuorumPct; }) },
       { label: 'KPI 1.10 (MResTs Met)', color: 'var(--positive)', values: series.map(function (s) { return s.mrestKpi110Pct; }) }
-    ], labels, { isPct: true, targetValue: 0.3, targetLabel: '2026 KPI 1.10 target (30%)', title: 'SM7 KPIs over time' });
+    ], labels, { isPct: true, targetValue: 0.3, targetLabel: '2026 KPI 1.10 target (30%)', title: 'SM7 KPIs over time', markers: markers });
   }
+  var notesHtml = notes.length ? '<div class="trd-notes"><h4>Changes in the data, not in field work</h4><ol>' + notes.map(function (nt) {
+    var here = nt.tabs.indexOf(TRENDS_UI.metric) !== -1;
+    return '<li value="' + nt.n + '"' + (here ? '' : ' class="trd-note-off"') + '><b>' + esc(trendsShortDate(nt.date)) + '</b> · ' + nt.text + '</li>';
+  }).join('') + '</ol></div>' : '';
 
   var freshRows = freshness.filter(function (f) { return !TRENDS_UI.muni || f.muniKey === TRENDS_UI.muni; }).map(function (f) {
     var days = trendsDaysAgo(f.latestPullDate);
@@ -447,8 +694,8 @@ function renderTrends() {
   }).join('');
 
   var mp = trendsMuniProgress(td.points || []);
-  root.innerHTML = header + controls + kpiStrip +
-    '<div class="card" id="trd-chart" style="margin-bottom:16px">' + chartHtml + coverNote + '</div>' +
+  root.innerHTML = header + controls + kpiStrip + paceCard +
+    '<div class="card" id="trd-chart" style="margin-bottom:16px">' + chartHtml + coverNote + notesHtml + '</div>' +
     (mp.rows.length ? trendsMpView(mp) : '') +
     '<div class="card"><div class="bgv-section-head"><h3>Submission Freshness</h3><span class="bgv-section-meta">' + freshness.length + ' published municipalities</span></div>' +
       '<table class="grid"><thead><tr><th>Municipality</th><th>Latest KCIS Pull</th><th>Freshness</th><th>Source</th><th>Published By</th></tr></thead><tbody>' +
@@ -465,7 +712,8 @@ registerActions('trends.js', {
     else if (act === 'trd-mp-sort') {
       if (!v) { TRENDS_UI.mpSort = ''; TRENDS_UI.mpDir = -1; }
       else if (TRENDS_UI.mpSort === v) TRENDS_UI.mpDir = -TRENDS_UI.mpDir;
-      else { TRENDS_UI.mpSort = v; TRENDS_UI.mpDir = v === 'name' ? 1 : -1; }   // names A-Z, figures highest first
+      // Names A-Z, finish dates soonest and gaps biggest first, other figures highest first.
+      else { TRENDS_UI.mpSort = v; TRENDS_UI.mpDir = v === 'name' || v === 'finish' || v === 'gapShare' ? 1 : -1; }
       trendsRefreshMp();
     }
     else if (act === 'trd-mp-open') {
