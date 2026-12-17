@@ -858,3 +858,18 @@ test('percentages never round up to 100% while any item is still lacking',()=>{
  assert.equal(c.profileDirMatrixText({rate:1,assessed:true},'pct'),'100%');
  assert.equal(c.profileDirMatrixCss({rate:1,assessed:true}),'pdm-ok');
 });
+test('report pictures: pages end at a row that fits, file names count the pages, hover parts are dropped', () => {
+ const c = context(), plain = v => JSON.parse(JSON.stringify(v));
+ // 1000 px of rows every 40 px on 300 px pages: each page ends at the last row that fits.
+ const rows = Array.from({ length: 25 }, (_, i) => (i + 1) * 40);
+ assert.deepEqual(plain(c.reportImageSlices(1000, 300, rows)), [[0, 280], [280, 560], [560, 840], [840, 1000]]);
+ // A block taller than a page (no cut past 30% of it) is cut at the page end.
+ assert.deepEqual(plain(c.reportImageSlices(700, 300, [50, 690])), [[0, 300], [300, 600], [600, 700]]);
+ assert.deepEqual(plain(c.reportImageSlices(120, 300, [40, 80])), [[0, 120]], 'a short sheet is one page');
+ assert.deepEqual(plain(c.reportImageSlices(0, 300, [])), [[0, 1]]);
+ assert.equal(c.reportImageName('PCRP Report: Town/Prov', 1, 3), 'PCRP Report- Town-Prov - p2 of 3.png');
+ assert.equal(c.reportImageName('PCRP Report', 0, 1), 'PCRP Report.png');
+ assert.equal(c.reportImageBareSelector('button.pkpi:hover'), 'button.pkpi');
+ assert.equal(c.reportImageBareSelector('.prep li::before'), '.prep li');
+ assert.equal(c.reportImageBareSelector('.prep tr:nth-child(2n) td'), '.prep tr:nth-child(2n) td');
+});

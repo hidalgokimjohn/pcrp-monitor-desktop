@@ -4310,6 +4310,22 @@ td.prep-neg { font-weight:700; }
 .ppv-mail[hidden] { display:none; }
 .ppv-mail p { margin:0; flex:1 1 420px; color:var(--text-main); }
 .ppv-mail-actions { display:flex; flex-wrap:wrap; gap:6px; }
+/* Save as image: the pages as pictures, each with Copy and Save. */
+.rimg { position:fixed; inset:0; z-index:1100; display:flex; align-items:center; justify-content:center; padding:24px; background:rgba(17,21,28,.55); }
+.rimg-box { display:flex; flex-direction:column; width:min(960px, 100%); max-height:100%; background:var(--bg-card,#fff); border:1px solid var(--border-subtle); border-top:3px solid var(--accent,#0b4fd9); box-shadow:0 12px 40px rgba(0,0,0,.35); }
+.rimg-head { display:flex; align-items:flex-start; gap:12px; padding:12px 16px; border-bottom:1px solid var(--border-subtle); }
+.rimg-title { display:flex; flex-direction:column; gap:2px; margin-right:auto; min-width:0; }
+.rimg-title strong { font:700 16px/1.2 var(--font-head); color:var(--text-main); }
+.rimg-title span { font-size:12px; color:var(--text-muted); overflow-wrap:anywhere; }
+.rimg-note { margin:0; padding:10px 16px 0; font-size:12.5px; color:var(--text-main); }
+.rimg-actions { display:flex; flex-wrap:wrap; gap:6px; padding:8px 16px 10px; border-bottom:1px solid var(--border-subtle); }
+.rimg-actions:empty { display:none; }
+.rimg-grid { flex:1; min-height:0; overflow:auto; display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:14px; padding:14px 16px 16px; background:var(--bg-subtle,#eceef2); }
+.rimg-grid:empty { display:none; }
+.rimg-page { margin:0; display:flex; flex-direction:column; gap:6px; }
+.rimg-page img { display:block; width:100%; height:auto; background:#fff; border:1px solid var(--border-subtle); box-shadow:0 1px 4px rgba(0,0,0,.15); }
+.rimg-page figcaption { display:flex; flex-wrap:wrap; align-items:center; gap:6px; font-size:12px; color:var(--text-muted); }
+.rimg-page figcaption > span:first-child { flex:1 0 100%; }
 .ppv-stage { flex:1; min-height:0; overflow:auto; background:#525a66; padding:24px; }
 .ppv-sheets { display:flex; flex-direction:column; align-items:center; gap:24px; }
 .ppv-sheet { box-sizing:border-box; flex:none; color:#11151c; font:8.5pt/1.4 var(--font-sans); box-shadow:0 2px 12px rgba(0,0,0,.35);

@@ -1,10 +1,14 @@
-# Caraga PCRP Progress Tracker Tool (v2.21.1)
+# Caraga PCRP Progress Tracker Tool (v2.22.0)
 
 **KALAHI-CIDSS PCRP · Caraga Region Offline Field Console**
 
 One offline file, `dist/PCRP Encoding and Data Quality Assessment Tool.html`, that displays the Encoding Monitor's analytics, compliance scorecards, and findings for KCIS exports you drop into it. Double-click it to open it in Microsoft Edge, Google Chrome, or any modern browser; it requires zero internet and no installation. Files are processed entirely in-memory on the computer and never uploaded to any remote server.
 
 ---
+
+## What's New in v2.22.0
+
+- 🖼️ **Reports as pictures:** every print report can be saved as PNG pictures, one per page, for Messenger, Viber or any chat that takes images. **Image** in the print preview (municipality report, Clearance, KPI, MResT checklist and the rest), and **Save as image** on the SFM memo and the DQA Audit Memo. Copy a page and paste it with Ctrl+V, save all the pages, or Share on a phone. Pages end after the last row that fits; the pictures follow the chosen paper, orientation, margins and scale. The report fonts are embedded when online; offline, system fonts stand in.
 
 ## What's New in v2.21.1
 

@@ -771,7 +771,7 @@ function profileOpenPreview(doc) {
         select('margin', 'Margins', choices(PROFILE_MARGINS)) +
         select('scale', 'Scale', PROFILE_SCALES.map(function (v) { return [v, v + '%']; })) +
       '</div>' +
-      '<div class="ppv-actions"><button type="button" class="btn ghost" data-ppv-act="close">Close</button><button type="button" class="btn ghost" data-ppv-act="email" title="Save as PDF, then email it">Email</button><button type="button" class="btn primary" data-ppv-act="print">Print</button></div>' +
+      '<div class="ppv-actions"><button type="button" class="btn ghost" data-ppv-act="close">Close</button><button type="button" class="btn ghost" data-ppv-act="email" title="Save as PDF, then email it">Email</button><button type="button" class="btn ghost" data-ppv-act="image" title="Save the report as PNG pictures to send on Messenger, Viber or any chat">Image</button><button type="button" class="btn primary" data-ppv-act="print">Print</button></div>' +
     '</div>' +
     '<p class="ppv-note" aria-live="polite"></p>' +
     '<div class="ppv-mail" role="region" aria-label="Email this report" aria-live="polite" hidden></div>' +
@@ -789,6 +789,7 @@ function profileOpenPreview(doc) {
     if (act === 'print' || act === 'save') profilePrintNow(doc, s);
     // The steps show first, then the print dialog opens over them; they stay for after the PDF is saved.
     else if (act === 'email') { profileShowEmail(doc, s); setTimeout(function () { profilePrintNow(doc, s); }, 120); }
+    else if (act === 'image') profileSaveImages(doc, s);
     else if (act === 'copy') {
       var m = profileEmailParts(doc, s), text = 'Subject: ' + m.subject + '\n\n' + m.body;
       if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(function () { toast('Email subject and message copied.'); }, function () { toast('Could not copy; select the text in your email instead.'); });
@@ -815,14 +816,10 @@ function profileOpenPreview(doc) {
 // where each page would end (approximate: the browser makes the final page breaks).
 function profileRenderPreview() {
   var p = PROFILE_PREVIEW, host = $('profile-preview'); if (!p || !host) return;
-  var s = p.settings, g = profilePrintGeometry(s), wrap = document.createElement('div'), groups = [[]];
+  var s = p.settings, g = profilePrintGeometry(s), groups = profileSheetGroups(p.doc.render(s));
   var lbl = host.querySelector('.ppv-title span');
   if (lbl) lbl.textContent = profileDocText(p.doc.label, s);
-  wrap.innerHTML = p.doc.render(s);
-  Array.prototype.slice.call(wrap.firstChild.children).forEach(function (el) {
-    if (el.classList.contains('prep-checklist-sec') && groups[groups.length - 1].length) groups.push([]);
-    groups[groups.length - 1].push(el);
-  });
+  reportImageClose();   // images made before a settings change no longer match the preview
   var sheets = host.querySelector('.ppv-sheets'); sheets.innerHTML = '';
   groups.forEach(function (els) {
     var sheet = document.createElement('div'), body = document.createElement('article');
@@ -850,6 +847,7 @@ function profileFitPreview() {
 }
 function profileClosePreview() {
   var p = PROFILE_PREVIEW, host = $('profile-preview');
+  reportImageClose();
   if (host) host.remove();
   document.documentElement.classList.remove('ppv-open');
   if (!p) return;
@@ -871,6 +869,295 @@ function profilePrintNow(doc, settings) {
   var docTitle = profileDocText(doc.title, settings);
   if (docTitle) document.title = profileFileName(docTitle);
   window.print();
+}
+/** The report split into sheets, as in print: the checklist starts a new sheet. */
+function profileSheetGroups(html) {
+  var wrap = document.createElement('div'), groups = [[]];
+  wrap.innerHTML = html;
+  Array.prototype.slice.call(wrap.firstChild ? wrap.firstChild.children : []).forEach(function (el) {
+    if (el.classList.contains('prep-checklist-sec') && groups[groups.length - 1].length) groups.push([]);
+    groups[groups.length - 1].push(el);
+  });
+  return groups;
+}
+function profileSaveImages(doc, s) {
+  var title = profileDocText(doc.title, s) || profileDocText(doc.label, s) || 'PCRP report';
+  reportImageDialog(title, function () {
+    return reportImages({ title: title, geom: profilePrintGeometry(s), zoom: s.scale / 100, sheetClass: 'ppv-sheet', articleClass: 'prep',
+      sheets: profileSheetGroups(doc.render(s)) });
+  });
+}
+
+// ===================================================================
+// Reports as pictures (PNG), one per page, for Messenger, Viber and other chats that take images but not PDFs.
+// The browser draws the report itself: the sheet, with the app's styles, goes into an SVG <foreignObject>, which
+// is painted on a canvas. No library and no upload; the report's fonts are embedded when the computer is online,
+// otherwise the system fonts stand in.
+// ===================================================================
+var REPORT_IMG_RATIO = 2;          // pixels per CSS pixel: sharp on phones without huge files
+var REPORT_IMG_MM = 96 / 25.4;     // CSS pixels per millimetre
+var REPORT_IMG_FONTS = null;       // promise of the embedded @font-face rules, once fetched
+var REPORT_IMG = null;             // the open image dialog: { urls, onKey, opener }
+// Places a page may end: after a table row, a list item, a paragraph or a block, so no line is cut in half.
+var REPORT_IMG_CUTS = 'tr, li, p, h1, h2, h3, h4, header, footer, figure, table, section, article > *, section > *, .prep-strip > *, .sfm-doc > *';
+
+/** Page-high slices of a sheet [start, end] in pixels, each ending at the lowest cut that fits on the page.
+ * A cut in the top 30% of a page is ignored (a block taller than a page is cut at the page end instead). */
+function reportImageSlices(total, pageH, cuts) {
+  var sorted = (cuts || []).filter(function (c) { return c > 0 && c < total; }).sort(function (a, b) { return a - b; });
+  var out = [], start = 0;
+  if (!(total > 0) || !(pageH > 0)) return [[0, Math.max(1, total || 0)]];
+  while (total - start > 1) {
+    var limit = start + pageH, end = limit;
+    if (limit >= total - 1) end = total;
+    else for (var i = sorted.length - 1; i >= 0; i--) {
+      if (sorted[i] <= limit + 0.5) { if (sorted[i] > start + pageH * 0.3) end = sorted[i]; break; }
+    }
+    out.push([start, end]);
+    start = end;
+  }
+  return out;
+}
+/** "PCRP report - p2 of 3.png" */
+function reportImageName(title, i, count) {
+  return profileFileName(title) + (count > 1 ? ' - p' + (i + 1) + ' of ' + count : '') + '.png';
+}
+/** A selector without hover, focus and pseudo-element parts, to test whether its element is in the report. */
+function reportImageBareSelector(sel) {
+  return String(sel || '').replace(/::?(before|after|placeholder|marker|selection|first-line|first-letter|backdrop|-webkit-[\w-]+|-moz-[\w-]+|hover|focus-visible|focus-within|focus|active|visited|link|checked|disabled)\b/g, '');
+}
+/** The app's style rules that reach the report (rules for elements it does not hold are left out to keep each
+ * picture small). Print-only rules are left out; screen rules keep their media query. */
+function reportImageCss(root) {
+  function keep(sel) {
+    if (/(^|,)\s*(:root|html|body|\*)/.test(sel)) return true;
+    try { if (root.querySelector(sel)) return true; } catch (e) { /* not a valid query: test it bare */ }
+    var bare = reportImageBareSelector(sel);
+    try { return !!root.querySelector(bare.trim() ? bare : '*'); } catch (e) { return false; }
+  }
+  function walk(rules) {
+    var out = [];
+    Array.prototype.forEach.call(rules, function (r) {
+      if (r.type === 1) { if (keep(r.selectorText)) out.push(r.cssText); }
+      else if (r.type === 5) out.push(r.cssText);
+      else if (r.type === 4) {
+        var media = r.media ? r.media.mediaText : '';
+        if (/\bprint\b/.test(media) && !/\bscreen\b/.test(media)) return;
+        var inner = walk(r.cssRules);
+        if (inner.length) out.push('@media ' + media + ' {\n' + inner.join('\n') + '\n}');
+      } else if (r.type === 12) {
+        var sup = walk(r.cssRules);
+        if (sup.length) out.push('@supports ' + r.conditionText + ' {\n' + sup.join('\n') + '\n}');
+      }
+    });
+    return out;
+  }
+  var all = [];
+  Array.prototype.forEach.call(document.styleSheets, function (sheet) {
+    var rules;
+    try { rules = sheet.cssRules; } catch (e) { return; }   // another site's stylesheet (the web fonts): embedded separately
+    if (rules) all = all.concat(walk(rules));
+  });
+  return all.join('\n');
+}
+function reportImageDataUrl(blob) {
+  return new Promise(function (resolve, reject) {
+    var r = new FileReader();
+    r.onload = function () { resolve(r.result); }; r.onerror = reject;
+    r.readAsDataURL(blob);
+  });
+}
+/** The report fonts (Inter, Figtree, JetBrains Mono; Latin letters only) as embedded @font-face rules. A picture
+ * cannot load fonts from the web, so they are fetched once and written into it. Offline: '' (system fonts). */
+function reportImageFonts() {
+  if (REPORT_IMG_FONTS) return REPORT_IMG_FONTS;
+  var link = document.querySelector('link[href*="fonts.googleapis.com/css"]');
+  if (!link || !window.fetch) return Promise.resolve('');
+  var job = fetch(link.href).then(function (r) { return r.ok ? r.text() : ''; }).then(function (css) {
+    var faces = [], urls = {}, re = /\/\*\s*latin\s*\*\/\s*(@font-face\s*\{[^}]*\})/g, m;
+    while ((m = re.exec(css))) faces.push(m[1]);
+    faces.forEach(function (f) { var u = /url\(([^)]+)\)/.exec(f); if (u) urls[u[1].replace(/["']/g, '')] = ''; });
+    return Promise.all(Object.keys(urls).map(function (u) {
+      return fetch(u).then(function (r) { return r.blob(); }).then(reportImageDataUrl).then(function (d) { urls[u] = d; });
+    })).then(function () {
+      return faces.map(function (f) { return f.replace(/url\(([^)]+)\)/, function (all, u) { return 'url(' + urls[u.replace(/["']/g, '')] + ')'; }); }).join('\n');
+    });
+  });
+  var timed = Promise.race([job, new Promise(function (resolve) { setTimeout(function () { resolve(''); }, 8000); })]).catch(function () { return ''; });
+  REPORT_IMG_FONTS = timed.then(function (css) { if (!css) REPORT_IMG_FONTS = null; return css; });
+  return REPORT_IMG_FONTS;
+}
+/** One page as a PNG: the XHTML markup inside an SVG, painted on a white canvas at REPORT_IMG_RATIO. */
+function reportImagePaint(markup, w, h) {
+  return new Promise(function (resolve, reject) {
+    var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="' + w + '" height="' + h + '" viewBox="0 0 ' + w + ' ' + h + '">' +
+      '<foreignObject x="0" y="0" width="' + w + '" height="' + h + '">' + markup + '</foreignObject></svg>';
+    var img = new Image();
+    img.onload = function () {
+      try {
+        var canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
+        canvas.width = Math.round(w * REPORT_IMG_RATIO); canvas.height = Math.round(h * REPORT_IMG_RATIO);
+        ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.scale(REPORT_IMG_RATIO, REPORT_IMG_RATIO);
+        ctx.drawImage(img, 0, 0, w, h);
+        canvas.toBlob(function (blob) { if (blob) resolve(blob); else reject(new Error('the browser could not encode the picture')); }, 'image/png');
+      } catch (e) { reject(e); }
+    };
+    img.onerror = function () { reject(new Error('the browser could not draw the report')); };
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  });
+}
+/** Form fields keep what was typed (attributes, not properties, survive the copy). */
+function reportImageFreezeFields(root) {
+  Array.prototype.forEach.call(root.querySelectorAll('input, textarea, select'), function (el) {
+    if (el.tagName === 'TEXTAREA') el.textContent = el.value;
+    else if (el.tagName === 'SELECT') Array.prototype.forEach.call(el.options, function (o) { if (o.selected) o.setAttribute('selected', ''); else o.removeAttribute('selected'); });
+    else if (el.type === 'checkbox' || el.type === 'radio') { if (el.checked) el.setAttribute('checked', ''); else el.removeAttribute('checked'); }
+    else el.setAttribute('value', el.value);
+  });
+}
+/**
+ * The pages of a report as PNG pictures.
+ * opt: { title, geom: { w, h, margin: [top, right, bottom, left] } in mm, sheets: [[Element]] (each sheet starts a new
+ * page), sheetClass and articleClass (the classes the preview gives the sheet and its body), zoom, bodyStyle }.
+ * Resolves to [{ blob, name, width, height }] in page order.
+ */
+function reportImages(opt) {
+  var g = opt.geom, W = Math.round(g.w * REPORT_IMG_MM), H = Math.round(g.h * REPORT_IMG_MM);
+  var m = g.margin.map(function (v) { return Math.round(v * REPORT_IMG_MM); }), pageH = H - m[0] - m[2];
+  var px = function (v) { return v + 'px'; };
+  var host = document.createElement('div');
+  host.setAttribute('aria-hidden', 'true');
+  host.style.cssText = 'position:fixed;left:-40000px;top:0;width:' + W + 'px;pointer-events:none;';
+  var bodies = opt.sheets.filter(function (nodes) { return nodes.length; }).map(function (nodes) {
+    var sheet = document.createElement('div'), body = document.createElement('article');
+    sheet.className = opt.sheetClass || '';
+    sheet.style.cssText = 'box-sizing:border-box;width:' + W + 'px;padding:' + [m[0], m[1], 0, m[3]].map(px).join(' ') + ';background:#fff;box-shadow:none;';
+    body.className = opt.articleClass || '';
+    if (opt.bodyStyle) body.style.cssText = opt.bodyStyle;
+    if (opt.zoom && opt.zoom !== 1) body.style.zoom = opt.zoom;
+    nodes.forEach(function (el) { body.appendChild(el); });
+    sheet.appendChild(body); host.appendChild(sheet);
+    return body;
+  });
+  document.body.appendChild(host);
+  var ready = document.fonts && document.fonts.ready ? document.fonts.ready : Promise.resolve();
+  return Promise.all([reportImageFonts(), ready]).then(function (got) {
+    var fonts = got[0], pages = [];
+    try {
+      reportImageFreezeFields(host);
+      var css = fonts + '\n' + reportImageCss(host), xml = new XMLSerializer();
+      bodies.forEach(function (body) {
+        var box = body.getBoundingClientRect(), sheetClass = body.parentNode.className;
+        var cuts = Array.prototype.map.call(body.querySelectorAll(REPORT_IMG_CUTS), function (el) { return el.getBoundingClientRect().bottom - box.top; });
+        var slices = reportImageSlices(box.height, pageH, cuts), copy = body.cloneNode(true);
+        slices.forEach(function (sl, i) {
+          var sliceH = Math.ceil(sl[1] - sl[0]), last = i === slices.length - 1, h = last ? m[0] + sliceH + m[2] : H;
+          var page = document.createElement('div'), style = document.createElement('style'), sheet = document.createElement('div');
+          var clip = document.createElement('div'), shift = document.createElement('div');
+          page.style.cssText = 'width:' + W + 'px;height:' + h + 'px;overflow:hidden;background:#fff;margin:0;';
+          style.textContent = css;
+          sheet.className = sheetClass;
+          sheet.style.cssText = 'box-sizing:border-box;width:' + W + 'px;height:' + h + 'px;padding:' + [m[0], m[1], 0, m[3]].map(px).join(' ') + ';background:#fff;box-shadow:none;overflow:hidden;';
+          clip.style.cssText = 'height:' + sliceH + 'px;overflow:hidden;position:relative;';
+          shift.style.cssText = 'position:relative;top:' + (-Math.floor(sl[0])) + 'px;';
+          shift.appendChild(copy.cloneNode(true)); clip.appendChild(shift); sheet.appendChild(clip);
+          page.appendChild(style); page.appendChild(sheet);
+          pages.push({ markup: xml.serializeToString(page), width: W, height: h });
+        });
+      });
+    } finally { host.remove(); }
+    // One page at a time: each picture holds the whole stylesheet, so painting them all at once would be heavy.
+    var out = [];
+    return pages.reduce(function (chain, p, i) {
+      return chain.then(function () { return reportImagePaint(p.markup, p.width, p.height); }).then(function (blob) {
+        out.push({ blob: blob, name: reportImageName(opt.title, i, pages.length), width: p.width * REPORT_IMG_RATIO, height: p.height * REPORT_IMG_RATIO });
+      });
+    }, Promise.resolve()).then(function () { return out; });
+  }, function (err) { host.remove(); throw err; });
+}
+
+/** The image dialog: makes the pictures, then shows each page with Copy and Save, and Save all (and Share where
+ * the device can share files, as on phones). make() resolves to reportImages()'s pages. */
+function reportImageDialog(title, make) {
+  reportImageClose();
+  var box = document.createElement('div');
+  box.id = 'report-images'; box.className = 'rimg';
+  box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Save as image');
+  box.innerHTML = '<div class="rimg-box">' +
+      '<div class="rimg-head"><div class="rimg-title"><strong>Save as image</strong><span>' + esc(title) + '</span></div>' +
+        '<button type="button" class="btn ghost btn-sm" data-rimg="close">Close</button></div>' +
+      '<p class="rimg-note" aria-live="polite">Making the pictures…</p>' +
+      '<div class="rimg-actions"></div>' +
+      '<div class="rimg-grid"></div>' +
+    '</div>';
+  // Inside an open modal <dialog> (the DQA memo), or it would sit under it.
+  (document.querySelector('dialog[open]') || document.body).appendChild(box);
+  var state = REPORT_IMG = { urls: [], pages: [], opener: document.activeElement, title: title };
+  var canCopy = !!(navigator.clipboard && navigator.clipboard.write && window.ClipboardItem);
+  box.addEventListener('click', function (e) {
+    if (e.target === box) { reportImageClose(); return; }
+    var b = e.target.closest('[data-rimg]'); if (!b) return;
+    var act = b.getAttribute('data-rimg'), i = Number(b.getAttribute('data-i')), page = state.pages[i];
+    if (act === 'close') reportImageClose();
+    else if (act === 'save' && page) saveBlob(page.blob, page.name);
+    else if (act === 'all') reportImageSaveAll(state.pages);
+    else if (act === 'copy' && page) {
+      navigator.clipboard.write([new ClipboardItem({ 'image/png': page.blob })]).then(function () {
+        toast('Page ' + (i + 1) + ' copied. Paste it into the chat with Ctrl+V.');
+      }, function () { toast('This browser would not copy the picture. Use Save instead.'); });
+    } else if (act === 'share') {
+      var files = state.pages.map(function (p) { return new File([p.blob], p.name, { type: 'image/png' }); });
+      navigator.share({ files: files, title: title }).catch(function () { /* closed without sharing */ });
+    }
+  });
+  // Esc and Tab belong to this dialog while it is open, not to the print preview under it.
+  state.onKey = function (e) {
+    if (e.key !== 'Escape' && e.key !== 'Tab') return;
+    e.stopPropagation();
+    if (e.key === 'Escape') { e.preventDefault(); reportImageClose(); return; }
+    var items = box.querySelectorAll('button'), first = items[0], last = items[items.length - 1];
+    if (!box.contains(document.activeElement)) { e.preventDefault(); first.focus(); }
+    else if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  };
+  window.addEventListener('keydown', state.onKey, true);
+  box.querySelector('[data-rimg="close"]').focus();
+  Promise.resolve().then(make).then(function (pages) {
+    if (REPORT_IMG !== state) return;
+    state.pages = pages;
+    var count = pages.length, first = pages[0] || {};
+    var files = pages.map(function (p) { return new File([p.blob], p.name, { type: 'image/png' }); });
+    var canShare = !!(navigator.canShare && navigator.share && files.length && navigator.canShare({ files: files }));
+    box.querySelector('.rimg-note').textContent = count + (count === 1 ? ' picture' : ' pictures, one per page') + ' (PNG, ' + first.width + ' px wide). ' +
+      (canCopy ? 'Copy a page and paste it into Messenger, Viber or Teams with Ctrl+V, or save the pictures and attach them.' : 'Save the pictures, then attach them in Messenger, Viber or any chat.');
+    box.querySelector('.rimg-actions').innerHTML = '<button type="button" class="btn primary btn-sm" data-rimg="all">' + icon('download') + ' <span>' + (count > 1 ? 'Save all ' + count + ' pictures' : 'Save picture') + '</span></button>' +
+      (canShare ? '<button type="button" class="btn ghost btn-sm" data-rimg="share">Share…</button>' : '');
+    box.querySelector('.rimg-grid').innerHTML = pages.map(function (p, i) {
+      var url = URL.createObjectURL(p.blob); state.urls.push(url);
+      return '<figure class="rimg-page"><img src="' + attr(url) + '" alt="' + attr('Page ' + (i + 1) + ' of ' + count) + '">' +
+        '<figcaption><span>Page ' + (i + 1) + ' of ' + count + '</span>' +
+        (canCopy ? '<button type="button" class="btn ghost btn-sm" data-rimg="copy" data-i="' + i + '">' + icon('copy') + ' <span>Copy</span></button>' : '') +
+        '<button type="button" class="btn ghost btn-sm" data-rimg="save" data-i="' + i + '">' + icon('download') + ' <span>Save</span></button></figcaption></figure>';
+    }).join('');
+  }).catch(function (err) {
+    if (REPORT_IMG !== state) return;
+    box.querySelector('.rimg-note').textContent = 'Could not make the pictures (' + (err && err.message || err) + '). Print and save as PDF instead, or try Chrome or Edge.';
+  });
+}
+/** Saves every page; browsers may ask once whether this page may download several files. */
+function reportImageSaveAll(pages) {
+  pages.forEach(function (p, i) { setTimeout(function () { saveBlob(p.blob, p.name); }, i * 350); });
+  if (pages.length > 1) toast('Saving ' + pages.length + ' pictures. If the browser asks, allow several downloads.');
+}
+function reportImageClose() {
+  var state = REPORT_IMG, box = $('report-images');
+  if (box) box.remove();
+  if (!state) return;
+  REPORT_IMG = null;
+  window.removeEventListener('keydown', state.onKey, true);
+  state.urls.forEach(function (u) { URL.revokeObjectURL(u); });
+  if (state.opener && state.opener.focus && document.contains(state.opener)) state.opener.focus();
 }
 function profileRestoreScroll(body, position) {
   var step = body.querySelector('.pstepper-scroll'); if (step) step.scrollLeft = position.side;

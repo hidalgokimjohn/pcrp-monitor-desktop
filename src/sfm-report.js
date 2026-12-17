@@ -341,6 +341,7 @@ function sfmReportView(whole) {
       return '<label class="sfm-report-check"><input type="checkbox" data-act="sfm-r" data-k="sec:' + x[0] + '"' + (r.sections[x[0]] !== false ? ' checked' : '') + '> <span>' + esc(x[1]) + '</span></label>';
     }).join('') +
     '<div class="sfm-report-actions"><button type="button" class="btn primary" data-act="sfm-report-print">' + icon('file-text') + ' <span>Print or save as PDF</span></button>' +
+    '<button type="button" class="btn ghost" data-act="sfm-report-image">' + icon('image') + ' <span>Save as image</span></button>' +
     '<button type="button" class="btn ghost" data-act="sfm-report-word">' + icon('download') + ' <span>Download for Word</span></button>' +
     '<button type="button" class="btn ghost" data-act="sfm-report-copy">' + icon('copy') + ' <span>Copy as text</span></button></div>' +
     '<p class="tiny muted">The memorandum is written from the figures on this page. Names of senders are left out. Read it before sending: the wording is a draft for you to edit.</p></aside>' +
@@ -356,6 +357,15 @@ function sfmReportAction(name) {
     var text = sfmReportText(model), done = function () { toast('Memorandum copied as text.'); };
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, function () { toast('Copying is blocked in this browser. Use Download for Word instead.'); });
     else toast('Copying is not available in this browser. Use Download for Word instead.');
+  } else if (name === 'image') {
+    // Letter paper with 0.75 in margins, as the memorandum prints.
+    var title = 'SFM Status Memo - ' + model.area + ' - ' + today();
+    reportImageDialog(title, function () {
+      var wrap = document.createElement('div');
+      wrap.innerHTML = '<style>' + SFM_DOC_CSS + '</style>' + sfmReportHtml(model);
+      return reportImages({ title: title, geom: { w: 215.9, h: 279.4, margin: [19.05, 19.05, 19.05, 19.05] }, sheetClass: 'sfm-img-sheet', articleClass: 'sfm-img-body',
+        sheets: [Array.prototype.slice.call(wrap.children)] });
+    });
   } else if (name === 'print') {
     var host = $('sfm-print');
     if (!host) { host = document.createElement('div'); host.id = 'sfm-print'; document.body.appendChild(host); }

@@ -1583,6 +1583,19 @@ if (btnPrint) {
     window.print();
   });
 }
+var btnMemoImage = $('memo-image');
+if (btnMemoImage) {
+  btnMemoImage.addEventListener('click', function () {
+    // The executive preview on A4 portrait, without the panel's scroll box.
+    var title = 'PCRP DQA Audit Memo - ' + today();
+    reportImageDialog(title, function () {
+      var src = $('memo-preview').cloneNode(true);
+      return reportImages({ title: title, geom: { w: 210, h: 297, margin: [15, 15, 15, 15] }, sheetClass: 'memo-img-sheet', articleClass: 'memo-preview-panel',
+        bodyStyle: 'max-height:none;overflow:visible;border:0;border-radius:0;padding:0;margin:0;background:#fff;color:#11151c;',
+        sheets: [Array.prototype.slice.call(src.childNodes).filter(function (n) { return n.nodeType === 1; })] });
+    });
+  });
+}
 
 var homeChip = $('home-chip');
 if (homeChip) {
