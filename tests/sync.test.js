@@ -421,7 +421,9 @@ test('the trend chart spaces pulls by date and labels them with month names', ()
   assert.ok(Math.abs((xs[1] - xs[0]) / (xs[2] - xs[0]) - 0.1) < 0.001, 'spaced by date: ' + xs.join(','));
   assert.match(svg, />Dec 1, 2026</);
   assert.match(svg, />Dec 11, 2026</);
-  assert.match(svg, /Fully · Dec 2, 2026: 20%/);
+  // The hover readout lists every line at the date under the pointer.
+  const id = svg.match(/data-chart="(trdc\d+)"/)[1];
+  assert.deepEqual(Array.from(c.trendsTipRows(c.TRENDS_CHARTS[id], 1, '')).map(r => r.label + ' ' + r.value), ['Fully 20.0%']);
   assert.equal(c.trendsShortDate('2026-01-05'), 'Jan 5');
 });
 
@@ -611,4 +613,72 @@ test('the Trends page shows the pace, the Breakdown tab, data-change notes and D
   c.renderTrends();
   assert.match(root.innerHTML, /class="trd-marker"/);
   c.TRENDS_UI.metric = 'progress';
+});
+
+test('Trends: the Province filter scopes the page, and By municipality draws one line each with pins that keep their colour', () => {
+  const root = { innerHTML: '' };
+  const c = makeContext({ $: id => id === 'trends-body' ? root : null, profileChip: () => '' });
+  c.SYNC_STATE.configured = true;
+  const pt = (prov, m, d, fully, extra) => Object.assign({ muni_key: prov + '|' + m, province: prov, municipality: m, pull_date: d, expected_slots: 100, encoded_slots: 95, attendee_slots: 90, team_slots: 92, mov_ready_slots: 45, fully_complete_slots: fully, mov_required: 300, mov_backlog: 200 - fully }, extra || {});
+  c.SYNC_STATE.trends = {
+    stage: 1, cutoffOnly: false,
+    freshness: [{ muniKey: 'North|Alpha', province: 'North', municipality: 'Alpha', latestPullDate: '2026-12-15', sourceScope: 'kcis', publishedBy: 'x' },
+      { muniKey: 'North|Loreto', province: 'North', municipality: 'Loreto', latestPullDate: '2026-12-15', sourceScope: 'kcis', publishedBy: 'x' },
+      { muniKey: 'South|Loreto', province: 'South', municipality: 'Loreto', latestPullDate: '2026-12-15', sourceScope: 'kcis', publishedBy: 'x' }],
+    points: [pt('North', 'Alpha', '2026-12-14', 20), pt('North', 'Alpha', '2026-12-15', 40),
+      pt('North', 'Loreto', '2026-12-14', 10), pt('North', 'Loreto', '2026-12-15', 12),
+      pt('South', 'Loreto', '2026-12-14', 60), pt('South', 'Loreto', '2026-12-15', 70)]
+  };
+  assert.deepEqual(Array.from(c.trendsProvinces(c.SYNC_STATE.trends.points)), ['North', 'South']);
+
+  // Every province: the area figures cover all three.
+  c.renderTrends();
+  assert.match(root.innerHTML, /data-act="trd-prov"/);
+  assert.match(root.innerHTML, /All provinces \(2\)/);
+  assert.match(root.innerHTML, /data-chart="trdc\d+"/, 'charts carry the hover readout');
+  assert.match(root.innerHTML, /40\.7%/, 'fully complete across all three: (40+12+70)/300');
+
+  // One province: figures, municipality list and table cover it alone.
+  c.TRENDS_UI.prov = 'North';
+  c.renderTrends();
+  assert.match(root.innerHTML, /26\.0%/, 'fully complete in North: (40+12)/200');
+  assert.match(root.innerHTML, /All of North \(2 published\)/);
+  assert.doesNotMatch(root.innerHTML, /data-v="South\|Loreto"/);
+
+  // By municipality: one grey line each, the area as a dashed reference, ranked highest first.
+  c.TRENDS_UI.prov = '';
+  c.TRENDS_UI.metric = 'munis';
+  c.renderTrends();
+  const html = root.innerHTML;
+  assert.match(html, /data-act="trd-tab" data-v="munis"/);
+  assert.equal((html.match(/class="trd-mline trd-muted"/g) || []).length, 3);
+  assert.match(html, /Caraga Region, all in view/);
+  assert.match(html, /Loreto \(South\)[\s\S]*Alpha[\s\S]*Loreto \(North\)/, 'a repeated name carries its province, ranked by the latest figure');
+  assert.match(html, /data-act="trd-muni" disabled/);
+
+  // Pins: first free colour, kept when another is unpinned and when the province changes.
+  assert.equal(c.trendsPinToggle('North|Alpha'), true);
+  assert.equal(c.trendsPinToggle('South|Loreto'), true);
+  assert.equal(c.trendsPinToggle('North|Alpha'), true);
+  assert.equal(c.TRENDS_UI.pinSlot['South|Loreto'], 1, 'the survivor keeps its colour');
+  c.trendsPinToggle('North|Loreto');
+  assert.equal(c.TRENDS_UI.pinSlot['North|Loreto'], 0, 'a new pin takes the first free colour');
+  c.renderTrends();
+  assert.match(root.innerHTML, /class="trd-mline trd-pinned" data-k="North\|Loreto"[^>]*>[\s\S]*?stroke="var\(--trd-s1\)"/);
+  assert.match(root.innerHTML, /<text[^>]*>Loreto \(North\)<\/text>/, 'up to four pinned lines are named at their ends');
+  c.TRENDS_UI.cmpMetric = 'backlog';
+  c.renderTrends();
+  assert.doesNotMatch(root.innerHTML, /all in view/, 'a count has no area rate to compare with');
+  for (let i = 0; i < 9; i++) c.TRENDS_UI.pins.length < 8 && c.trendsPinToggle('X|' + i);
+  assert.equal(c.trendsPinToggle('X|overflow'), false, 'at most eight pinned');
+
+  // The readout: pinned lines plus the one under the pointer, highest first, then the area line.
+  const chart = { kind: 'munis', isPct: true, labels: ['a'], series: [
+    { key: 'k1', label: 'One', muted: true, values: [0.2] }, { key: 'k2', label: 'Two', values: [0.5], color: 'c2' },
+    { key: 'k3', label: 'Three', muted: true, values: [0.9] }, { ref: true, label: 'Area', values: [0.4], color: 'r' }] };
+  const rows = Array.from(c.trendsTipRows(chart, 0, 'k1')).map(r => r.label + ' ' + (r.value || ''));
+  assert.deepEqual(rows, ['Two 50.0%', 'One 20.0%', 'Area 40.0%']);
+  const all = Array.from(c.trendsTipRows(chart, 0, '')).map(r => r.label);
+  assert.deepEqual(all, ['Two', 'Area']);
+  c.TRENDS_UI.metric = 'progress'; c.TRENDS_UI.pins = []; c.TRENDS_UI.pinSlot = {}; c.TRENDS_UI.cmpMetric = 'fully';
 });

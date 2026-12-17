@@ -4,9 +4,13 @@
 // ===================================================================
 
 var TRENDS_UI = {
+  prov: '',            // '' = every province; scopes the figures, charts and tables below it
   muni: '',            // '' = region-wide (RPMO/viewer), or 'Province|Municipality'
   cutoffOnly: false,
-  metric: 'progress',  // 'progress' | 'burndown' | 'kpi'
+  metric: 'progress',  // 'progress' | 'parts' | 'munis' | 'burndown' | 'kpi'
+  cmpMetric: 'fully',  // By municipality: the measure each municipality's line shows
+  pins: [],            // By municipality: pinned municipalities, in the order pinned (at most TRENDS_PIN_MAX)
+  pinSlot: {},         // muni key -> colour slot, kept for as long as it stays pinned, so a colour follows its municipality
   mpQ: '',             // municipality progress table: search, chip, sort and direction
   mpFilter: '',
   mpSort: '',
@@ -14,6 +18,18 @@ var TRENDS_UI = {
 };
 
 function trendsDay(p) { return String(p && p.pull_date || '').slice(0, 10); }
+function trendsProvOf(p) { return String(p && (p.province || String(p.muni_key || '').split('|')[0]) || ''); }
+/** The published provinces, A-Z. */
+function trendsProvinces(points) {
+  var seen = Object.create(null);
+  (points || []).forEach(function (p) { var v = trendsProvOf(p); if (v) seen[v] = true; });
+  return Object.keys(seen).sort();
+}
+/** The points inside the Province filter. */
+function trendsScopePoints(points) {
+  var prov = TRENDS_UI.prov;
+  return prov ? (points || []).filter(function (p) { return trendsProvOf(p) === prov; }) : (points || []);
+}
 /** Two points for one municipality on one day: the one published last stands. */
 function trendsNewer(a, b) { return !a || String(b.published_at || '') >= String(a.published_at || '') ? b : a; }
 function trendsFully(p) { var e = Number(p && p.expected_slots) || 0; return e ? (Number(p.fully_complete_slots) || 0) / e : null; }
@@ -122,7 +138,8 @@ function trendsTime(iso) { return Date.parse(String(iso || '').slice(0, 10) + 'T
 /** Pure inline SVG multi-line trend chart (zero external chart library). Points sit at their real dates. */
 function trendsSvgLineChart(seriesList, labels, opts) {
   var o = opts || {};
-  var W = 640, H = 210, padL = 44, padR = 16, padT = 16, padB = 30;
+  // Names at the line ends need room on the right.
+  var W = 640, H = 210, padL = 44, padR = o.endLabels ? 104 : 16, padT = 16, padB = 30;
   var plotW = W - padL - padR, plotH = H - padT - padB;
   var count = labels.length;
   if (!count) return '<div class="muted" style="padding:20px 0">No trend points recorded yet for this view.</div>';
@@ -165,17 +182,49 @@ function trendsSvgLineChart(seriesList, labels, opts) {
       '<text x="' + x + '" y="' + (padT + 4.5) + '" text-anchor="middle" font-size="10" font-weight="700" fill="var(--ink-2, currentColor)">' + esc(String(mk.n)) + '</text></g>';
   }).join('');
 
+  // A municipality's line (s.key) is one group with a wide invisible stroke to hover and click: a 2px line is too thin to aim at.
+  // Muted lines are the grey context behind the pinned ones and carry no dots.
+  var ends = [];
   var paths = seriesList.map(function (s) {
-    var pts = [], dots = [];
+    var pts = [], dots = [], last = null;
     s.values.forEach(function (v, i) {
       if (v === null || v === undefined) return;
       var x = xOf(i).toFixed(1), y = yOf(v).toFixed(1);
-      pts.push(x + ',' + y);
-      var txt = o.isPct ? Math.round(v * 1000) / 10 + '%' : String(v);
-      dots.push('<circle cx="' + x + '" cy="' + y + '" r="3.5" fill="' + s.color + '"><title>' + esc(s.label + ' · ' + trendsShortDate(labels[i], true) + ': ' + txt) + '</title></circle>');
+      pts.push(x + ',' + y); last = { x: xOf(i), y: yOf(v) };
+      if (!s.muted) dots.push('<circle cx="' + x + '" cy="' + y + '" r="' + (s.key ? 3 : 3.5) + '" fill="' + s.color + '" stroke="var(--paper, #fff)" stroke-width="1.5"/>');
     });
-    return (pts.length > 1 ? '<polyline fill="none" stroke="' + s.color + '" stroke-width="2.2"' + (s.dash ? ' stroke-dasharray="6 4"' : '') + ' points="' + pts.join(' ') + '"/>' : '') + dots.join('');
+    if (s.muted && pts.length === 1) dots.push('<circle cx="' + pts[0].split(',')[0] + '" cy="' + pts[0].split(',')[1] + '" r="2.5" fill="' + s.color + '"/>');
+    if (s.endLabel && last) ends.push({ x: last.x, y: last.y, label: s.label, color: s.color });
+    var line = pts.length > 1 ? '<polyline class="trd-line" fill="none" stroke="' + s.color + '" stroke-width="' + (s.muted ? 1.4 : 2.2) + '" stroke-linejoin="round" stroke-linecap="round"' + (s.dash ? ' stroke-dasharray="6 4"' : '') + ' points="' + pts.join(' ') + '"/>' : '';
+    if (!s.key) return line + dots.join('');
+    return '<g class="trd-mline' + (s.muted ? ' trd-muted' : ' trd-pinned') + '" data-k="' + attr(s.key) + '" data-act="trd-pin" data-v="' + attr(s.key) + '">' +
+      (pts.length ? '<polyline class="trd-hit" fill="none" stroke="transparent" stroke-width="12" stroke-linejoin="round" points="' + (pts.length > 1 ? pts.join(' ') : pts[0] + ' ' + pts[0]) + '"/>' : '') +
+      line + dots.join('') + '</g>';
   }).join('');
+
+  // Names at the line ends, nudged apart so they never sit on each other. The text keeps the ink colour; the swatch carries the line's.
+  var endLabels = '';
+  if (ends.length) {
+    ends.sort(function (a, b) { return a.y - b.y; });
+    var prevY = -Infinity;
+    ends.forEach(function (e) { e.ly = Math.max(e.y, prevY + 12); prevY = e.ly; });
+    var over = prevY - (padT + plotH);
+    if (over > 0) ends.forEach(function (e) { e.ly -= over; });
+    endLabels = ends.map(function (e) {
+      var label = e.label.length > 15 ? e.label.slice(0, 14) + '…' : e.label;
+      return '<rect x="' + (e.x + 8).toFixed(1) + '" y="' + (e.ly - 4).toFixed(1) + '" width="8" height="3" fill="' + e.color + '"/>' +
+        '<text x="' + (e.x + 20).toFixed(1) + '" y="' + (e.ly + 3.5).toFixed(1) + '" font-size="10" fill="var(--ink-2, currentColor)">' + esc(label) + '</text>';
+    }).join('');
+  }
+
+  // The hover layer: a guide that snaps to the nearest pull (trendsBindCharts moves it and fills the readout).
+  var id = 'trdc' + (++TRENDS_CHART_SEQ);
+  TRENDS_CHARTS[id] = {
+    labels: labels.slice(), W: W, isPct: !!o.isPct, kind: o.kind || '',
+    xs: labels.map(function (lb, i) { return xOf(i); }),
+    series: seriesList.map(function (s) { return { label: s.label, color: s.color, values: s.values, key: s.key || '', muted: !!s.muted, ref: !!s.ref }; })
+  };
+  var guide = '<line class="trd-guide" x1="0" y1="' + padT + '" x2="0" y2="' + (padT + plotH) + '" stroke="var(--ink-3)" stroke-width="1" style="display:none"/>';
 
   // First and last date always; others only where there is room for them.
   var lastX = -Infinity, xLabels = '';
@@ -187,12 +236,109 @@ function trendsSvgLineChart(seriesList, labels, opts) {
     lastX = x;
   });
 
-  var legend = '<div class="trends-legend">' + seriesList.map(function (s) {
-    return '<span><i style="background:' + s.color + '"></i>' + esc(s.label) + '</span>';
+  var legend = o.noLegend ? '' : '<div class="trends-legend">' + seriesList.map(function (s) {
+    return '<span><i style="background:' + s.color + (s.dash ? ';height:0;border-top:2px dashed ' + s.color + ';background:none' : '') + '"></i>' + esc(s.label) + '</span>';
   }).join('') + '</div>';
 
-  return legend + '<svg viewBox="0 0 ' + W + ' ' + H + '" class="trends-svg" role="img" aria-label="' + attr(o.title || 'Trend chart') + '">' +
-    grid + targetLine + markers + paths + xLabels + '</svg>';
+  return '<div class="trd-chart' + (o.kind ? ' trd-chart-' + o.kind : '') + '" data-chart="' + id + '" tabindex="0" aria-label="' + attr((o.title || 'Trend chart') + '. Point at the chart, or use the left and right arrow keys, to read the figures on each date.') + '">' +
+    legend + '<svg viewBox="0 0 ' + W + ' ' + H + '" class="trends-svg" role="img" aria-label="' + attr(o.title || 'Trend chart') + '">' +
+    grid + targetLine + markers + guide + paths + endLabels + xLabels + '</svg><div class="trd-tip" hidden></div></div>';
+}
+
+// Every chart drawn in the current render, by id: what the hover readout needs. renderTrends starts it afresh.
+var TRENDS_CHARTS = {};
+var TRENDS_CHART_SEQ = 0;
+
+function trendsPctText(v) { return (Math.round(v * 1000) / 10).toFixed(1) + '%'; }
+
+/**
+ * The hover readout at one date: every line of a normal chart; on By municipality, the pinned ones and the
+ * one under the pointer (or, with none pinned, every municipality), highest first, then the area line.
+ * Rows: {label, color, value, hot, ref, more}.
+ */
+function trendsTipRows(c, i, hot) {
+  var fmt = function (v) { return c.isPct ? trendsPctText(v) : n(Math.round(v)); };
+  var has = function (s) { var v = s.values[i]; return v !== null && v !== undefined && !isNaN(v); };
+  if (c.kind !== 'munis') return c.series.filter(has).map(function (s) { return { label: s.label, color: s.color, value: fmt(s.values[i]) }; });
+  var lines = c.series.filter(function (s) { return s.key && has(s); });
+  var hotS = hot ? lines.filter(function (s) { return s.key === hot; })[0] || null : null;
+  var pick = lines.filter(function (s) { return !s.muted; });
+  if (hotS && pick.indexOf(hotS) === -1) pick.push(hotS);
+  if (!pick.length) pick = lines.slice();
+  pick.sort(function (a, b) { return b.values[i] - a.values[i] || (a.label < b.label ? -1 : 1); });
+  var more = 0, CAP = 10;
+  if (pick.length > CAP) {
+    more = pick.length - CAP;
+    var keepHot = hotS && pick.indexOf(hotS) >= CAP;
+    pick = pick.slice(0, CAP);
+    if (keepHot) pick[CAP - 1] = hotS;
+  }
+  var rows = pick.map(function (s) { return { label: s.label, color: s.muted ? '' : s.color, value: fmt(s.values[i]), hot: s === hotS }; });
+  c.series.filter(function (s) { return s.ref && has(s); }).forEach(function (s) { rows.push({ label: s.label, color: s.color, value: fmt(s.values[i]), ref: true }); });
+  if (more) rows.push({ label: 'and ' + more + ' more. Point at a line, or pin it, to read it.', more: true });
+  return rows;
+}
+
+/** Wires the hover readout to every chart in scope: pointer or arrow keys pick the nearest pull; a municipality line under the pointer comes forward. */
+function trendsBindCharts(scope) {
+  if (!scope || !scope.querySelectorAll) return;
+  Array.prototype.forEach.call(scope.querySelectorAll('.trd-chart[data-chart]'), function (el) {
+    var c = TRENDS_CHARTS[el.getAttribute('data-chart')];
+    if (!c || el.__trdBound) return;
+    el.__trdBound = true;
+    var svg = el.querySelector('svg'), tip = el.querySelector('.trd-tip'), guide = el.querySelector('.trd-guide');
+    var cur = -1, hot = '';
+    function setHot(k) {
+      if (k === hot) return;
+      hot = k;
+      el.classList.toggle('has-hot', !!k);
+      Array.prototype.forEach.call(el.querySelectorAll('.trd-mline'), function (g) { g.classList.toggle('hot', !!k && g.getAttribute('data-k') === k); });
+      // The hovered line is drawn last so nothing covers it.
+      var g = k && el.querySelector('.trd-mline.hot');
+      if (g && g.parentNode) g.parentNode.appendChild(g);
+    }
+    function show(i) {
+      if (i < 0 || i >= c.labels.length) return;
+      cur = i;
+      var x = c.xs[i];
+      guide.setAttribute('x1', x); guide.setAttribute('x2', x); guide.style.display = '';
+      while (tip.firstChild) tip.removeChild(tip.firstChild);
+      var h = document.createElement('div'); h.className = 'trd-tip-date'; h.textContent = trendsShortDate(c.labels[i], true); tip.appendChild(h);
+      trendsTipRows(c, i, hot).forEach(function (r) {
+        var row = document.createElement('div');
+        row.className = 'trd-tip-row' + (r.hot ? ' hot' : '') + (r.ref ? ' ref' : '') + (r.more ? ' more' : '');
+        if (!r.more) { var sw = document.createElement('i'); if (r.color) sw.style.background = r.color; row.appendChild(sw); }
+        var name = document.createElement('span'); name.textContent = r.label; row.appendChild(name);
+        if (!r.more) { var val = document.createElement('b'); val.textContent = r.value; row.appendChild(val); }
+        tip.appendChild(row);
+      });
+      tip.hidden = false;
+      var box = svg.getBoundingClientRect(), wrap = el.getBoundingClientRect();
+      var px = box.left - wrap.left + (x / c.W) * box.width;
+      var right = px > wrap.width * 0.55;
+      tip.style.left = right ? '' : (px + 12) + 'px';
+      tip.style.right = right ? (wrap.width - px + 12) + 'px' : '';
+      tip.style.top = (box.top - wrap.top + 6) + 'px';
+    }
+    function hide() { cur = -1; tip.hidden = true; guide.style.display = 'none'; setHot(''); }
+    el.addEventListener('pointermove', function (ev) {
+      var box = svg.getBoundingClientRect(); if (!box.width) return;
+      var x = (ev.clientX - box.left) / box.width * c.W, best = 0;
+      c.xs.forEach(function (cx, i) { if (Math.abs(cx - x) < Math.abs(c.xs[best] - x)) best = i; });
+      var line = ev.target && ev.target.closest ? ev.target.closest('.trd-mline') : null;
+      setHot(line ? line.getAttribute('data-k') : '');
+      show(best);
+    });
+    el.addEventListener('pointerleave', hide);
+    el.addEventListener('focus', function () { show(cur === -1 ? c.labels.length - 1 : cur); });
+    el.addEventListener('blur', hide);
+    el.addEventListener('keydown', function (ev) {
+      if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+        ev.preventDefault();
+        show(Math.max(0, Math.min(c.labels.length - 1, (cur === -1 ? c.labels.length - 1 : cur) + (ev.key === 'ArrowLeft' ? -1 : 1))));
+      } else if (ev.key === 'Escape') hide();
+    });
+  });
 }
 
 var TRENDS_DAY_MS = 86400000;
@@ -305,6 +451,86 @@ function trendsPartsView(series, labels, markers) {
   return chart + '<div class="trd-gaps"><h4>What holds Fully complete back, ' + esc(trendsShortDate(latest.pullDate, true)) + '</h4>' +
     '<p class="tiny">' + lead + ' A target can lack more than one part, so the gaps overlap. Fully complete is ' + pct(latest.fullyPct) + ' (' + n(latest.fully) + ' targets).</p>' +
     '<ol class="trd-gap-list">' + bars + '</ol></div>';
+}
+
+// By municipality: the measures a municipality's line can show. scope: the field of the area series for the reference line.
+var TRENDS_CMP_METRICS = [
+  { id: 'fully', label: 'Fully complete', pct: true, scope: 'fullyPct', get: trendsFully },
+  { id: 'overall', label: 'Overall progress', pct: true, scope: 'overallPct', get: trendsOverall },
+  { id: 'movReady', label: 'MOVs ready', pct: true, scope: 'movReadyPct', get: function (p) { var e = Number(p.expected_slots) || 0; return e ? (Number(p.mov_ready_slots) || 0) / e : null; } },
+  { id: 'attendees', label: 'With attendees', pct: true, scope: 'attendeesPct', get: function (p) { var e = Number(p.expected_slots) || 0; return e ? (Number(p.attendee_slots) || 0) / e : null; } },
+  { id: 'backlog', label: 'MOV backlog', pct: false, scope: '', get: function (p) { return Number(p.mov_backlog) || 0; } },
+  { id: 'hh', label: 'HH quorum ≥70%', pct: true, scope: 'hhQuorumPct', get: function (p) { var a = Number(p.hh_brgys_assessed) || 0; return a ? (Number(p.hh_brgys_met) || 0) / a : null; } }
+];
+// Eight categorical colours (light and dark steps in app.css as --trd-s1..8), checked for colour-blind separation on both surfaces.
+var TRENDS_PIN_MAX = 8;
+function trendsCmpMetric() { return TRENDS_CMP_METRICS.filter(function (m) { return m.id === TRENDS_UI.cmpMetric; })[0] || TRENDS_CMP_METRICS[0]; }
+function trendsPinColor(slot) { return 'var(--trd-s' + (slot + 1) + ')'; }
+/** Pin or unpin a municipality. A new pin takes the first free colour and keeps it until unpinned. False when all eight are taken. */
+function trendsPinToggle(key) {
+  var u = TRENDS_UI, i = u.pins.indexOf(key);
+  if (i !== -1) { u.pins.splice(i, 1); delete u.pinSlot[key]; return true; }
+  if (u.pins.length >= TRENDS_PIN_MAX) return false;
+  var used = u.pins.map(function (k) { return u.pinSlot[k]; }), slot = 0;
+  while (used.indexOf(slot) !== -1) slot++;
+  u.pins.push(key); u.pinSlot[key] = slot;
+  return true;
+}
+
+/**
+ * Each municipality's own line for one measure. Every line is drawn in grey for context; pinned ones (up to
+ * eight) are drawn in colour on top, named at their ends when four or fewer. For a rate, a dashed line is the
+ * whole area in view. Names below the chart pin and unpin, ranked by the latest figure.
+ */
+function trendsMuniChartView(points, series, markers, scopeName) {
+  var m = trendsCmpMetric(), u = TRENDS_UI;
+  var by = Object.create(null), dset = Object.create(null);
+  (points || []).forEach(function (p) {
+    var d = trendsDay(p); if (!d || !p.muni_key) return;
+    var x = by[p.muni_key] = by[p.muni_key] || { key: p.muni_key, province: trendsProvOf(p), municipality: p.municipality || String(p.muni_key).split('|')[1] || p.muni_key, at: Object.create(null) };
+    x.at[d] = trendsNewer(x.at[d], p);
+    dset[d] = true;
+  });
+  var dates = Object.keys(dset).sort();
+  var names = Object.create(null);
+  var munis = Object.keys(by).map(function (k) {
+    var x = by[k], own = Object.keys(x.at).sort();
+    x.values = dates.map(function (d) { return x.at[d] ? m.get(x.at[d]) : null; });
+    x.latest = m.get(x.at[own[own.length - 1]]);
+    names[x.municipality] = (names[x.municipality] || 0) + 1;
+    return x;
+  });
+  // Two provinces have a Loreto: a name that repeats carries its province.
+  munis.forEach(function (x) { x.label = names[x.municipality] > 1 ? x.municipality + ' (' + x.province + ')' : x.municipality; });
+  var rank = function (v) { return v === null || v === undefined ? -Infinity : v; };
+  munis.sort(function (a, b) { return rank(b.latest) - rank(a.latest) || a.label.localeCompare(b.label); });
+  var pinned = munis.filter(function (x) { return u.pins.indexOf(x.key) !== -1; });
+  var named = pinned.length && pinned.length <= 4;
+  var refVals = m.scope ? dates.map(function (d) { var s = series.filter(function (z) { return z.pullDate === d; })[0]; return s ? s[m.scope] : null; }) : null;
+  var lines = munis.filter(function (x) { return pinned.indexOf(x) === -1; }).map(function (x) {
+    return { key: x.key, label: x.label, muted: true, color: 'var(--trd-muted)', values: x.values };
+  }).concat(refVals ? [{ ref: true, label: scopeName + ', all in view', color: 'var(--ink-2, #2b3340)', dash: true, values: refVals }] : [])
+    .concat(pinned.map(function (x) { return { key: x.key, label: x.label, color: trendsPinColor(u.pinSlot[x.key]), values: x.values, endLabel: named }; }));
+  var chart = trendsSvgLineChart(lines, dates, { isPct: m.pct, kind: 'munis', noLegend: true, endLabels: named, markers: markers, title: m.label + ' by municipality, ' + scopeName });
+
+  var fmt = function (v) { return v === null || v === undefined ? '—' : m.pct ? trendsPctText(v) : n(v); };
+  var measure = TRENDS_CMP_METRICS.map(function (x) {
+    return '<button type="button" class="pchip' + (x.id === m.id ? ' active' : '') + '" data-act="trd-cmp-metric" data-v="' + x.id + '" aria-pressed="' + (x.id === m.id) + '">' + esc(x.label) + '</button>';
+  }).join('');
+  var full = pinned.length >= TRENDS_PIN_MAX;
+  var chips = munis.map(function (x, i) {
+    var on = pinned.indexOf(x) !== -1;
+    return '<button type="button" class="trd-pin' + (on ? ' on' : '') + '" data-act="trd-pin" data-v="' + attr(x.key) + '" aria-pressed="' + on + '"' + (!on && full ? ' disabled title="Eight are pinned. Unpin one to pin another."' : ' title="' + attr((on ? 'Unpin ' : 'Pin ') + x.label + ', ' + x.province) + '"') + '>' +
+      '<span class="trd-pin-rank">' + (i + 1) + '</span><i' + (on ? ' style="background:' + trendsPinColor(u.pinSlot[x.key]) + '"' : '') + '></i>' + esc(x.label) + ' <b>' + fmt(x.latest) + '</b></button>';
+  }).join('');
+  var refKey = refVals ? '<span class="trd-cmp-ref"><i></i>' + esc(scopeName) + ', all in view</span>' : '';
+  return '<div class="trd-cmp-bar"><span class="trd-cmp-label">Measure</span><div class="pchips">' + measure + '</div></div>' +
+    chart +
+    '<div class="trd-cmp-legend"><div class="trd-cmp-head"><span>' + n(munis.length) + (munis.length === 1 ? ' municipality' : ' municipalities') + ', highest ' + esc(m.label) + ' first' +
+      (pinned.length ? ' · ' + n(pinned.length) + ' of ' + TRENDS_PIN_MAX + ' pinned' : '') + '</span>' + refKey +
+      (pinned.length ? '<button type="button" class="link" data-act="trd-pin-clear">Unpin all</button>' : '') + '</div>' +
+      '<div class="trd-pins">' + chips + '</div>' +
+      '<p class="tiny muted">Point at the chart to read every municipality on a date; the line under the pointer comes forward. Select a line or a name to pin it in colour (up to ' + TRENDS_PIN_MAX + '). Pins stay when you change the measure or the province.</p></div>';
 }
 
 /** Whether a count moved enough between pulls (a fifth or more, or from or to none) to call it a change in the data. */
@@ -541,7 +767,7 @@ function trendsMpCsv(mp) {
 function trendsRefreshMp() {
   var el = $('trd-mp'), td = typeof SYNC_STATE !== 'undefined' ? SYNC_STATE.trends : null;
   if (!el || !td) return;
-  el.outerHTML = trendsMpView(trendsMuniProgress(td.points || []));
+  el.outerHTML = trendsMpView(trendsMuniProgress(trendsScopePoints(td.points)));
   if (typeof refreshIcons === 'function') refreshIcons($('trd-mp'));
   trendsBindMpSearch();
 }
@@ -600,28 +826,44 @@ function renderTrends() {
     return;
   }
 
-  var freshness = td.freshness || [];
-  var muniOpts = '<option value="">All Caraga Region (' + freshness.length + ' published)</option>' + freshness.map(function (f) {
-    return '<option value="' + attr(f.muniKey) + '"' + (TRENDS_UI.muni === f.muniKey ? ' selected' : '') + '>' + esc(f.municipality + ' (' + f.province + ')') + '</option>';
+  TRENDS_CHARTS = {};
+  // The Province filter scopes everything below it: figures, pace, charts, the municipality table and freshness.
+  var provs = trendsProvinces(td.points);
+  if (TRENDS_UI.prov && provs.indexOf(TRENDS_UI.prov) === -1) TRENDS_UI.prov = '';
+  var prov = TRENDS_UI.prov;
+  var points = trendsScopePoints(td.points);
+  var freshAll = td.freshness || [];
+  var freshness = prov ? freshAll.filter(function (f) { return f.province === prov; }) : freshAll;
+  if (TRENDS_UI.muni && !freshness.some(function (f) { return f.muniKey === TRENDS_UI.muni; }) && !points.some(function (p) { return p.muni_key === TRENDS_UI.muni; })) TRENDS_UI.muni = '';
+  var provOpts = '<option value="">All provinces (' + provs.length + ')</option>' + provs.map(function (p) {
+    var k = freshAll.filter(function (f) { return f.province === p; }).length;
+    return '<option value="' + attr(p) + '"' + (prov === p ? ' selected' : '') + '>' + esc(p) + (k ? ' (' + k + ')' : '') + '</option>';
+  }).join('');
+  var muniOpts = '<option value="">' + esc(prov ? 'All of ' + prov : 'All Caraga Region') + ' (' + freshness.length + ' published)</option>' + freshness.map(function (f) {
+    return '<option value="' + attr(f.muniKey) + '"' + (TRENDS_UI.muni === f.muniKey ? ' selected' : '') + '>' + esc(prov ? f.municipality : f.municipality + ' (' + f.province + ')') + '</option>';
   }).join('');
 
   var controls = '<div class="toolbar-row" style="margin-bottom:14px">' +
-    '<label class="field"><span>Area</span><select class="bgv-select" data-act="trd-muni">' + muniOpts + '</select></label>' +
+    '<label class="field"><span>Province</span><select class="bgv-select" data-act="trd-prov">' + provOpts + '</select></label>' +
+    '<label class="field"><span>Municipality</span><select class="bgv-select" data-act="trd-muni"' + (TRENDS_UI.metric === 'munis' ? ' disabled title="By municipality shows every municipality in the province"' : '') + '>' + muniOpts + '</select></label>' +
     '<label class="sync-check" style="margin:0"><input type="checkbox" data-act="trd-cutoff"' + (TRENDS_UI.cutoffOnly ? ' checked' : '') + '> <span>Official Regional Cut-offs only</span></label>' +
     '<div class="row-actions" style="margin:0 0 0 auto">' +
       '<button type="button" class="bgv-btn ' + (TRENDS_UI.metric === 'progress' ? 'bgv-btn-solid' : 'bgv-btn-subtle') + '" data-act="trd-tab" data-v="progress">Compliance</button>' +
       '<button type="button" class="bgv-btn ' + (TRENDS_UI.metric === 'parts' ? 'bgv-btn-solid' : 'bgv-btn-subtle') + '" data-act="trd-tab" data-v="parts" title="The four parts of a complete activity, and which one holds Fully complete back">Breakdown</button>' +
+      '<button type="button" class="bgv-btn ' + (TRENDS_UI.metric === 'munis' ? 'bgv-btn-solid' : 'bgv-btn-subtle') + '" data-act="trd-tab" data-v="munis" title="One line per municipality, to compare them">By municipality</button>' +
       '<button type="button" class="bgv-btn ' + (TRENDS_UI.metric === 'burndown' ? 'bgv-btn-solid' : 'bgv-btn-subtle') + '" data-act="trd-tab" data-v="burndown">Burn-Down</button>' +
       '<button type="button" class="bgv-btn ' + (TRENDS_UI.metric === 'kpi' ? 'bgv-btn-solid' : 'bgv-btn-subtle') + '" data-act="trd-tab" data-v="kpi">SM7 KPIs</button>' +
     '</div></div>';
 
-  var series = trendsAggregateByDate(td.points || [], TRENDS_UI.muni);
+  // By municipality compares every municipality in view, so the area figures above it cover them all too.
+  var oneMuni = TRENDS_UI.metric === 'munis' ? '' : TRENDS_UI.muni;
+  var series = trendsAggregateByDate(points, oneMuni);
   var labels = series.map(function (s) { return s.pullDate; });
   var latest = series.length ? series[series.length - 1] : null;
 
   var prevPt = series.length > 1 ? series[series.length - 2] : null;
   var since = prevPt ? '<small class="trd-since">since ' + esc(trendsShortDate(prevPt.pullDate)) + '</small>' : '';
-  var notes = trendsDataNotes(series, !!TRENDS_UI.muni);
+  var notes = trendsDataNotes(series, !!oneMuni);
   notes.forEach(function (nt, i) { nt.n = i + 1; });
   // A tile whose latest change comes from a change in the data says so instead of passing it off as progress.
   var tileNote = function (tileKey) {
@@ -645,12 +887,12 @@ function renderTrends() {
     tile('accent-warn', 'Open DQA findings', dqaValue, latest.dqaOpen, P.dqaOpen, 'count', false, dqaExtra) +
     tile('', 'HH quorum \u226570%', pct(latest.hhQuorumPct), latest.hhQuorumPct, P.hhQuorumPct, 'pct', true, tileNote('hh')) +
     tile('accent-good', 'KPI 1.10 MResTs', pct(latest.mrestKpi110Pct), latest.mrestKpi110Pct, P.mrestKpi110Pct, 'pct', true,
-      (TRENDS_UI.muni ? '' : tinyLine('Of ' + n(latest.mrestInKcis) + ' municipalities with MResT data')) + tileNote('kpi110')) +
+      (oneMuni ? '' : tinyLine('Of ' + n(latest.mrestInKcis) + ' municipalities with MResT data')) + tileNote('kpi110')) +
   '</div>' : '';
-  var scopeLabel = TRENDS_UI.muni ? String(TRENDS_UI.muni).split('|').reverse().join(', ') : 'All published municipalities';
+  var scopeLabel = oneMuni ? String(oneMuni).split('|').reverse().join(', ') : prov || 'All published municipalities';
   var paceCard = latest ? trendsPaceView(series, scopeLabel) : '';
-  var coverNote = latest ? '<p class="tiny muted trd-cover">Each date counts every ' + (TRENDS_UI.muni ? 'pull of this municipality' : 'published municipality at its latest pull up to that date') +
-    (TRENDS_UI.muni ? '' : ': ' + n(latest.munis) + ' municipalities, ' + n(latest.fresh) + ' of them pulled on ' + esc(trendsShortDate(latest.pullDate))) + '.</p>' : '';
+  var coverNote = latest ? '<p class="tiny muted trd-cover">Each date counts every ' + (oneMuni ? 'pull of this municipality' : 'published municipality' + (prov ? ' in ' + esc(prov) : '') + ' at its latest pull up to that date') +
+    (oneMuni ? '' : ': ' + n(latest.munis) + ' municipalities, ' + n(latest.fresh) + ' of them pulled on ' + esc(trendsShortDate(latest.pullDate))) + '.</p>' : '';
 
   var chartHtml = '';
   var markers = notes.filter(function (nt) { return nt.tabs.indexOf(TRENDS_UI.metric) !== -1; }).map(function (nt) {
@@ -664,6 +906,8 @@ function renderTrends() {
     ], labels, { isPct: true, title: 'Compliance progress over time', markers: markers });
   } else if (TRENDS_UI.metric === 'parts') {
     chartHtml = trendsPartsView(series, labels, markers);
+  } else if (TRENDS_UI.metric === 'munis') {
+    chartHtml = trendsMuniChartView(points, series, markers, prov || 'Caraga Region');
   } else if (TRENDS_UI.metric === 'burndown') {
     chartHtml = trendsSvgLineChart([
       { label: 'MOV Backlog (forms lacking)', color: 'var(--negative)', values: series.map(function (s) { return s.movBacklog; }) },
@@ -682,7 +926,7 @@ function renderTrends() {
     return '<li value="' + nt.n + '"' + (here ? '' : ' class="trd-note-off"') + '><b>' + esc(trendsShortDate(nt.date)) + '</b> · ' + nt.text + '</li>';
   }).join('') + '</ol></div>' : '';
 
-  var freshRows = freshness.filter(function (f) { return !TRENDS_UI.muni || f.muniKey === TRENDS_UI.muni; }).map(function (f) {
+  var freshRows = freshness.filter(function (f) { return !oneMuni || f.muniKey === oneMuni; }).map(function (f) {
     var days = trendsDaysAgo(f.latestPullDate);
     var freshCls = days === null ? 'bgv-flag-outline' : days <= 7 ? 'bgv-flag-sage' : days <= 14 ? 'bgv-flag-gold' : 'bgv-flag-red';
     var badge = f.isOfficialCutoff ? '<span class="bgv-flag bgv-flag-navy">Official Cut-off</span>' : '<span class="bgv-flag bgv-flag-outline">' + esc(f.sourceScope.toUpperCase()) + '</span>';
@@ -693,7 +937,7 @@ function renderTrends() {
       '<td class="tiny">' + esc(f.publishedBy) + '</td></tr>';
   }).join('');
 
-  var mp = trendsMuniProgress(td.points || []);
+  var mp = trendsMuniProgress(points);
   root.innerHTML = header + controls + kpiStrip + paceCard +
     '<div class="card" id="trd-chart" style="margin-bottom:16px">' + chartHtml + coverNote + notesHtml + '</div>' +
     (mp.rows.length ? trendsMpView(mp) : '') +
@@ -702,12 +946,19 @@ function renderTrends() {
       (freshRows || '<tr><td colspan="5" class="muted">No municipalities have published yet.</td></tr>') +
     '</tbody></table></div>';
   trendsBindMpSearch();
+  trendsBindCharts(root);
 }
 
 registerActions('trends.js', {
   owns: ['trd-'],
   click: function (act, v) {
     if (act === 'trd-tab') { TRENDS_UI.metric = v; renderTrends(); }
+    else if (act === 'trd-cmp-metric') { TRENDS_UI.cmpMetric = v; renderTrends(); }
+    else if (act === 'trd-pin') {
+      if (!trendsPinToggle(v)) { if (typeof toast === 'function') toast('Eight municipalities are pinned. Unpin one to pin another.'); return; }
+      renderTrends();
+    }
+    else if (act === 'trd-pin-clear') { TRENDS_UI.pins = []; TRENDS_UI.pinSlot = {}; renderTrends(); }
     else if (act === 'trd-mp-filter') { TRENDS_UI.mpFilter = v || ''; trendsRefreshMp(); }
     else if (act === 'trd-mp-sort') {
       if (!v) { TRENDS_UI.mpSort = ''; TRENDS_UI.mpDir = -1; }
@@ -722,7 +973,8 @@ registerActions('trends.js', {
     }
     else if (act === 'trd-mp-csv') {
       var td = SYNC_STATE.trends; if (!td) return;
-      downloadCsv('PCRP_municipality_progress_stage' + (STATE.stage || 1) + (TRENDS_UI.mpFilter ? '_' + TRENDS_UI.mpFilter : '') + '_' + stamp() + '.csv', csvOf(trendsMpCsv(trendsMuniProgress(td.points || []))));
+      var provTag = TRENDS_UI.prov ? '_' + TRENDS_UI.prov.replace(/[^A-Za-z0-9]+/g, '-') : '';
+      downloadCsv('PCRP_municipality_progress_stage' + (STATE.stage || 1) + provTag + (TRENDS_UI.mpFilter ? '_' + TRENDS_UI.mpFilter : '') + '_' + stamp() + '.csv', csvOf(trendsMpCsv(trendsMuniProgress(trendsScopePoints(td.points)))));
     }
     else if (act === 'trd-refresh') {
       syncFetchTrends(STATE.stage || 1, TRENDS_UI.cutoffOnly, '', true);
@@ -730,6 +982,7 @@ registerActions('trends.js', {
   },
   change: function (act, v, el) {
     if (act === 'trd-muni') { TRENDS_UI.muni = el.value || ''; renderTrends(); }
+    else if (act === 'trd-prov') { TRENDS_UI.prov = el.value || ''; TRENDS_UI.muni = ''; renderTrends(); }
     else if (act === 'trd-cutoff') {
       TRENDS_UI.cutoffOnly = !!el.checked;
       syncFetchTrends(STATE.stage || 1, TRENDS_UI.cutoffOnly, '', true);

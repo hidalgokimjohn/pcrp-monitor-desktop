@@ -29,11 +29,23 @@ S.changelogSearch = '';
 
 var CHANGELOG_DATA = [
   {
-    version: '2.23.0',
+    version: '2.24.0',
     date: 'December 17, 2026',
     tag: 'Latest Release',
     tagColor: 'bg-emerald-100 text-emerald-900 border-emerald-300 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-700',
     spotlight: true,
+    items: [
+      { type: 'feature', label: 'By municipality chart', text: 'A new By municipality tab in Trends draws one line per municipality for Fully complete, Overall progress, MOVs ready, With attendees, MOV backlog or HH quorum, with the whole area as a dashed line. Every line is grey; pin up to eight municipalities, by their line or their name in the ranked list, to draw them in colour. A pin keeps its colour when you change the measure or the province.' },
+      { type: 'feature', label: 'Province filter', text: 'Trends has a Province filter. The figures, the pace, every chart, the municipality table, its CSV and Submission Freshness then cover only that province.' },
+      { type: 'enhancement', label: 'Read a chart by pointing at it', text: 'Point at any Trends chart to read every figure on the nearest pull date, or focus it and use the left and right arrow keys. On By municipality the line under the pointer comes forward and joins the readout.' }
+    ]
+  },
+  {
+    version: '2.23.0',
+    date: 'December 17, 2026',
+    tag: 'Previous Release',
+    tagColor: 'bg-slate-100 text-slate-800 border-slate-300 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700',
+    spotlight: false,
     items: [
       { type: 'feature', label: 'Pace and projected finish', text: 'Trends shows how fast Fully complete and the MOV backlog are moving over the last two weeks of pulls, and when each would reach 100% or clear at that pace. The municipality table has an At this pace column with each municipality\'s own date. A projection assumes the recent pace holds; it is not a forecast of field work.' },
       { type: 'feature', label: 'Breakdown tab', text: 'A new Breakdown tab in Trends charts the four parts of a complete activity (encoded, with attendees, volunteer teams, MOVs ready) and shows which one holds Fully complete back the most. Each municipality has a Main gap column naming the part to chase first.' },
