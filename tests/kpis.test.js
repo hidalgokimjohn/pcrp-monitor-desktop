@@ -31,7 +31,7 @@ test('KPI groups and exports retain only SM7 indicators, with manual references'
  const d=c.kpiCollect('',1);
  assert.deepEqual(Array.from(d.groups,g=>g.id),['households','mrest']);
  assert.deepEqual(Array.from(d.groups.flatMap(g=>g.cards),m=>m.id),['quorum-BA1','mrestWomen','mrestInstitutionalized']);
- assert.equal(metric(d,'quorum-BA1').value,'60.0%');
+ assert.equal(metric(d,'quorum-BA1').value,'60.00%');
  for(const section of ['households','mrest']) {
   const rows=c.kpiExportRows(d,section);assert.equal(rows.length,section==='mrest'?3:2);
   assert.equal(rows[0][6],'Manual reference');assert.match(rows[1][6],/SM7/);
@@ -43,21 +43,21 @@ test('municipal scope is enforced in calculations and CSV exports',()=>{
  c.preferences={role:'pea_mdm',homeKey:'Province A|Town'};c.KPI_UI.scope='m:Province B|Town';
  assert.equal(c.kpiScope(),'m:Province A|Town');
  const d=c.kpiCollect('m:Province B|Town',1);assert.equal(d.models.length,1);
- assert.equal(metric(d,'quorum-BA1').value,'80.0%');
+ assert.equal(metric(d,'quorum-BA1').value,'80.00%');
  assert.ok(c.kpiExportRows(d,'households').slice(1).every(r=>r[0]==='m:Province A|Town'));
 });
 test('stage-specific household rates keep separate denominators and preserve profile navigation',()=>{
  const c=context();load(c,[households(c,'Province A',100,80,'2nd BA'),households(c,'Province A',200,100,'3rd BA')]);
  c.PROFILE_STATE.stage=1;const d=c.kpiCollect('m:Province A|Town',2);
- assert.equal(metric(d,'quorum-BA2').value,'80.0%');assert.equal(metric(d,'quorum-BA3').value,'50.0%');
+ assert.equal(metric(d,'quorum-BA2').value,'80.00%');assert.equal(metric(d,'quorum-BA3').value,'50.00%');
  assert.equal(metric(d,'quorum-BA1'),undefined);assert.equal(c.PROFILE_STATE.stage,1);
 });
 test('missing imports stay unassessed; partial denominators are computed with a note; reported zero remains zero',()=>{
  const c=context();assert.equal(metric(c.kpiCollect('',1),'quorum-BA1').value,null);
  load(c,[households(c,'Province A',100,0)]);
- const full=metric(c.kpiCollect('m:Province A|Town',1),'quorum-BA1');assert.equal(full.value,'0.0%');assert.equal(full.note,'');
+ const full=metric(c.kpiCollect('m:Province A|Town',1),'quorum-BA1');assert.equal(full.value,'0.00%');assert.equal(full.note,'');
  load(c,[households(c,'Province A',100,80)]);
- const partial=metric(c.kpiCollect('',1),'quorum-BA1');assert.equal(partial.value,'80.0%');assert.match(partial.detail,/1\/2 barangays reporting/);
+ const partial=metric(c.kpiCollect('',1),'quorum-BA1');assert.equal(partial.value,'80.00%');assert.match(partial.detail,/1\/2 barangays reporting/);
  assert.match(partial.note,/Partial: computed from 1 of 2 barangays\. 1 barangay has no complete household counts/);
  assert.match(c.kpiExportRows(c.kpiCollect('',1),'households')[1][5],/^Partial: /);
  load(c,[]);assert.equal(metric(c.kpiCollect('',1),'quorum-BA1').value,null);
@@ -93,37 +93,37 @@ test('household participation breakdown covers every assembly at municipal and b
  assert.equal(c.kpiHouseholdCell(a,'BA3',ia).status,'noreport');
  c.esc=v=>String(v??'');c.attr=c.esc;
  const muni=c.kpiHouseholdView(d,'municipal');
- assert.match(muni,/data-act="kpi-hh-muni" data-v="Province A\|Town"/);assert.match(muni,/title="90 of 140 households · 2 of 2 barangays reporting, 1 at 70% or more"><div class="kpi-hh-in"><b>64.3%<\/b><span class="kpi-hh-brgy">2\/2 brgy<\/span><span><\/span><\/div>/);
- assert.match(muni,/<div class="kpi-hh-in"><b>40\.0%<\/b><span class="kpi-hh-brgy">1\/1 brgy<\/span><span><\/span><\/div>/,'2nd BA denominator counts Stage 2 prioritized target barangays');
+ assert.match(muni,/data-act="kpi-hh-muni" data-v="Province A\|Town"/);assert.match(muni,/title="90 of 140 households · 2 of 2 barangays reporting, 1 at 70% or more"><div class="kpi-hh-in"><b>64.28%<\/b><span class="kpi-hh-brgy">2\/2 brgy<\/span><span><\/span><\/div>/);
+ assert.match(muni,/<div class="kpi-hh-in"><b>40\.00%<\/b><span class="kpi-hh-brgy">1\/1 brgy<\/span><span><\/span><\/div>/,'2nd BA denominator counts Stage 2 prioritized target barangays');
  assert.match(muni,/<div class="kpi-hh-in"><b>○<\/b><span class="kpi-hh-brgy">0\/1 brgy<\/span><span><\/span><\/div>/,'assemblies with no counts still show 0/y target barangays');
  assert.match(muni,/<td class="kpi-hh-prov">Province A<\/td><th scope="row"><button[^>]*>Town<\/button><\/th>/,'the province has its own column');
- assert.match(muni,/<tr class="kpi-hh-total"><td class="kpi-hh-prov"><\/td><th scope="row">Whole region<\/th><td class="kpi-hh is-below"[^>]*><div class="kpi-hh-in"><b>55.9%<\/b><span class="kpi-hh-brgy">3\/3 brgy<\/span><span><\/span><\/div><\/td><td class="kpi-hh is-below is-partial"[^>]*><div class="kpi-hh-in"><b>40\.0%<\/b><span class="kpi-hh-brgy">1\/2 brgy<\/span><em class="kpi-hh-partial">Partial<\/em><\/div><\/td>/,'region total pools households, shows x/y brgy, and marks incomplete totals Partial');
+ assert.match(muni,/<tr class="kpi-hh-total"><td class="kpi-hh-prov"><\/td><th scope="row">Whole region<\/th><td class="kpi-hh is-below"[^>]*><div class="kpi-hh-in"><b>55.88%<\/b><span class="kpi-hh-brgy">3\/3 brgy<\/span><span><\/span><\/div><\/td><td class="kpi-hh is-below is-partial"[^>]*><div class="kpi-hh-in"><b>40\.00%<\/b><span class="kpi-hh-brgy">1\/2 brgy<\/span><em class="kpi-hh-partial">Partial<\/em><\/div><\/td>/,'region total pools households, shows x/y brgy, and marks incomplete totals Partial');
  assert.match(muni,/id="kpi-hh-search"/);assert.match(muni,/data-act="kpi-hh-sort" data-v="province"/);
  const brgy=c.kpiHouseholdView(c.kpiCollect('m:Province A|Town',1),'barangay');
  assert.match(brgy,/<th scope="col" class="kpi-hh-col" aria-sort="none"><button type="button" class="kpi-hh-sort" data-act="kpi-hh-sort" data-v="BA1"[^>]*>1st Barangay Assembly \(1st BA\)<i aria-hidden="true"><\/i><span>Stage 1<\/span><\/button><\/th>/,'assemblies are the columns and sort the table');
- assert.match(brgy,/<th scope="row">Village A<\/th><td class="kpi-hh is-met"[^>]*><b>80.0%<\/b><\/td><td class="kpi-hh is-below"[^>]*><b>40.0%<\/b><\/td><td class="kpi-hh is-none"[^>]*>○<\/td>/);
- assert.match(brgy,/<th scope="row">Village C<\/th><td class="kpi-hh is-below" title="Village C · 25.0% · 10 of 40 households"><b>25.0%<\/b><\/td><td class="kpi-hh is-na"[^>]*>–<\/td>/);
- assert.match(brgy,/<tr class="kpi-hh-total"><th scope="row">Town \(municipal\)<\/th><td class="kpi-hh is-below"[^>]*><div class="kpi-hh-in"><b>64.3%<\/b><span class="kpi-hh-brgy">2\/2 brgy<\/span>/);
+ assert.match(brgy,/<th scope="row">Village A<\/th><td class="kpi-hh is-met"[^>]*><b>80.00%<\/b><\/td><td class="kpi-hh is-below"[^>]*><b>40.00%<\/b><\/td><td class="kpi-hh is-none"[^>]*>○<\/td>/);
+ assert.match(brgy,/<th scope="row">Village C<\/th><td class="kpi-hh is-below" title="Village C · 25.00% · 10 of 40 households"><b>25.00%<\/b><\/td><td class="kpi-hh is-na"[^>]*>–<\/td>/);
+ assert.match(brgy,/<tr class="kpi-hh-total"><th scope="row">Town \(municipal\)<\/th><td class="kpi-hh is-below"[^>]*><div class="kpi-hh-in"><b>64.28%<\/b><span class="kpi-hh-brgy">2\/2 brgy<\/span>/);
  assert.doesNotMatch(brgy,/kpi-hh-group/,'one municipality needs no group rows');
  assert.match(brgy,/data-act="kpi-hh-print"/,'the breakdown offers a printed report');
  const report=c.kpiHouseholdReportHtml(d,'municipal');
  assert.match(report,/<h1>Household participation in barangay assemblies<\/h1>/);assert.match(report,/Whole region · Municipal level/);
- assert.match(report,/<span>1st Barangay Assembly · Stage 1<\/span><strong class="prep-warn">55.9%<\/strong><small>190 of 340 households · 3\/3 barangays reporting, 1 at 70% or more<\/small>/,'the strip pools the area');
- assert.match(report,/<span>2nd Barangay Assembly · Stage 2<\/span><strong class="prep-warn">40\.0%<\/strong><small>Partial · 20 of 50 households · 1\/2 barangays reporting, 0 at 70% or more<\/small>/,'incomplete stage totals carry Partial in the print strip');
+ assert.match(report,/<span>1st Barangay Assembly · Stage 1<\/span><strong class="prep-warn">55.88%<\/strong><small>190 of 340 households · 3\/3 barangays reporting, 1 at 70% or more<\/small>/,'the strip pools the area');
+ assert.match(report,/<span>2nd Barangay Assembly · Stage 2<\/span><strong class="prep-warn">40\.00%<\/strong><small>Partial · 20 of 50 households · 1\/2 barangays reporting, 0 at 70% or more<\/small>/,'incomplete stage totals carry Partial in the print strip');
  assert.match(report,/<table class="prep-table prep-hh">/);assert.doesNotMatch(report,/data-act="kpi-hh-muni"/,'no buttons on paper');
- assert.match(report,/<div class="kpi-hh-in"><b>64.3%<\/b><span class="kpi-hh-brgy">2\/2 brgy<\/span><span><\/span><small>90\/140<\/small><\/div>/,'print shows the counts under each rate');
+ assert.match(report,/<div class="kpi-hh-in"><b>64.28%<\/b><span class="kpi-hh-brgy">2\/2 brgy<\/span><span><\/span><small>90\/140<\/small><\/div>/,'print shows the counts under each rate');
  const town2=c.kpiHouseholdReportHtml(c.kpiCollect('m:Province A|Town',1),'barangay');
- assert.match(town2,/<th scope="row">Village A<\/th><td class="kpi-hh is-met"[^>]*><b>80.0%<\/b><small>80\/100<\/small><\/td>/);
+ assert.match(town2,/<th scope="row">Village A<\/th><td class="kpi-hh is-met"[^>]*><b>80.00%<\/b><small>80\/100<\/small><\/td>/);
  const rows=c.kpiHouseholdRows(c.kpiCollect('m:Province A|Town',1),'barangay');
  assert.deepEqual(Array.from(rows[0]).slice(0,6),['Province','Municipality','Barangay','1st Barangay Assembly (1st BA) · HH participation','1st Barangay Assembly (1st BA) · households represented','1st Barangay Assembly (1st BA) · households listed']);
- assert.deepEqual(Array.from(rows.find(r=>r[2]==='Village C')).slice(3,9),['25.0%',10,40,'Not in target','','']);
+ assert.deepEqual(Array.from(rows.find(r=>r[2]==='Village C')).slice(3,9),['25.00%',10,40,'Not in target','','']);
  const mRows=c.kpiHouseholdRows(d,'municipal');
  assert.equal(mRows.length,3);
  assert.deepEqual(Array.from(mRows[0]).slice(0,6),['Province','Municipality','1st Barangay Assembly (1st BA) · HH participation','1st Barangay Assembly (1st BA) · barangays reporting','1st Barangay Assembly (1st BA) · households represented','1st Barangay Assembly (1st BA) · households listed']);
- assert.deepEqual(Array.from(mRows.find(r=>r[0]==='Province A')).slice(2,10),['64.3%','2/2',90,140,'40.0%','1/1',20,50]);
+ assert.deepEqual(Array.from(mRows.find(r=>r[0]==='Province A')).slice(2,10),['64.28%','2/2',90,140,'40.00%','1/1',20,50]);
  // Sort by a rate: highest first, then reversed; places without a rate stay last either way.
  const order=html=>html.indexOf('<td class="kpi-hh-prov">Province A')<html.indexOf('<td class="kpi-hh-prov">Province B')?'AB':'BA';
- c.KPI_UI.hhSort='BA1';c.KPI_UI.hhDir=-1;assert.equal(order(c.kpiHouseholdView(d,'municipal')),'AB','64.3% before 50.0%');
+ c.KPI_UI.hhSort='BA1';c.KPI_UI.hhDir=-1;assert.equal(order(c.kpiHouseholdView(d,'municipal')),'AB','64.28% before 50.00%');
  c.KPI_UI.hhDir=1;assert.equal(order(c.kpiHouseholdView(d,'municipal')),'BA');
  assert.match(c.kpiHouseholdView(d,'municipal'),/aria-sort="ascending"><button[^>]*data-v="BA1"[^>]*>1st Barangay Assembly \(1st BA\)<i aria-hidden="true"> ▲<\/i>/);
  assert.deepEqual(Array.from(c.kpiHouseholdRows(d,'municipal'),r=>r[0]).slice(1),['Province B','Province A'],'the CSV follows the order');
@@ -147,13 +147,13 @@ test('household participation breakdown covers every assembly at municipal and b
  c.KPI_UI.hhSearch='';
  // Email: the summary lines, a safe file name, and the message in mailto and Gmail links.
  const lines=Array.from(c.kpiHouseholdEmailSummary(d,'municipal',c.kpiHhOptions()));
- assert.equal(lines[0],'- 1st Barangay Assembly (Stage 1): 55.9% (190 of 340 households; 3/3 barangays reporting, 1 at 70% or more)');
- assert.equal(lines[1],'- 2nd Barangay Assembly (Stage 2): 40.0% (partial; 20 of 50 households; 1/2 barangays reporting, 0 at 70% or more)');
+ assert.equal(lines[0],'- 1st Barangay Assembly (Stage 1): 55.88% (190 of 340 households; 3/3 barangays reporting, 1 at 70% or more)');
+ assert.equal(lines[1],'- 2nd Barangay Assembly (Stage 2): 40.00% (partial; 20 of 50 households; 1/2 barangays reporting, 0 at 70% or more)');
  assert.equal(lines[2],'- 3rd Barangay Assembly (Stage 2): no household counts (0/2 barangays reporting)');
  assert.equal(c.profileFileName('PCRP: Town/Province A* "x" - 2026-12-04'),'PCRP- Town-Province A- -x- - 2026-12-04','characters Windows refuses in file names are replaced');
  const mail=c.profileEmailParts({label:'x',title:'PCRP Household Participation - Whole region - Municipal level - 2026-12-04',summary:()=>lines});
  assert.equal(mail.file,'PCRP Household Participation - Whole region - Municipal level - 2026-12-04.pdf');
- assert.match(mail.body,/^Good day,\n\nPlease find attached the PCRP Household Participation - Whole region - Municipal level - 2026-12-04\.\n\n- 1st Barangay Assembly \(Stage 1\): 55\.9%/);
+ assert.match(mail.body,/^Good day,\n\nPlease find attached the PCRP Household Participation - Whole region - Municipal level - 2026-12-04\.\n\n- 1st Barangay Assembly \(Stage 1\): 55\.88%/);
  assert.ok(mail.mailto.startsWith('mailto:?subject=PCRP%20Household%20Participation%20-%20Whole%20region'),'no recipient: the user picks one');
  assert.equal(decodeURIComponent(mail.mailto.split('&body=')[1]),mail.body);
  assert.ok(mail.gmail.startsWith('https://mail.google.com/mail/?view=cm&fs=1&su='));
@@ -169,7 +169,7 @@ test('barangay level can show only the barangays below 70% in at least one assem
  // When a municipality has only 1 of 2 barangays reporting, its municipal row is marked Partial in UI and CSV.
  load(c,[households(c,'Province A',100,80)]);
  const partMuni=c.kpiHouseholdView(c.kpiCollect('',1),'municipal');
- assert.match(partMuni,/class="kpi-hh is-met is-partial"[^>]*><div class="kpi-hh-in"><b>80\.0%<\/b><span class="kpi-hh-brgy">1\/2 brgy<\/span><em class="kpi-hh-partial">Partial<\/em><\/div>/,'met rate with missing barangays still shows Partial');
+ assert.match(partMuni,/class="kpi-hh is-met is-partial"[^>]*><div class="kpi-hh-in"><b>80\.00%<\/b><span class="kpi-hh-brgy">1\/2 brgy<\/span><em class="kpi-hh-partial">Partial<\/em><\/div>/,'met rate with missing barangays still shows Partial');
  assert.equal(c.kpiHouseholdRows(c.kpiCollect('',1),'municipal').find(r=>r[0]==='Province A')[3],'1/2 (Partial)');
  load(c,[households(c,'Province A',100,80),tracker(c,{Barangay:'Village C','BA Participation - Total HH in Barangay':40,'BA Participation - Total HH Represented':10})]);
  assert.doesNotMatch(c.kpiHouseholdView(d,'municipal'),/kpi-hh-below/,'barangay level only');
@@ -199,9 +199,20 @@ test('the card opens the breakdown and the choice is remembered',()=>{
 test('KPI rendering exposes only retained tabs and manual-backed cards',()=>{
  const c=context();load(c,[households(c)]);const body={innerHTML:''};c.$=id=>id==='kpi-body'?body:null;c.refreshIcons=()=>{};c.esc=v=>String(v??'');c.attr=c.esc;
  c.KPI_UI.scope='m:Province A|Town';c.renderKpis();
- assert.match(body.innerHTML,/80.0%/);assert.match(body.innerHTML,/Indicator Documentation/);
+ assert.match(body.innerHTML,/80.00%/);assert.match(body.innerHTML,/Indicator Documentation/);
  assert.doesNotMatch(body.innerHTML,/data-v="(?:quality|verification|movs|volunteers)"|Composite readiness/);
  assert.doesNotMatch(body.innerHTML,/kpi-note/);
- c.KPI_UI.scope='';c.renderKpis();assert.match(body.innerHTML,/is-partial/);assert.match(body.innerHTML,/class="kpi-note"[^>]*>⚠ Partial: computed from 1 of 2 barangays/);assert.match(body.innerHTML,/80.0%/);
+ c.KPI_UI.scope='';c.renderKpis();assert.match(body.innerHTML,/is-partial/);assert.match(body.innerHTML,/class="kpi-note"[^>]*>⚠ Partial: computed from 1 of 2 barangays/);assert.match(body.innerHTML,/80.00%/);
  c.KPI_UI.section='mrest';c.renderKpis();assert.match(body.innerHTML,/Not assessed/);assert.match(body.innerHTML,/Local Development Council/);
+});
+
+test('household participation rates show two decimals, cut so a rate under 70% never reads 70.00%', () => {
+ const c = context();
+ assert.equal(c.kpiHhPct(0.29), '29.00%', 'floating point: 0.29 * 10000 is 2899.99…');
+ assert.equal(c.kpiHhPct(90 / 140), '64.28%');
+ assert.equal(c.kpiHhPct(0.69996), '69.99%');
+ assert.equal(c.kpiHhPct(0.7), '70.00%');
+ assert.equal(c.kpiHhPct(1), '100.00%');
+ assert.equal(c.kpiHhPct(0), '0.00%');
+ assert.equal(c.kpiHhPct(null), '\u2014');
 });

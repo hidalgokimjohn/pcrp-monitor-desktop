@@ -1,12 +1,13 @@
 {
-  "version": "2.26.0",
+  "version": "2.26.1",
   "releaseDate": "2026-12-17",
-  "title": "Caraga PCRP Progress Tracker Tool v2.26.0",
+  "title": "Caraga PCRP Progress Tracker Tool v2.26.1",
   "minAppVersion": "2.0.0",
   "downloadUrl": "https://raw.githubusercontent.com/hidalgokimjohn/pcrp-monitor-desktop/main/dist/PCRP%20Encoding%20and%20Data%20Quality%20Assessment%20Tool.html",
   "releaseUrl": "https://github.com/hidalgokimjohn/pcrp-monitor-desktop",
-  "fileSize": "2113 KB",
+  "fileSize": "2114 KB",
   "notes": [
+    "2.26.1: household participation rates on the KPI page show two decimals (64.28%), cut so a rate under 70% never reads 70.00%",
     "2.26.0: every Trends chart can be saved as a PNG picture, with a heading, the area, the pull dates and its notes, to send on Messenger, Viber or any chat",
     "2.25.0: By municipality in Trends is a ranked chart, one row per municipality with how far it moved; Over time draws only the pinned municipalities",
     "2.24.1: the Trends chart readout cuts percentages the same way as the figures above it, so both show the same number",
