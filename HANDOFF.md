@@ -1,4 +1,4 @@
-# Handoff: where the work stands (4 Dec 2026)
+# Handoff: where the work stands (17 Dec 2026, v2.26.1)
 
 Notes for picking this project up on another computer. The repository is public: no KCIS exports, names or saved sessions are kept here (`.gitignore` blocks `*.xlsx`, `*.csv` and `*.pcrp`), so bring the exports over separately.
 
@@ -21,7 +21,7 @@ Notes for picking this project up on another computer. The repository is public:
    "up to date".
 2. Run the tests:
    ```
-   node --test (Get-ChildItem tests -Filter *.test.js | % FullName)   # 167 tests: 165 pass, 2 skipped
+   node --test (Get-ChildItem tests -Filter *.test.js | % FullName)   # 232 tests: 230 pass, 2 skipped
    node tests/test-suite.js                                           # 92 pass
    ```
 3. Deploy to Vercel (project `caraga-pcrp-encoding`, live at https://caraga-pcrp-encoding.vercel.app). `.vercel/` is not in git, so link once on the new device:
@@ -49,7 +49,27 @@ Notes for picking this project up on another computer. The repository is public:
 - Anything that must re-apply after every render of a page (or after `renderStatus()`) registers with `onAfterPageRender(fn)`; the page calls `afterPageRender('<page>')` at the end of its own render. Do not wrap another module's render function through `window`. Startup runs via `startApp()` at the end of `src/app.html` once every module has registered.
 - Commit the rebuilt `dist/*.html` with the source change. Do not commit `dist/bettergov-editorial.css` or `PCRP-Monitor-Desktop.rar`. `.gitattributes` marks `dist/*.html` as `-diff` so review shows the source change, not a 1.6 MB line diff.
 
-## Recent work (all committed, pushed and deployed)
+## Releasing a version
+
+1. Bump `version.json` (version, title, a new line at the top of `notes`), the README title plus a `## What's New in vX` section, and the newest entry of `CHANGELOG_DATA` in `vendor/monitor/JS_Modals.html` (new entry tagged Latest Release with the emerald colours and `spotlight: true`; the previous one becomes Previous Release, slate, `spotlight: false`). That file uses CRLF line endings.
+2. `$env:PCRP_RELEASE='1'; node build.js; Remove-Item Env:PCRP_RELEASE`, then both test suites.
+3. Stage the files by name (never the `.rar` or `dist/bettergov-editorial.css`), commit as `release: vX, <what changed>`, push.
+4. Deploy as in step 3 above and check the live page for a string from the change. The Vercel CLI can exit with code 1 from a hint on stderr even when the deploy worked: `vercel ls --prod` (newest entry Ready) or the live page settles it.
+
+## Latest releases (all committed, pushed and deployed)
+
+| Version | Commit | Change |
+|---|---|---|
+| 2.26.1 | fe9b110 | KPI page: household participation shows two decimals (`kpiHhPct` in kpis.js), cut rather than rounded so a rate under 70% never reads 70.00%. Cards, tables, print, email summary and CSV. The KPI 1.10 women card, the Profile page and the Trends HH tile still show one decimal. |
+| 2.26.0 | c55b8d9 | Trends: "Save as image" on every chart (`trendsSaveImage`, reuses `reportImages` from profile-print.js; always light theme). |
+| 2.25.0 | eb6158a | Trends › By municipality: a ranked bar view (start dot, region reference line, pins up to 8); "Over time" draws pinned municipalities only. |
+| 2.24.0–2.24.1 | 5ca91bf, da4beac | Trends: Province filter, By municipality tab, hover/keyboard readout on every chart; readout cuts percentages like the tiles (`pct()`). |
+| 2.23.0 | 9551334 | Trends: pace and projected finish, Breakdown tab, data-change notes, Stalled filter, real Open DQA count. |
+| 2.22.0 | 9baf3f2 | Every print report can be saved as pictures (for Messenger and the like). |
+
+Earlier releases are listed under "What's New" in README.md.
+
+## Earlier work (all committed, pushed and deployed)
 
 | Commit | Change |
 |---|---|
